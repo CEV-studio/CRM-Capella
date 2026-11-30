@@ -164,7 +164,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const toggle = (title: string, defaultOpen: boolean) => setOpenSections(current => ({ ...current, [title]: !(current[title] ?? defaultOpen) }));
 
   return <div className="crm-shell flex min-h-screen bg-surface">
-    <aside className={`crm-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r border-navy-100 bg-[#f8fafc] text-navy-700 transition-[width] duration-200 md:flex ${collapsed ? "w-[68px]" : "w-64"}`}>
+    <aside className={`crm-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r border-navy-100 bg-white text-navy-700 transition-[width] duration-200 md:flex ${collapsed ? "w-[68px]" : "w-64"}`}>
       <div className={`crm-sidebar-brand flex min-h-[76px] items-center border-b border-navy-100 bg-white ${collapsed ? "flex-col justify-center gap-1 py-2" : "justify-between gap-2 px-3 py-4"}`}>
         <Link prefetch={false} href={homePath(profile)} className="flex min-w-0 justify-center" aria-label="Accueil Capella Energy">
           {collapsed ? <CapellaStar className="h-7 w-7" /> : <Logotype className="w-[170px]" />}
@@ -207,7 +207,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     </aside>
 
     <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 py-2.5 text-white md:hidden">
-      <Link prefetch={false} href={homePath(profile)} className="rounded bg-[#F5F3EE] px-2 py-1"><Logotype className="w-36" /></Link>
+      <Link prefetch={false} href={homePath(profile)} className="rounded bg-white px-2 py-1"><Logotype className="w-36" /></Link>
       <Link prefetch={false} href="/deconnexion" className="inline-flex items-center gap-1.5 text-xs text-navy-100"><LogOut size={14} /> Quitter</Link>
     </header>
     <div className="min-w-0 flex-1 pt-14 md:pt-0">

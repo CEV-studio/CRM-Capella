@@ -9,7 +9,7 @@ export function FinancePanels(props:Props){
  const f=financialModel(props.contracts,props.statements,props.tracking,props.billing,props.scope,props.today);
  const label=scopeLabel(props.scope),hasReceipt=props.billing.some(b=>b.received_at&&b.received_cents>0);
  return <div className="space-y-6">
- <section className="rounded-3xl bg-gradient-to-br from-[#102840] to-[#234c64] p-6 text-white shadow-xl md:p-8">
+ <section className="rounded-3xl bg-gradient-to-br from-[#0E9F6E] to-[#067A50] p-6 text-white shadow-xl md:p-8">
  <p className="text-xs font-semibold uppercase tracking-[.18em] text-sky-200">Énergie · {label} · {props.centre||'Tous les centres'}</p>
  <h2 className="mt-2 text-xl font-semibold">Production, facturation et encaissements</h2>
 
