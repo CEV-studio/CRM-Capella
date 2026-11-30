@@ -8,9 +8,10 @@ import { useState, useSyncExternalStore } from "react";
 import {
   BarChart3, Building2, BriefcaseBusiness, CalendarDays,
   ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, CircleDollarSign, FileCheck2, FileDown,
-  Home, Hourglass, LayoutDashboard, LogOut, Mail, Search, ShieldCheck, Target, Users,
+  Home, Hourglass, LayoutDashboard, LayoutGrid, LogOut, Mail, Search, ShieldCheck, Target, Users,
 } from "lucide-react";
 import { CapellaStar, Logotype } from "@/components/brand";
+import { CRM_APPS } from "@/lib/apps";
 import type { Profile } from "@/lib/domain/database.types";
 
 type IconType = typeof LayoutDashboard;
@@ -143,6 +144,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const pathname=path+(search.size?"?"+search.toString():"");
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
+  const [appsOpen, setAppsOpen] = useState(false);
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const visible = (i: NavItem) => canAccessPath(profile,i.href.split('?')[0]) && (!i.needs||i.needs(profile));
   const candidates:Section[] = hasPermission(profile,'administration') ? ADMIN_NAV : [
@@ -211,7 +213,12 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       <Link prefetch={false} href="/deconnexion" className="inline-flex items-center gap-1.5 text-xs text-navy-100"><LogOut size={14} /> Quitter</Link>
     </header>
     <div className="min-w-0 flex-1 pt-14 md:pt-0">
-      <div className="crm-workspace-bar flex min-h-14 items-center justify-between border-b border-navy-100 bg-white/95 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-2 text-sm"><Link prefetch={false} href={homePath(profile)} className="hidden font-medium text-navy-500 hover:text-navy-900 sm:inline">Capella CRM</Link><span className="hidden text-navy-300 sm:inline" aria-hidden>/</span><span className="truncate font-semibold text-navy-800">{currentSection?.titre ?? "Accueil"}</span>{currentItem && currentItem.label !== currentSection?.titre && <><span className="text-navy-300" aria-hidden>/</span><span className="truncate text-navy-600">{currentItem.label}</span></>}</div><NotificationBell/></div>
+      <div className="crm-workspace-bar flex min-h-14 items-center justify-between border-b border-navy-100 bg-white/95 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-2 text-sm"><Link prefetch={false} href={homePath(profile)} className="hidden font-medium text-navy-500 hover:text-navy-900 sm:inline">Capella CRM</Link><span className="hidden text-navy-300 sm:inline" aria-hidden>/</span><span className="truncate font-semibold text-navy-800">{currentSection?.titre ?? "Accueil"}</span>{currentItem && currentItem.label !== currentSection?.titre && <><span className="text-navy-300" aria-hidden>/</span><span className="truncate text-navy-600">{currentItem.label}</span></>}</div><div className="flex items-center gap-2">
+        <div className="relative">
+          <button type="button" onClick={() => setAppsOpen((v) => !v)} aria-expanded={appsOpen} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-300"><LayoutGrid size={16} aria-hidden /> Applications</button>
+          {appsOpen ? (<><button type="button" aria-label="Fermer le menu applications" className="fixed inset-0 z-30 cursor-default" onClick={() => setAppsOpen(false)} /><div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-navy-100 bg-white p-2 shadow-[var(--crm-shadow-hover)]">{CRM_APPS.filter((a) => a.needs(profile)).map((app) => { const Icon = app.icon; return (<Link key={app.id} href={app.href} prefetch={false} onClick={() => setAppsOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-sky-capella-50"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+        </div>
+        <NotificationBell/></div></div>
       <nav className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{
         const items=s.items.filter(visible),active=sectionActive(pathname,s);
         return items.length>1?<details key={s.titre} className="shrink-0 rounded-lg bg-navy-50"><summary className={`cursor-pointer whitespace-nowrap px-3 py-2 text-xs font-semibold ${active?'bg-sky-capella-100':''}`}>{s.titre}</summary><ul className="w-60 space-y-1 p-2">{items.map(item=><li key={item.href}><Link prefetch={false} href={item.href} aria-current={actif(pathname,item.href)?'page':undefined} className={`block rounded-md px-3 py-2 text-xs leading-5 ${actif(pathname,item.href)?'bg-sky-capella-100 font-semibold':'hover:bg-white'}`}>{item.label}</Link></li>)}</ul></details>:<Link prefetch={false} key={s.titre} href={items[0].href} className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-xs ${active?'bg-sky-capella-100 font-semibold':'bg-navy-50'}`}>{s.titre}</Link>;
