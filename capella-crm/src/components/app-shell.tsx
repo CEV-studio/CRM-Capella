@@ -1,110 +1,14 @@
 "use client";
-import { hasPermission, hasAnyPermission, permissionLabels, canAccessPath, homePath } from "@/lib/permissions";
+import { permissionLabels, canAccessPath, homePath } from "@/lib/permissions";
 
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { usePathname,useSearchParams } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
-import {
-  BarChart3, Building2, BriefcaseBusiness, CalendarDays,
-  ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, CircleDollarSign, FileCheck2, FileDown,
-  Home, Hourglass, LayoutDashboard, LayoutGrid, LogOut, Mail, Search, ShieldCheck, Target, Users,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut } from "lucide-react";
 import { CapellaStar, Logotype } from "@/components/brand";
-import { CRM_APPS } from "@/lib/apps";
+import { CRM_APPS, type NavItem, type NavSection } from "@/lib/apps";
 import type { Profile } from "@/lib/domain/database.types";
-
-type IconType = typeof LayoutDashboard;
-type NavItem = { href: string; label: string; icon: IconType; adminOnly?: boolean; needs?: (p: Profile) => boolean };
-type Section = { titre: string; href: string; icon: IconType; items: NavItem[] };
-const peutGererLocal = (profile: Profile) => hasAnyPermission(profile,['administration','crm_gestion']);
-
-const section = (titre: string, href: string, icon: IconType, items: NavItem[]): Section => ({ titre, href, icon, items });
-const dashboard = { href: "/", label: "Tableau de bord", icon: LayoutDashboard };
-const PARTNER_NAV = [section("Nouvelle affaire", "/partenaires/opportunites/nouvelle", Target, [{href:"/partenaires/opportunites/nouvelle",label:"Nouvelle affaire apportée",icon:Target}]),
-  section("Tableau de bord", "/", Home, [dashboard]),
-  section("Suivi des demandes d’ACD", "/suivi-acd", FileCheck2, [
-    { href: "/suivi-acd", label: "Suivi des demandes d’ACD", icon: FileCheck2 },
-  ]),
-  section("Demandes de cotation", "/partenaires/cotations", BriefcaseBusiness, [
-    { href: "/partenaires/cotations?vue=personnel", label: "Mes cotations apporteur", icon: BriefcaseBusiness },
-  ]),
-  section("Portefeuille clients", "/partenaires/portefeuille", Building2, [
-    { href: "/partenaires/portefeuille?vue=personnel", label: "Mes affaires apportées", icon: Building2 },
-  ]),
-];
-const QUALITY_NAV = [section("Qualité des ventes", "/qualite", ShieldCheck, [{href:"/qualite",label:"Tableau qualité",icon:ShieldCheck,needs:(p:Profile)=>hasAnyPermission(p,['administration', 'qualite'])},{href:"/qualite/agents",label:"Qualité par agent",icon:BarChart3,needs:(p:Profile)=>hasAnyPermission(p,['administration', 'qualite'])}]),section("Production Belgique", "/belgique", ShieldCheck, [{href:"/belgique",label:"Production",icon:ShieldCheck},{href:"/belgique?tab=clients",label:"Base clients",icon:Users},{href:"/belgique/encoder",label:"Encoder une vente",icon:Users,needs:(p:Profile)=>hasAnyPermission(p,['belgique_encodage', 'belgique_centre'])}])];
-const ADV_NAV = [section("ADV", "/adv", FileCheck2, [{href:"/adv",label:"Dossiers ADV",icon:FileCheck2},{href:"/admin/acd",label:"Demandes d’ACD",icon:BriefcaseBusiness}]), section("Apporteurs", "/partenaires/portefeuille", Building2, [{href:"/partenaires/portefeuille?vue=traitement",label:"Dossiers apporteurs à traiter",icon:Building2},{href:"/partenaires/cotations?vue=traitement",label:"Cotations à traiter",icon:BriefcaseBusiness}])];
-const AGENT_NAV = [section("Mes ventes", "/belgique?tab=clients", Users, [{ href: "/belgique?tab=clients", label: "Mes ventes", icon: Users }, { href: "/belgique/encoder", label: "Encoder une vente", icon: FileCheck2 }])];
-const COMMERCIAL_NAV = [
-  section("Tableau de bord", "/", Home, [dashboard]),
-  section("Suivi commercial", "/journee", Users, [
-    { href: "/journee", label: "Ma journée", icon: Target },
-    { href: "/echeances", label: "Échéances", icon: Hourglass },
-    { href: "/agenda", label: "Agenda", icon: CalendarDays },
-    { href: "/clients", label: "Dossiers en cours", icon: BriefcaseBusiness },
-    { href: "/mes-clients", label: "Mes clients", icon: Building2 },
-    { href: "/conversion", label: "Demandes de cotation", icon: FileCheck2 },
-    { href: "/suivi-acd", label: "Suivi des demandes d’ACD", icon: FileCheck2 },
-  ]),
-  section("Prospection", "/prospection", Search, [
-    { href: "/prospection", label: "Prospection", icon: Search },
-  ]),
-  section("Mon espace", "/email", Mail, [
-    { href: "/email", label: "Mon email", icon: Mail },
-  ]),
-];
-const MANAGER_NAV = [section("Mon équipe", "/equipe", Users, [{ href:"/equipe", label:"KPI de mon équipe", icon:BarChart3 }]), ...COMMERCIAL_NAV.slice(1)];
-const ADMIN_NAV = [
-  section("Tableau de bord", "/", Home, [dashboard]),
-  section("Suivi commercial", "/clients", Users, [
-    { href: "/clients", label: "Dossiers en cours", icon: BriefcaseBusiness },
-    { href: "/mes-clients", label: "Mes clients", icon: Building2 },
-    { href: "/journee", label: "Suivi de la journée", icon: Target },
-    { href: "/echeances", label: "Échéances", icon: Hourglass },
-    { href: "/agenda", label: "Agenda", icon: CalendarDays },
-    { href: "/conversion", label: "Demandes de cotation", icon: FileCheck2 },
-    { href: "/suivi-acd", label: "Suivi des demandes d’ACD", icon: FileCheck2 },
-  ]),
-  section("Apporteurs", "/partenaires/opportunites", Building2, [
-    { href: "/partenaires/opportunites", label: "Opportunités apporteurs", icon: Target },
-    { href: "/partenaires/cotations", label: "Demandes de cotation apporteurs", icon: BriefcaseBusiness },
-    { href: "/partenaires/portefeuille", label: "Portefeuille apporteurs", icon: Building2 },
-  ]),
-  section("Prospection", "/prospection", Search, [
-    { href: "/prospection", label: "Prospection", icon: Search },
-  ]),
-  section("ADV", "/adv", FileCheck2, [
-    { href: "/adv", label: "Dossiers ADV", icon: FileCheck2 },
-    { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
-  ]),
-  section("Comptabilité", "/commissions", CircleDollarSign, [
-    { href: "/commissions", label: "Commissions et comptes", icon: CircleDollarSign },
-    { href: "/comptabilite/belgique", label: "Belgique : factures et commissions", icon: CircleDollarSign },
-    { href: "/admin/export", label: "Exports", icon: FileDown, needs: p => peutGererLocal(p) || hasPermission(p,'export') },
-  ]),
-  section("Belgique", "/belgique", Building2, [
-    { href: "/belgique", label: "Production", icon: Building2 },
-    { href: "/belgique?tab=clients", label: "Base clients", icon: Users },
-    { href: "/belgique?tab=agents", label: "KPI agents", icon: BarChart3 },
-  ]),
-  section("Qualité des ventes", "/qualite", ShieldCheck, [
-    { href: "/qualite", label: "Tableau qualité", icon: ShieldCheck },
-    { href: "/qualite/agents", label: "Qualité par agent", icon: BarChart3 },
-  ]),
-  section("Admin", "/admin/commerciaux", ShieldCheck, [
-    { href: "/admin/commerciaux", label: "Création de comptes", icon: Users },
-    { href: "/admin/equipes", label: "Équipes partenaires", icon: Users },
-    { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
-    { href: "/admin/produits", label: "Produits d’encodage", icon: Building2 },
-    { href: "/admin/centres", label: "Comptes centres et agents", icon: Building2 },
-    { href: "/admin/reservoir", label: "Réservoir", icon: BarChart3 },
-    { href: "/admin/emails", label: "Modèles e-mail", icon: Mail },
-    { href: "/admin/boites-email", label: "Boîtes e-mail", icon: Mail },
-    { href: "/admin/corbeille", label: "Corbeille", icon: ShieldCheck },
-    { href: "/email", label: "E-mail", icon: Mail },
-  ]),
-];
 
 function actif(pathname: string, href: string) {
   const cleanHref = href.split("?")[0];
@@ -117,7 +21,7 @@ function actif(pathname: string, href: string) {
   if (cleanHref === "/") return pathname === "/";
   return pathname === cleanHref || pathname.startsWith(`${cleanHref}/`);
 }
-function sectionActive(pathname: string, s: Section) {
+function sectionActive(pathname: string, s: NavSection) {
   return s.items.some(item => actif(pathname, item.href));
 }
 
@@ -147,17 +51,8 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const [appsOpen, setAppsOpen] = useState(false);
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const visible = (i: NavItem) => canAccessPath(profile,i.href.split('?')[0]) && (!i.needs||i.needs(profile));
-  const candidates:Section[] = hasPermission(profile,'administration') ? ADMIN_NAV : [
-    ...(hasPermission(profile,'crm')?COMMERCIAL_NAV:[]),
-    ...(hasPermission(profile,'equipe')?MANAGER_NAV.slice(0,1):[]),
-    ...(hasPermission(profile,'apporteur')?PARTNER_NAV:[]),
-    ...(hasPermission(profile,'adv')?ADV_NAV:[]),
-    ...(hasAnyPermission(profile,['qualite','belgique_lecture','belgique_centre'])?QUALITY_NAV:[]),
-    ...(hasPermission(profile,'belgique_encodage')?AGENT_NAV:[]),
-    ...(hasPermission(profile,'email')?[section('Messagerie','/email',Mail,[{href:'/email',label:'Mon email',icon:Mail}])]:[]),
-    ...(hasPermission(profile,'export')?[section('Exports','/admin/export',FileDown,[{href:'/admin/export',label:'Exporter',icon:FileDown}])]:[]),
-    ...(hasPermission(profile,'crm_gestion')?[ADMIN_NAV[ADMIN_NAV.length-1]]:[]),
-  ];
+  const currentApp = CRM_APPS.find(app => app.routes.some(r => path === r || path.startsWith(r + "/")));
+  const candidates: NavSection[] = currentApp?.nav ?? [];
   const seen=new Set<string>();
   const navigation=candidates.map(s=>({...s,items:s.items.filter(i=>{if(seen.has(i.href)||!visible(i))return false;seen.add(i.href);return true;})}));
   const sections = navigation.filter(s => s.items.some(visible));
@@ -213,7 +108,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       <Link prefetch={false} href="/deconnexion" className="inline-flex items-center gap-1.5 text-xs text-navy-100"><LogOut size={14} /> Quitter</Link>
     </header>
     <div className="min-w-0 flex-1 pt-14 md:pt-0">
-      <div className="crm-workspace-bar flex min-h-14 items-center justify-between border-b border-navy-100 bg-white/95 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-2 text-sm"><Link prefetch={false} href={homePath(profile)} className="hidden font-medium text-navy-500 hover:text-navy-900 sm:inline">Capella CRM</Link><span className="hidden text-navy-300 sm:inline" aria-hidden>/</span><span className="truncate font-semibold text-navy-800">{currentSection?.titre ?? "Accueil"}</span>{currentItem && currentItem.label !== currentSection?.titre && <><span className="text-navy-300" aria-hidden>/</span><span className="truncate text-navy-600">{currentItem.label}</span></>}</div><div className="flex items-center gap-2">
+      <div className="crm-workspace-bar flex min-h-14 items-center justify-between border-b border-navy-100 bg-white/95 px-4 sm:px-6"><div className="flex min-w-0 items-center gap-2 text-sm"><Link prefetch={false} href={homePath(profile)} className="hidden font-medium text-navy-500 hover:text-navy-900 sm:inline">Capella CRM</Link><span className="hidden text-navy-300 sm:inline" aria-hidden>/</span><span className="truncate font-semibold text-navy-800">{currentApp?.label ?? "Accueil"}</span>{currentItem && currentItem.label !== currentSection?.titre && <><span className="text-navy-300" aria-hidden>/</span><span className="truncate text-navy-600">{currentItem.label}</span></>}</div><div className="flex items-center gap-2">
         <div className="relative">
           <button type="button" onClick={() => setAppsOpen((v) => !v)} aria-expanded={appsOpen} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-300"><LayoutGrid size={16} aria-hidden /> Applications</button>
           {appsOpen ? (<><button type="button" aria-label="Fermer le menu applications" className="fixed inset-0 z-30 cursor-default" onClick={() => setAppsOpen(false)} /><div className="absolute right-0 z-40 mt-2 w-72 rounded-xl border border-navy-100 bg-white p-2 shadow-[var(--crm-shadow-hover)]">{CRM_APPS.filter((a) => a.needs(profile)).map((app) => { const Icon = app.icon; return (<Link key={app.id} href={app.href} prefetch={false} onClick={() => setAppsOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-sky-capella-50"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
