@@ -1,10 +1,24 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Target, Building2, FileCheck2, Landmark, ShieldCheck,
-  Calculator, BarChart3, Settings, Mail,
+  Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
+  Search, Hourglass, CalendarDays, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
 import { hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
+
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  needs?: (p: Profile) => boolean;
+};
+
+export type NavSection = {
+  titre: string;
+  href: string;
+  icon: LucideIcon;
+  items: NavItem[];
+};
 
 export type CrmApp = {
   id: string;
@@ -13,8 +27,13 @@ export type CrmApp = {
   href: string;
   icon: LucideIcon;
   iconClass: string;
+  /** Préfixes de routes qui appartiennent à ce pôle (détection de l'app courante). */
+  routes: string[];
+  nav: NavSection[];
   needs: (profile: Profile) => boolean;
 };
+
+const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]): NavSection => ({ titre, href, icon, items });
 
 export const CRM_APPS: CrmApp[] = [
   {
@@ -24,6 +43,21 @@ export const CRM_APPS: CrmApp[] = [
     href: "/journee",
     icon: Target,
     iconClass: "bg-star-50 text-star-600",
+    routes: ["/journee", "/echeances", "/agenda", "/clients", "/mes-clients", "/conversion", "/suivi-acd", "/prospection"],
+    nav: [
+      section("Suivi commercial", "/clients", Target, [
+        { href: "/journee", label: "Ma journée", icon: Target },
+        { href: "/echeances", label: "Échéances", icon: Hourglass },
+        { href: "/agenda", label: "Agenda", icon: CalendarDays },
+        { href: "/clients", label: "Dossiers en cours", icon: BriefcaseBusiness },
+        { href: "/mes-clients", label: "Mes clients", icon: Building2 },
+        { href: "/conversion", label: "Demandes de cotation", icon: FileCheck2 },
+        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
+      ]),
+      section("Prospection", "/prospection", Search, [
+        { href: "/prospection", label: "Prospection", icon: Search },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["crm", "crm_gestion", "administration"]),
   },
   {
@@ -33,6 +67,15 @@ export const CRM_APPS: CrmApp[] = [
     href: "/partenaires/portefeuille",
     icon: Building2,
     iconClass: "bg-blue-50 text-blue-600",
+    routes: ["/partenaires"],
+    nav: [
+      section("Apporteurs", "/partenaires/portefeuille", Building2, [
+        { href: "/partenaires/opportunites", label: "Opportunités", icon: Target },
+        { href: "/partenaires/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
+        { href: "/partenaires/portefeuille", label: "Portefeuille", icon: Building2 },
+        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["apporteur", "adv", "administration"]),
   },
   {
@@ -42,6 +85,15 @@ export const CRM_APPS: CrmApp[] = [
     href: "/adv",
     icon: FileCheck2,
     iconClass: "bg-indigo-50 text-indigo-600",
+    routes: ["/adv", "/admin/acd"],
+    nav: [
+      section("ADV", "/adv", FileCheck2, [
+        { href: "/adv", label: "Dossiers ADV", icon: FileCheck2 },
+        { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
+        { href: "/partenaires/portefeuille", label: "Dossiers apporteurs à traiter", icon: Building2 },
+        { href: "/partenaires/cotations", label: "Cotations à traiter", icon: BriefcaseBusiness },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["adv", "administration"]),
   },
   {
@@ -51,6 +103,14 @@ export const CRM_APPS: CrmApp[] = [
     href: "/belgique",
     icon: Landmark,
     iconClass: "bg-amber-50 text-amber-600",
+    routes: ["/belgique"],
+    nav: [
+      section("Belgique", "/belgique", Landmark, [
+        { href: "/belgique", label: "Production", icon: Landmark },
+        { href: "/belgique?tab=clients", label: "Base clients", icon: Users },
+        { href: "/belgique/encoder", label: "Encoder une vente", icon: FileCheck2, needs: (p) => hasAnyPermission(p, ["belgique_encodage", "belgique_centre"]) },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["belgique_lecture", "belgique_centre", "belgique_encodage", "qualite", "administration"]),
   },
   {
@@ -60,6 +120,13 @@ export const CRM_APPS: CrmApp[] = [
     href: "/qualite",
     icon: ShieldCheck,
     iconClass: "bg-violet-50 text-violet-600",
+    routes: ["/qualite"],
+    nav: [
+      section("Qualité", "/qualite", ShieldCheck, [
+        { href: "/qualite", label: "Tableau qualité", icon: ShieldCheck },
+        { href: "/qualite/agents", label: "Qualité par agent", icon: BarChart3, needs: (p) => hasAnyPermission(p, ["administration", "qualite"]) },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["qualite", "administration"]),
   },
   {
@@ -69,6 +136,14 @@ export const CRM_APPS: CrmApp[] = [
     href: "/commissions",
     icon: Calculator,
     iconClass: "bg-cyan-50 text-cyan-600",
+    routes: ["/commissions", "/comptabilite", "/admin/export"],
+    nav: [
+      section("Comptabilité", "/commissions", Calculator, [
+        { href: "/commissions", label: "Commissions et comptes", icon: CircleDollarSign },
+        { href: "/comptabilite/belgique", label: "Belgique : factures et commissions", icon: CircleDollarSign },
+        { href: "/admin/export", label: "Exports", icon: FileDown, needs: (p) => hasAnyPermission(p, ["administration", "crm_gestion", "export"]) },
+      ]),
+    ],
     needs: (p) => hasPermission(p, "administration"),
   },
   {
@@ -78,6 +153,13 @@ export const CRM_APPS: CrmApp[] = [
     href: "/pilotage",
     icon: BarChart3,
     iconClass: "bg-teal-50 text-teal-600",
+    routes: ["/pilotage", "/equipe"],
+    nav: [
+      section("Pilotage", "/pilotage", BarChart3, [
+        { href: "/pilotage", label: "Tableau de bord", icon: BarChart3 },
+        { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["administration", "crm", "equipe"]),
   },
   {
@@ -87,6 +169,21 @@ export const CRM_APPS: CrmApp[] = [
     href: "/admin/commerciaux",
     icon: Settings,
     iconClass: "bg-slate-100 text-slate-600",
+    routes: ["/admin"],
+    nav: [
+      section("Comptes & accès", "/admin/commerciaux", Users, [
+        { href: "/admin/commerciaux", label: "Création de comptes", icon: Users },
+        { href: "/admin/equipes", label: "Équipes partenaires", icon: Users },
+      ]),
+      section("Outils", "/admin/produits", Settings, [
+        { href: "/admin/produits", label: "Produits d’encodage", icon: Building2 },
+        { href: "/admin/centres", label: "Comptes centres et agents", icon: Building2 },
+        { href: "/admin/reservoir", label: "Réservoir", icon: BarChart3 },
+        { href: "/admin/emails", label: "Modèles e-mail", icon: Mail },
+        { href: "/admin/boites-email", label: "Boîtes e-mail", icon: Mail },
+        { href: "/admin/corbeille", label: "Corbeille", icon: ShieldCheck },
+      ]),
+    ],
     needs: (p) => hasPermission(p, "administration"),
   },
   {
@@ -96,6 +193,12 @@ export const CRM_APPS: CrmApp[] = [
     href: "/email",
     icon: Mail,
     iconClass: "bg-sky-50 text-sky-600",
+    routes: ["/email", "/popup/email"],
+    nav: [
+      section("Messagerie", "/email", Mail, [
+        { href: "/email", label: "Mon email", icon: Mail },
+      ]),
+    ],
     needs: (p) => hasAnyPermission(p, ["email", "administration"]),
   },
 ];
