@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-const source=fs.readFileSync(new URL('../src/lib/belgium/finance.js',import.meta.url),'utf8');
-const {contractCycle,financialModel,shiftMonths,completedMonths,expectedCallDate}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+import ts from 'typescript';
+const transpile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const finance={exports:{}};new Function('module','exports','require',transpile('src/lib/belgium/finance.ts'))(finance,finance.exports,()=>({}));
+const {contractCycle,financialModel,shiftMonths,completedMonths,expectedCallDate,monthlyProduction}=finance.exports;
 const contract={key:'a',supplier:'MEGA',client:'Test',ean:'541449020000073142',centre:'TILIRA',agent:'Agent',status_class:'Résilié',report_date:'2026-10-20',registered_date:'2026-07-01',period:'2026-07-01',clawback_end:'2026-10-01',gross_cents:6500,centre_cents:3000};
 const paid={key:'a',supplier:'MEGA',period:'2026-07-01',gross_cents:6500,centre_cents:3000,status:'Effectif'};
 const dates={effect_date:'2026-07-01',termination_date:'2026-09-01'};
@@ -26,7 +28,6 @@ m=financialModel([active,second],[paid],[],[],{view:'month',year:2026,month:10},
 m=financialModel([contract],[paid],[{contract_key:'a',...dates}],[],{view:'month',year:2026,month:9},'2026-10-20');assert.equal(m.clawbacks.length,1);assert.equal(m.centreToRecover,1000);
 m=financialModel([contract],[paid],[{contract_key:'a',...dates}],[],{view:'month',year:2026,month:10},'2026-10-20');assert.equal(m.clawbacks.length,0);
 console.log('PASS: true clawbacks only, 0/1/2/3 months, prorata, recovered balances, no fabricated dates, three-month retention bonus, invoicing vs receipts, monthly periods and M+1 15th.');
-const {monthlyProduction}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const cohorts=monthlyProduction([
  {...active,key:'sept',effect_date:'2026-10-05',period:'2026-09-01'},
  {...contract,key:'lost',effect_date:'2026-09-30',period:'2026-09-01'},
