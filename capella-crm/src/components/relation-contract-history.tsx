@@ -35,7 +35,7 @@ export function RelationContractHistory({ prospectId, entreprise, contacts, comp
   const actifs = contrats.filter((c) => temporalStatus(c).label === "Actif").length;
   const futurs = contrats.filter((c) => temporalStatus(c).label === "À venir").length;
 
-  return <section className="overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-[var(--crm-shadow-sm)]">
+  return <section className="cv-auto overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-[var(--crm-shadow-sm)]">
     <header className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 px-5 py-4">
       <div><div className="flex items-center gap-2"><Building2 size={18} className="text-star-500"/><h2 className="font-display text-lg font-bold text-navy-900">Relations et contrats</h2></div></div>
       <div className="flex gap-2 text-[11px] font-bold"><span className="rounded-full bg-green-100 px-2.5 py-1 text-green-800">{actifs} actif{actifs>1?"s":""}</span><span className="rounded-full bg-sky-capella-50 px-2.5 py-1 text-sky-capella-700">{futurs} à venir</span></div>

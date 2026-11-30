@@ -124,6 +124,7 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 /* --- Boutons --- */
 .crm-button { border-radius: 0.625rem; font-weight: 600; transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease; }
 .crm-button:active { transform: scale(.98); }
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 
 /* --- Tableaux --- */
 .crm-shell main table { border-spacing: 0; }

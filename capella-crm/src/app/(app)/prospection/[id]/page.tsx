@@ -110,6 +110,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
     { data: contactsLiesData },
     { data: compteursData },
     { data: contratsData },
+    { data: activeAcdRequest },
   ] = await Promise.all([
     chargerSources(),
     estAdmin ? supabase.from("profiles").select("id, full_name").eq("is_active", true).order("full_name") : Promise.resolve({ data: [] as Pick<Profile, "id" | "full_name">[] }),
@@ -131,6 +132,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
     p.entreprise_id ? (supabase as any).from("prospect_compteurs").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("created_at") : Promise.resolve({ data:[] }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     p.entreprise_id ? (supabase as any).from("contrats_energie").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("date_debut") : Promise.resolve({ data:[] }),
+    p.stage === "Demande ACD" ? (supabase as any).from("acd_requests").select("id, status, submitted_at").eq("prospect_id", p.id).in("status", ["a_traiter", "en_cours"]).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const pretATransferer = isTransferable(p.stage);
@@ -156,9 +158,6 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const contactCounts = new Map<string,number>();
   for (const relation of toutesRelationsContact ?? []) contactCounts.set(relation.contact_id, (contactCounts.get(relation.contact_id) ?? 0) + 1);
   const contactsLies = contactRows.map((row) => ({ ...row, entreprises_count:contactCounts.get(row.contact_id) ?? 1 }));
-  const { data: activeAcdRequest } = p.stage === "Demande ACD"
-    ? await (supabase as any).from("acd_requests").select("id, status, submitted_at").eq("prospect_id", p.id).in("status", ["a_traiter", "en_cours"]).maybeSingle()
-    : { data:null };
   const acdProspect={id:p.id,raison_sociale:p.raison_sociale,siren:p.siren,siret:((compteursData??[]) as ProspectCompteur[]).find(c=>c.siret)?.siret??null,company_address:(entrepriseData as Entreprise|null)?.adresse??null,company_postal_code:(entrepriseData as Entreprise|null)?.code_postal??p.code_postal,company_city:(entrepriseData as Entreprise|null)?.ville??null,prenom:p.prenom,nom:p.nom,mail:p.mail,telephone:p.tel_mobile||p.tel_fixe,pdl:p.pdl,pce:p.pce,meters:((compteursData??[]) as ProspectCompteur[]).map(c=>({type_energie:c.type_energie,numero:c.numero,date_echeance:c.date_echeance,adresse:c.adresse,code_postal:c.code_postal,ville:c.ville}))};
 
   return (
