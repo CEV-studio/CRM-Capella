@@ -17,8 +17,8 @@ const TH = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wid
 
 export default async function CommissionsPage({ searchParams }: { searchParams: Promise<Recherche> }) {
   const profil = await requireProfile();
-  if (hasPermission(profil,'crm') || hasPermission(profil,'equipe')) redirect("/?motif=acces-refuse");
   const estAdmin = hasPermission(profil,'administration');
+  if (!estAdmin && (hasPermission(profil,'crm') || hasPermission(profil,'equipe'))) redirect("/?motif=acces-refuse");
   const filtres = await searchParams;
   const supabase = await createClient();
 
