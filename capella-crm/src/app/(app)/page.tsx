@@ -14,7 +14,7 @@ import type { Affaire, Apporteur, Profile, Prospect } from "@/lib/domain/databas
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
 import { AdminHome } from "@/components/admin-home";
 import { loadBelgiumDashboardMetrics } from "@/lib/belgium/server";
-import { financialModel } from "@/lib/belgium/finance.js";
+import { financialModel } from "@/lib/belgium/finance";
 
 export const metadata = { title: "Tableau de bord — Capella CRM" };
 export const dynamic = "force-dynamic";
