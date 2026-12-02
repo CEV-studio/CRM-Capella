@@ -58,7 +58,7 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/prospection", label: "Prospection", icon: Search },
       ]),
     ],
-    needs: (p) => hasAnyPermission(p, ["crm", "crm_gestion", "administration"]),
+    needs: (p) => hasAnyPermission(p, ["crm", "administration"]),
   },
   {
     id: "apporteurs",
@@ -160,7 +160,7 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
       ]),
     ],
-    needs: (p) => hasAnyPermission(p, ["administration", "crm", "equipe"]),
+    needs: (p) => hasAnyPermission(p, ["administration", "crm"]),
   },
   {
     id: "admin",

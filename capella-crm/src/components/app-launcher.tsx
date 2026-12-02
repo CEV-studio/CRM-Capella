@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { CRM_APPS } from "@/lib/apps";
+import { canAccessPath } from "@/lib/permissions";
 import type { Profile } from "@/lib/domain/database.types";
 
 export function AppLauncher({ profile }: { profile: Profile }) {
-  const apps = CRM_APPS.filter((app) => app.needs(profile));
+  const apps = CRM_APPS.filter((app) => app.needs(profile) && canAccessPath(profile, app.href));
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <header className="mb-8">

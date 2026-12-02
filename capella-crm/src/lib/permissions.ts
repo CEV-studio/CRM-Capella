@@ -55,6 +55,9 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  if(match('/belgique')||match('/api/belgique'))return path.includes('/encoder')?hasAnyPermission(profile,['belgique_centre','belgique_encodage']):hasAnyPermission(profile,['qualite','belgique_lecture','belgique_centre','belgique_encodage']);
  if(match('/equipe'))return hasPermission(profile,'equipe');
  if(match('/email')||match('/api/gmail')||match('/popup/email'))return hasPermission(profile,'email');
+ if(match('/pilotage'))return hasPermission(profile,'crm');
+ if(match('/suivi-acd'))return hasAnyPermission(profile,['crm','apporteur','adv']);
+ if(match('/outils')||match('/api/outils'))return hasPermission(profile,'crm');
  if(['/prospection','/clients','/mes-clients','/conversion','/commissions','/journee','/echeances','/agenda','/api/prospects','/popup/prospect','/popup/comparatif','/popup/resiliation'].some(match)){
   if(hasPermission(profile,'crm'))return true;
   return hasPermission(profile,'adv')&&/^\/(?:conversion|prospection|popup\/prospect)\/[0-9a-f-]{36}$/i.test(path)&&(method==='GET'||method==='POST');
