@@ -1,13 +1,14 @@
-# Matrice des accès — préparation de V1
+# Matrice des accès — circuit Data & Pilotage
 
-| Ressource | Accès proposé au Lead Data & Pilotage | Accès techniquement vérifié pour ce profil |
-| --- | --- | --- |
-| Récap, écarts, commissions et journal dans un dossier de test | Lecture des sorties contrôlées seulement. Au départ, l’opérateur transmet une copie revue comme entrée à la session. | Profil non installé. Les sorties locales ont été lues pendant la recette Python. |
-| Fichier MEGA original | Transmis au traitement local par le Back Office Belgique. Aucun accès du profil. | Aucun droit accordé. |
-| Gmail ou Drive | Aucun MCP ni accès permanent. | Aucun droit accordé. La consultation ponctuelle du seul message de test BE-001 a été effectuée par Codex dans la connexion existante. |
-| CRM, base de données et dossiers des centres | Aucun accès du profil. Export fictif fourni au traitement par l’opérateur. | Aucun droit accordé. |
-| AAF et preuves bancaires | Entrées fictives pour la recette. Le profil reçoit uniquement les montants agrégés contrôlés. | Aucune source comptable réelle connectée. |
-| Exécution et modèle | Python est lancé par l’opérateur. Choisir le modèle et une identité limitée séparément avant activation. | Aucun accès au modèle vérifié. |
-| Correction et tickets | Transmettre un écart à son responsable via le circuit interne déjà autorisé. Préparer un ticket technique sur preuves fictives si le code est en cause. | Aucun droit d’écriture ou d’envoi accordé. |
+| Ressource | Lead | Analyst | Reviewer |
+| --- | --- | --- | --- |
+| Sources et historique figés | Empreintes | Lecture pour le calcul Python, aucun accès du modèle aux octets bruts | Lecture pour le recalcul Python, aucun accès du modèle aux octets bruts |
+| Travail Analyst | Lecture de la preuve publiée | Écriture dans son brouillon | Lecture de la soumission scellée, création ou réécriture interdites |
+| Travail Reviewer | Lecture du verdict publié | Lecture du verdict publié | Écriture de son verdict dans son propre espace |
+| Travail Lead | Écriture de son ticket et de sa remise | Lecture du ticket | Lecture du ticket |
+| Gmail, Drive, CRM, dossiers des centres, MCP, terminal Hermes | Aucun | Aucun | Aucun |
+| Kanban partagé | Passations de test dans les fichiers locaux | Passations locales | Passations locales |
 
-Un environnement d’exécution isolé et un répertoire autorisé en lecture seule sont des contrôles système. Le fichier `config.yaml` propose un jeu d’outils limité. Vérifie sa portée dans le profil avant toute activation.
+Le calcul et le recalcul s’exécutent sous deux identités système distinctes. Un opérateur publie une copie en lecture seule, détenue par une troisième identité de service, dans un répertoire dont ni l’Analyst ni le Reviewer ne peuvent écrire les entrées. Le verdict est publié de la même façon. Le Lead lit les passations scellées. Les rapports transmis au modèle contiennent uniquement les agrégats, codes d’écart et références de preuve utiles. Les fichiers d’historique contiennent des références pseudonymes et restent dans le périmètre de calcul.
+
+`tests/recette-posix.sh` exerce cette séparation sur des comptes de test distincts et des fichiers fictifs. L’isolation des futures identités Hermes et leurs droits éventuels devront être vérifiés au moment de l’activation. Les profils proposés désactivent les outils de fichiers, de terminal et de connexion. L’opérateur fournit le contexte et les extraits contrôlés à la session, et lance les commandes Python hors du modèle.

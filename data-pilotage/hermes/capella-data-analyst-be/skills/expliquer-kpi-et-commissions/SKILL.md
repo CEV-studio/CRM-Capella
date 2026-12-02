@@ -15,6 +15,8 @@ Jeremy demande le récap d’une période ou l’explication d’un écart d’e
 
 ## Étapes
 
+Soumets `rapport.json` et `soumission.json` au Reviewer via le dépôt de test scellé. Indique lignes, EAN uniques, exceptions, unités, période, révision et preuve. Une correction passe dans une nouvelle révision.
+
 1. Lis les résultats calculés. Affiche pour chaque périmètre le centre, la période facturée, la source, la date d’observation et les définitions utiles.
 2. Restitue les EAN uniques et les statuts exclusifs. Identifie les statuts inconnus, les écarts non résolus et les totaux provisoires.
 3. Présente trois colonnes distinctes pour le calcul selon le barème, le facturable net selon l’AAF et l’encaissement confirmé. Utilise l’écart fourni par Python sur le même périmètre. Un AAF net inclut déjà ses reprises.
@@ -28,6 +30,6 @@ Si le barème manque, laisse la commission non calculable et présente les encai
 
 Récap par centre, preuves utilisées, risques de comparaison et une prochaine action pour Jeremy.
 
-## Exemple
+## Test et exemple
 
 Dans un exemple fictif, la simulation de commission diffère de l’AAF net. Compare uniquement l’AAF confirmé à l’encaissement du même centre et de la même période. Demande à la comptabilité la pièce qui explique l’écart.

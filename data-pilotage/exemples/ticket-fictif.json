@@ -1,0 +1,10 @@
+{
+  "ticket": "DATA-DEMO-1",
+  "source": "MEGA",
+  "periode": "2026-11",
+  "centres": ["CENTRE-DEMO-NORD", "CENTRE-DEMO-SUD"],
+  "date_observation": "2026-11-20",
+  "livraison": "CIRCUIT-DEMO-1",
+  "version_bareme": "MEGA-DEMO-V1",
+  "resultat_attendu": "Récap, écarts, AAF et encaissement de novembre par centre, avec preuve de revue"
+}

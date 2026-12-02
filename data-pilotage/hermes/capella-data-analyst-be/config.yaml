@@ -1,0 +1,11 @@
+# Modèle de bac à sable. Le calcul Python est lancé sous une identité système distincte.
+mcp_servers: {}
+memory:
+  memory_enabled: true
+  user_profile_enabled: true
+  memory_char_limit: 2200
+  user_char_limit: 1375
+agent:
+  disabled_toolsets: [terminal, file, browser, web, search, computer_use, code_execution, connections, delegation, kanban, cronjob, catalog]
+platform_toolsets:
+  cli: [todo, skills]

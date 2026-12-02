@@ -1,11 +1,11 @@
-# Contexte MEGA — Belgique énergie
+# Contexte MEGA v1 — Belgique énergie
 
 ## Sources et responsabilités
 
 - **Fournisseur** — export MEGA remis par le Back Office Belgique, avec identité de livraison et date métier déclarée. Le fichier d’origine est conservé. Le rapport et le journal utilisent son empreinte SHA-256.
-- **CRM** — export fictif pour la V1. La colonne `source` et le produit limitent le rapprochement. Le référent CRM Belgique corrige les données CRM dans son périmètre.
+- **CRM** — export fictif pour la V1. La colonne `source` et le produit limitent le rapprochement. Le Back Office coordonne la correction avec le référent CRM Belgique.
 - **AAF** — justificatif net confirmé, par source, mois et centre. Les ajustements et reprises déjà inclus ne sont pas repris en déduction.
-- **Encaissement** — preuve confirmée séparée de l’AAF, pour le même périmètre. La comptabilité Belgique vérifie la justification.
+- **Encaissement** — preuve confirmée séparée de l’AAF, pour le même périmètre. Le Back Office coordonne la collecte de la preuve. Jeremy arbitre l’écart financier non résolu.
 
 ## Clés et périodes
 

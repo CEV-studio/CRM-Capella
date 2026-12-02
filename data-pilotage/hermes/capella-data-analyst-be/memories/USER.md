@@ -1,0 +1,1 @@
+Jeremy veut des résultats courts et factuels, avec la source et la période de chaque indicateur. Indique une seule prochaine action en cas de blocage. Les règles et les barèmes réels nécessitent son accord.

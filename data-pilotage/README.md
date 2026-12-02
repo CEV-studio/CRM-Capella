@@ -40,8 +40,35 @@ Chaque exécution crée un nouveau dossier de sortie. Réutilise la même base `
 
 Le code retourne **2** si l’entrée fournisseur ne peut être traitée ou si le lancement est invalide. Les étapes indépendantes sont produites si possible. Un résultat partiel peut aussi retourner **0** lorsque le rapport fournisseur a été traité. Vérifie le verdict du journal. Les empreintes d’EAN dans l’historique sont des références pseudonymes. Conserve cet état et les résultats dans le périmètre local autorisé.
 
-Le [contexte MEGA](hermes/capella-lead-data/references/MEGA.md) décrit les définitions. Les statuts, le barème et les pièces de l’exemple sont fictifs. L’AAF et l’encaissement ne se substituent pas au calcul et aucun barème fictif ne produit de montant dû.
+Le [contexte MEGA versionné](hermes/contexte/MEGA-v1.md) décrit les définitions. Les statuts, le barème et les pièces de l’exemple sont fictifs. L’AAF et l’encaissement ne se substituent pas au calcul et aucun barème fictif ne produit de montant dû.
 
-## Préparer puis activer le profil Hermes
+## Relancer le circuit fictif
 
-Le pack suit la structure vérifiée sur Hermes Agent v0.23.4. Depuis un environnement isolé et autorisé, créer un profil vierge avec `hermes profile create capella-lead-data --no-credentials --no-skills`. Copier `hermes/capella-lead-data/` dans le dossier du profil neuf et vérifier les skills avec `hermes -p capella-lead-data skills list --source local`. Le contexte MEGA de `references/` est transmis avec les résultats de la session. Valider séparément le modèle et le périmètre de lecture. La [matrice des accès](hermes/ACCES.md) distingue la proposition et les vérifications. Aucune action sur Hermes n’a été exécutée pour installer, activer ou configurer ce profil.
+Le Lead cadre le périmètre avec `exemples/ticket-fictif.json`. Prendre une référence de ticket et une révision nouvelles pour chaque changement soumis. La passation indique le propriétaire actif, la période, le périmètre, le verdict, la preuve et l’action attendue. Garder la dernière révision par ticket dans le registre opérateur. Les répertoires de sortie sont neufs et leur parent doit exister.
+
+| Acteur | Commande | Preuve |
+| --- | --- | --- |
+| Analyst | `python -B -m pilotage.circuit produire <entrées> --revision 1 --sortie chemin/analyst-v1` | `soumission.json`, KPI et projet de rapport |
+| Reviewer | `python -B -m pilotage.circuit revoir <mêmes entrées> --revision 1 --soumission chemin/analyst-v1 --sortie chemin/revue-v1` | `verdict.json` lié à chaque preuve. Code retour 2 sur blocage ou correction. |
+| Lead | `python -B -m pilotage.circuit remettre <mêmes entrées> --revision 1 --soumission chemin/analyst-v1 --verdict chemin/revue-v1/verdict.json --sortie chemin/remise-v1` | `remise.json` ou blocage |
+
+`<entrées>` comprend `--ticket`, `--configuration`, `--fournisseur`, `--crm`, `--aaf` et `--encaissements`. Pour un traitement qui dépend d’observations précédentes, passer aux trois étapes le même instantané SQLite fermé via `--historique`. Le calcul utilise une copie privée et laisse l’original intact. La commande directe `pilotage` reste le point d’entrée pour alimenter l’historique. Faire une sauvegarde SQLite ou arrêter l’écriture avant de fournir l’instantané.
+
+Sur les exemples de base, le Sud manque d’AAF et de preuve d’encaissement. Le Reviewer bloque la remise et conserve les chiffres indépendamment vérifiables. Pour rejouer le refus d’un total faux, la validation de la révision 2 et les droits POSIX, lancer sous root dans un bac POSIX temporaire disposant de `setpriv` et des comptes `nobody`, `daemon` et `www-data`.
+
+```bash
+sh tests/recette-posix.sh
+# Tester aussi la découverte isolée des profils et skills, si Hermes est déjà installé.
+sh tests/recette-posix.sh /chemin/vers/hermes utilisateur-hermes
+```
+
+Le test POSIX scelle les soumissions et les verdicts sous un compte tiers. En usage courant, appliquer les accès de la [matrice](hermes/ACCES.md). Le Kanban partagé reste disponible sur l’instance Hermes, sans raccordement pour ce circuit. Toute future carte reprend les mêmes passations et ne contient ni pièce nominative ni secret.
+
+## Profils Hermes et sélection manuelle du modèle
+
+La structure cible Hermes Agent v0.23.4. Utiliser un `HOME` et un `HERMES_HOME` dédiés au bac de test, avec un environnement nettoyé. Hermes peut partager les sessions d’authentification avec le profil par défaut du même environnement. Pour chacun des trois profils, vérifier son existence. Si absent, créer un profil vierge avec `hermes profile create NOM --no-credentials --no-skills`. Copier le dossier correspondant et le contexte `hermes/contexte/MEGA-v1.md` dans `references/MEGA.md`. Contrôler les skills avec `hermes -p NOM skills list --source local`. Fournir le contexte et les sorties contrôlées à la session. Valider séparément l’identité système, les accès et le modèle.
+
+- Analyst et Reviewer en revue standard utilisent Flash uniquement s’il est déjà autorisé. Le Lead utilise le modèle d’orchestration autorisé pour son profil.
+- Si le Reviewer rencontre une contradiction documentée, une méthode modifiée, une reprise complexe ou le dépassement d’un seuil approuvé par Jeremy, sélectionner Pro à raisonnement élevé uniquement si disponible et autorisé. Sinon, transmettre le cas à Jeremy via le Lead. Le Lead peut utiliser Pro pour expliquer un arbitrage complexe. Conserver le recalcul du Reviewer dans tous les cas.
+- Si une source indispensable ou une règle manque, transmettre la cause et conserver les résultats indépendants. Le parcours local retourne `preuve_manquante` sans sélection de modèle. Il classe automatiquement les contradictions détectées et propose `escalade_jeremy`. Pour une situation documentée hors détection, les options `--contradiction`, `--changement-methode`, `--reprise-complexe` ou `--seuil-valide-depasse` signalent le cas. Référencer la preuve dans le ticket.
+- Consigner dans la passation le rôle, l’identifiant effectivement utilisé, sa raison, le verdict et la durée ou le coût si disponibles. Le circuit local ne lance aucun modèle et journalise ce fait avec `modele_reel: null`.
