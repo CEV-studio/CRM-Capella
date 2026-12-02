@@ -27,6 +27,7 @@ import { CalendarPanel } from "@/components/calendar-panel";
 import { ProspectToolsModal } from "@/components/prospect-tools-modal";
 import { RelationContractHistory } from "@/components/relation-contract-history";
 import { AcdRequestForm } from "@/components/acd-request-form";
+import { DemanderCotationButton } from "@/components/demander-cotation-button";
 import { chargerSources, chargerChampsPersonnalises } from "@/lib/referentiels";
 import { getCalendarAccount } from "@/lib/calendar";
 import type { CalendarEvent, ContactEntreprise, ContratEnergie, CrmContact, Entreprise, PieceJointe, Prospect, ProspectCompteur, Profile } from "@/lib/domain/database.types";
@@ -132,7 +133,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
     p.entreprise_id ? (supabase as any).from("prospect_compteurs").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("created_at") : Promise.resolve({ data:[] }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     p.entreprise_id ? (supabase as any).from("contrats_energie").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("date_debut") : Promise.resolve({ data:[] }),
-    p.stage === "Demande ACD" ? (supabase as any).from("acd_requests").select("id, status, submitted_at").eq("prospect_id", p.id).in("status", ["a_traiter", "en_cours"]).maybeSingle() : Promise.resolve({ data: null }),
+    p.stage === "Demande ACD" ? (supabase as any).from("acd_requests").select("id, status, submitted_at").eq("prospect_id", p.id).order("submitted_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
   const pretATransferer = isTransferable(p.stage);
@@ -159,6 +160,10 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   for (const relation of toutesRelationsContact ?? []) contactCounts.set(relation.contact_id, (contactCounts.get(relation.contact_id) ?? 0) + 1);
   const contactsLies = contactRows.map((row) => ({ ...row, entreprises_count:contactCounts.get(row.contact_id) ?? 1 }));
   const acdProspect={id:p.id,raison_sociale:p.raison_sociale,siren:p.siren,siret:((compteursData??[]) as ProspectCompteur[]).find(c=>c.siret)?.siret??null,company_address:(entrepriseData as Entreprise|null)?.adresse??null,company_postal_code:(entrepriseData as Entreprise|null)?.code_postal??p.code_postal,company_city:(entrepriseData as Entreprise|null)?.ville??null,prenom:p.prenom,nom:p.nom,mail:p.mail,telephone:p.tel_mobile||p.tel_fixe,pdl:p.pdl,pce:p.pce,meters:((compteursData??[]) as ProspectCompteur[]).map(c=>({type_energie:c.type_energie,numero:c.numero,date_echeance:c.date_echeance,adresse:c.adresse,code_postal:c.code_postal,ville:c.ville}))};
+
+  const acdStatut = (activeAcdRequest as { status?: string } | null)?.status ?? null;
+  const acdSignee = acdStatut === "terminee";
+  const acdEnvoyee = acdStatut === "envoyee";
 
   return (
     <main className="mx-auto w-full max-w-[1760px] px-4 py-4 lg:px-6 2xl:px-8">
@@ -213,7 +218,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
 
           <RelationContractHistory prospectId={p.id} entreprise={(entrepriseData as Entreprise|null) ?? null} contacts={contactsLies} compteurs={(compteursData ?? []) as ProspectCompteur[]} contrats={(contratsData ?? []) as ContratEnergie[]} />
 
-          {p.stage === "Demande ACD" ? <section className="rounded-xl border border-star-200 bg-star-50 px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm font-bold text-navy-900">Demande d&apos;ACD</div><div className="mt-0.5 text-xs text-navy-500">{activeAcdRequest ? `Demande transmise · ${activeAcdRequest.status === "en_cours" ? "en cours de traitement" : "à traiter"}` : "Transmets à l’administrateur toutes les informations nécessaires pour Volto et YouSign."}</div></div>{activeAcdRequest ? <span className="rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">✓ Transmise</span> : <AcdRequestForm prospect={acdProspect}/>}</div></section> : null}
+          {p.stage === "Demande ACD" ? <section className="rounded-xl border border-star-200 bg-star-50 px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm font-bold text-navy-900">Demande d&apos;ACD</div><div className="mt-0.5 text-xs text-navy-500">{acdSignee ? "ACD signée — prête pour la cotation." : acdEnvoyee ? "ACD envoyée — en attente de signature." : acdStatut === "annulee" ? "Demande annulée." : activeAcdRequest ? `Demande transmise · ${activeAcdRequest.status === "en_cours" ? "en cours de traitement" : "à traiter"}` : "Transmets à l’administrateur toutes les informations nécessaires pour Volto et YouSign."}</div></div>{acdSignee ? <DemanderCotationButton prospectId={p.id} /> : acdStatut === "annulee" ? <AcdRequestForm prospect={acdProspect}/> : activeAcdRequest ? <span className="rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">✓ Transmise</span> : <AcdRequestForm prospect={acdProspect}/>}</div></section> : null}
 
           <ProspectActivity prospectId={p.id} emails={activityEmails} events={calendarEvents} pieces={piecesVisibles} />
 
