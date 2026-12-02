@@ -1,8 +1,9 @@
 'use client';
-import { useActionState,useState } from 'react';
+import { useActionState,useRef,useState } from 'react';
 import { creerCentre,gererCentre,ajouterCentre,supprimerCentre } from './actions';
 import type { ActionResult } from '@/lib/action-result';
 import { Button,Field,Input } from '@/components/ui';
+import { ConfirmButton } from '@/components/confirm-button';
 
 function Result({state}:{state:ActionResult|null}){
  if(!state)return null;
@@ -25,5 +26,6 @@ export function NouveauCentre(){
 
 export function SupprimerCentre({centre}:{centre:string}){
  const [state,action,pending]=useActionState<ActionResult|null,FormData>(supprimerCentre,null);
- return <form action={action} onSubmit={e=>{if(!window.confirm(`Supprimer ${centre} ? Les accès du centre seront désactivés. Les ventes et contrôles seront conservés.`))e.preventDefault();}}><input type="hidden" name="centre" value={centre}/><Button variant="ghost" disabled={pending}>Supprimer le centre</Button><Result state={state}/></form>;
+ const formRef=useRef<HTMLFormElement>(null);
+ return <form ref={formRef} action={action}><input type="hidden" name="centre" value={centre}/><ConfirmButton message={`Supprimer ${centre} ? Les accès du centre seront désactivés. Les ventes et contrôles seront conservés.`} onConfirm={()=>formRef.current?.requestSubmit()} disabled={pending} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-navy-200 bg-white px-4 text-sm font-semibold text-navy-700 hover:border-navy-300 hover:bg-sky-capella-50 disabled:opacity-60">Supprimer le centre</ConfirmButton><Result state={state}/></form>;
 }
