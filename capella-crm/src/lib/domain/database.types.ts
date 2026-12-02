@@ -113,6 +113,9 @@ export type ProspectSummary = {
   upcoming: number;
 };
 
+export type ProspectNoteRow = { id:string; prospect_id:string; author_id:string|null; author_name:string; body:string; created_at:string; updated_at:string|null };
+export type BeSaleEntry = { id:string; owner_id:string; owner_name:string; agent_ref:string; centre:string; mega_id:string|null; energy:string; ean:string; contract_reference:string; first_name:string; last_name:string; phone:string; email:string; product:string; status:string; created_at:string; submission_id:string|null; product_id:string; encoded_by:string|null };
+
 export interface Database {
   public: {
     Tables: {
@@ -127,6 +130,7 @@ export interface Database {
       be_centres:Table<{id:string;name:string;created_at:string;archived_at:string|null}>;
       be_access:Table<{user_id:string;centre:string;agent_ref:string|null;is_active:boolean;created_at:string}>;
       be_sales_agents:Table<{id:string;centre:string;agent_ref:string;display_name:string;is_active:boolean;created_at:string;archived_at:string|null}>;
+      be_sale_entries:Table<BeSaleEntry>;
       be_contracts:Table<{key:string;supplier:string;mega_id:string;ean:string;agent:string;centre:string;status:string;status_class:string;report_date:string;data:Contract;import_id:string}>;
       be_statement_lines:Table<{id:string;supplier:string;period:string;contract_key:string;gross_cents:number;centre_cents:number;data:Statement;import_id:string}>;
       be_imports:Table<BelgiumImportRun>;
@@ -144,6 +148,7 @@ export interface Database {
       acd_request_meters:Table<{id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number}>;
       acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
       prospect_contacts:Table<{id:string;prospect_id:string;nom:string;prenom:string;telephone:string|null;email:string|null;fonction:string|null;is_primary:boolean;created_at:string;updated_at:string}>;
+      prospect_notes:Table<ProspectNoteRow>;
       prospects:Table<Prospect,ProspectInsert,ProspectUpdate>;
       entreprises:Table<Entreprise>;
       crm_contacts:Table<CrmContact>;
