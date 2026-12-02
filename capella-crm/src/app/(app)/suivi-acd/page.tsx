@@ -1,9 +1,11 @@
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDateHeure } from "@/lib/format";
+import { hasPermission } from "@/lib/permissions";
+import { DemanderCotationButton } from "@/components/demander-cotation-button";
 
 export const dynamic = "force-dynamic";
-type RequestRow = { id: string; raison_sociale: string; status: string; submitted_at: string; processed_at: string | null };
+type RequestRow = { id: string; prospect_id: string; raison_sociale: string; status: string; submitted_at: string; processed_at: string | null };
 const statusLabel: Record<string, string> = {
   a_traiter: "Transmise à l’ADV",
   en_cours: "Traitement en cours",
@@ -20,14 +22,22 @@ const statusStyle: Record<string, string> = {
 };
 
 export default async function SuiviAcdPage() {
-  await requireProfile();
+  const profile = await requireProfile();
   const supabase = await createClient();
   // La RLS limite ces lignes aux demandes créées par l’utilisateur ou à ses dossiers attribués.
   const { data, error } = await (supabase as any)
     .from("acd_requests")
-    .select("id, raison_sociale, status, submitted_at, processed_at")
+    .select("id, prospect_id, raison_sociale, status, submitted_at, processed_at")
     .order("submitted_at", { ascending: false });
   const rows = (data ?? []) as RequestRow[];
+  const peutTransferer = hasPermission(profile, "crm") || hasPermission(profile, "administration");
+
+  // Étape actuelle des prospects concernés, pour ne proposer l'envoi que tant que le dossier est encore en « Demande ACD ».
+  const termineeIds = rows.filter((r) => r.status === "terminee").map((r) => r.prospect_id);
+  const { data: prospectStages } = termineeIds.length
+    ? await (supabase as any).from("prospects").select("id, stage").in("id", termineeIds).is("deleted_at", null)
+    : { data: [] };
+  const stageMap = new Map<string, string>((prospectStages ?? []).map((p: { id: string; stage: string }) => [p.id, p.stage]));
 
   return <main className="mx-auto w-full max-w-6xl px-6 py-8">
     <header className="mb-6">
@@ -45,6 +55,7 @@ export default async function SuiviAcdPage() {
             <div className="min-w-0"><h2 className="truncate text-sm font-semibold text-navy-900">{row.raison_sociale}</h2><p className="mt-1 text-xs text-grey-brand">Demande transmise le {fmtDateHeure(row.submitted_at)}</p></div>
             <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyle[row.status] ?? "bg-navy-100 text-navy-700"}`}>{statusLabel[row.status] ?? "Statut inconnu"}</span>
             <time className="text-xs text-grey-brand">{fmtDateHeure(row.processed_at ?? row.submitted_at)}</time>
+            {row.status === "terminee" && peutTransferer && stageMap.get(row.prospect_id) === "Demande ACD" ? <div className="flex items-center justify-end gap-2 border-t border-navy-100 pt-3 sm:col-span-3"><DemanderCotationButton prospectId={row.prospect_id} /></div> : null}
           </article>)}
         </div>
       </div>}
