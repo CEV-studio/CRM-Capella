@@ -3,8 +3,9 @@ import { ArrowUpRight, BriefcaseBusiness, Building2, CheckCircle2, CircleDollarS
 import { partnerContext } from "@/lib/partners/server";
 import { fmtEuros, fmtNombre } from "@/lib/format";
 
-export async function PartnerHome({ prenom }: { prenom: string }) {
+export async function PartnerHome() {
   const { profile, db } = await partnerContext();
+  const prenom = profile.full_name.split(" ")[0];
   const { data: dossiers, error: dossierError } = await db.from("partner_dossiers").select("id,acd_status").eq("owner_id", profile.id);
   if (dossierError) throw new Error(`Impossible de charger vos indicateurs apporteur : ${dossierError.message}`);
   const liste = dossiers ?? [];

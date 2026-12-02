@@ -64,12 +64,13 @@ export const CRM_APPS: CrmApp[] = [
     id: "apporteurs",
     label: "Apporteurs",
     description: "Opportunités, cotations et portefeuille.",
-    href: "/partenaires/portefeuille",
+    href: "/partenaires",
     icon: Building2,
     iconClass: "bg-blue-50 text-blue-600",
     routes: ["/partenaires"],
     nav: [
       section("Apporteurs", "/partenaires/portefeuille", Building2, [
+        { href: "/partenaires", label: "Tableau de bord", icon: BarChart3 },
         { href: "/partenaires/opportunites", label: "Opportunités", icon: Target },
         { href: "/partenaires/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
         { href: "/partenaires/portefeuille", label: "Portefeuille", icon: Building2 },

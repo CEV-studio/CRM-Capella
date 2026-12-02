@@ -33,7 +33,7 @@ export function homePath(profile:PermissionProfile):string{
  if(hasPermission(profile,'administration')||hasPermission(profile,'crm'))return '/';
  if(hasPermission(profile,'adv'))return '/adv';
  if(hasPermission(profile,'qualite'))return '/qualite';
- if(hasPermission(profile,'apporteur'))return '/partenaires/portefeuille';
+ if(hasPermission(profile,'apporteur'))return '/partenaires';
  if(hasPermission(profile,'equipe'))return '/equipe';
  if(hasAnyPermission(profile,['belgique_lecture','belgique_centre','belgique_encodage']))return '/belgique';
  return '/notifications';
