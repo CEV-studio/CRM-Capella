@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown } from "lucide-react";
-import { PROSPECTION_STAGES, stageColor } from "@/lib/domain/stages";
+import { PROSPECT_STAGES, stageColor } from "@/lib/domain/stages";
 
 export function ProspectStageEditor({ prospectId, stage }: { prospectId: string; stage: string }) {
   const router = useRouter();
@@ -49,7 +49,7 @@ export function ProspectStageEditor({ prospectId, stage }: { prospectId: string;
           className="absolute inset-0 cursor-pointer opacity-0"
           aria-label="Modifier l’étape du prospect"
         >
-          {PROSPECTION_STAGES.map((item) => <option key={item.label} value={item.label}>{item.label}</option>)}
+          {PROSPECT_STAGES.map((item) => <option key={item.label} value={item.label}>{item.label}</option>)}
         </select>
       </label>
       {saving ? <span className="text-[9px] font-medium text-star-600">Enregistrement…</span> : <span className="text-[9px] font-medium text-green-700">Enregistré automatiquement</span>}
