@@ -1,0 +1,31 @@
+{
+  "mode": "fictif",
+  "source": "MEGA",
+  "centres": ["CENTRE-DEMO-NORD", "CENTRE-DEMO-SUD"],
+  "separateur_csv": ",",
+  "statuts": {
+    "fournisseur": {
+      "signé": "signed",
+      "effectif": "active",
+      "annulé": "canceled",
+      "résilié": "terminated",
+      "en attente": "pending"
+    },
+    "crm": {
+      "signé": "signed",
+      "activé": "active",
+      "annulé": "canceled",
+      "résilié": "terminated",
+      "en attente": "pending"
+    }
+  },
+  "commissions": {
+    "validation": "simulation",
+    "statuts_eligibles": ["active"],
+    "baremes": [
+      {"periode":"2026-11","centre":"CENTRE-DEMO-NORD","produit":"electricite","montant_eur":"42.00"},
+      {"periode":"2026-11","centre":"CENTRE-DEMO-NORD","produit":"gaz","montant_eur":"18.00"},
+      {"periode":"2026-11","centre":"CENTRE-DEMO-SUD","produit":"gaz","montant_eur":"23.00"}
+    ]
+  }
+}

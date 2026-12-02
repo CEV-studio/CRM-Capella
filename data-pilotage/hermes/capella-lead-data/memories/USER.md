@@ -1,0 +1,1 @@
+Jeremy veut des chiffres courts et factuels, la source et la période de chaque indicateur, et une seule prochaine action en cas de blocage. Il valide les règles métier, les nouveaux accès et les mises en production.
