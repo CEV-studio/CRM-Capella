@@ -116,10 +116,13 @@ export type ProspectSummary = {
 export type ProspectNoteRow = { id:string; prospect_id:string; author_id:string|null; author_name:string; body:string; created_at:string; updated_at:string|null };
 export type BeSaleEntry = { id:string; owner_id:string; owner_name:string; agent_ref:string; centre:string; mega_id:string|null; energy:string; ean:string; contract_reference:string; first_name:string; last_name:string; phone:string; email:string; product:string; status:string; created_at:string; submission_id:string|null; product_id:string; encoded_by:string|null };
 
+export type AuditLogRow = { id:number; table_name:string; row_id:string; action:"INSERT"|"UPDATE"|"DELETE"; changed_by:string|null; before_data:Record<string,unknown>|null; after_data:Record<string,unknown>|null; created_at:string };
+
 export interface Database {
   public: {
     Tables: {
       partner_teams:Table<PartnerTeam>;
+      audit_log:Table<AuditLogRow>;
       be_products:Table<import('@/lib/belgium/products').SaleProduct>;
       be_client_comments:Table<import('@/lib/belgium/comments').ClientComment>;
       be_comment_history:Table<import('@/lib/belgium/comments').CommentRevision>;
