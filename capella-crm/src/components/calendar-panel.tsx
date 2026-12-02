@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AlarmClock, CalendarDays, ExternalLink, Trash2, X } from "lucide-react";
+import { ConfirmButton } from "@/components/confirm-button";
 import type { CalendarEvent } from "@/lib/domain/database.types";
 
 function localDateTimeInput(date: Date): string {
@@ -98,7 +99,6 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
   }
 
   async function supprimer(event: CalendarEvent) {
-    if (!window.confirm(`Supprimer « ${event.title} » de Google Calendar ?`)) return;
     setDeletingId(event.id); setStatus(null);
     try {
       const response = await fetch(`/api/calendar/events/${event.id}`, { method: "DELETE" });
@@ -142,7 +142,7 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
             <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-navy-800">À venir</h3><span className="text-[10px] text-grey-brand">{sortedEvents.length} événement{sortedEvents.length > 1 ? "s" : ""}</span></div>
             {sortedEvents.length ? <div className="space-y-2">{sortedEvents.slice(0, 8).map((event) => {
               const EventIcon = event.kind === "rappel" ? AlarmClock : CalendarDays;
-              return <div key={event.id} className={`rounded-xl border p-3 shadow-sm ${eventClasses(event.kind)}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex items-center gap-1.5 truncate text-xs font-semibold text-navy-800"><EventIcon size={13} className={event.kind === "rappel" ? "text-star-600" : "text-sky-capella-700"}/><span className="truncate">{event.title}</span></div><div className="mt-1 text-[11px] font-bold text-navy-700">{fmtEventDate(event.start_at)}</div>{event.location ? <div className="mt-1 truncate text-[11px] text-grey-brand">{event.location}</div> : null}</div><button type="button" onClick={() => void supprimer(event)} disabled={deletingId === event.id} className="shrink-0 rounded-lg p-1 text-grey-brand hover:bg-red-50 hover:text-red-700 disabled:opacity-40" title="Supprimer" aria-label="Supprimer"><Trash2 size={13}/></button></div>{event.html_link ? <a href={event.html_link} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-navy-700 hover:text-star-600">Ouvrir dans Google <ExternalLink size={11}/></a> : null}</div>;
+              return <div key={event.id} className={`rounded-xl border p-3 shadow-sm ${eventClasses(event.kind)}`}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex items-center gap-1.5 truncate text-xs font-semibold text-navy-800"><EventIcon size={13} className={event.kind === "rappel" ? "text-star-600" : "text-sky-capella-700"}/><span className="truncate">{event.title}</span></div><div className="mt-1 text-[11px] font-bold text-navy-700">{fmtEventDate(event.start_at)}</div>{event.location ? <div className="mt-1 truncate text-[11px] text-grey-brand">{event.location}</div> : null}</div><ConfirmButton message={`Supprimer « ${event.title} » de Google Calendar ?`} onConfirm={() => void supprimer(event)} disabled={deletingId === event.id} className="shrink-0 rounded-lg p-1 text-grey-brand hover:bg-red-50 hover:text-red-700 disabled:opacity-40" title="Supprimer"><Trash2 size={13}/></ConfirmButton></div>{event.html_link ? <a href={event.html_link} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-navy-700 hover:text-star-600">Ouvrir dans Google <ExternalLink size={11}/></a> : null}</div>;
             })}</div> : <p className="rounded-lg bg-navy-50 px-3 py-6 text-center text-xs text-grey-brand">Aucun rappel ou RDV à venir.</p>}
           </div>
         </div>
