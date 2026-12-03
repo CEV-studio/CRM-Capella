@@ -66,7 +66,7 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
     <input
       className={cn(
         "h-10 w-full rounded-lg border border-navy-200 bg-white px-3 text-sm",
-        "placeholder:text-navy-300 hover:border-navy-300",
+        "placeholder:text-navy-500 hover:border-navy-300",
         "focus:border-star-500 focus:outline-none focus:ring-2 focus:ring-star-500/15",
         className,
       )}
