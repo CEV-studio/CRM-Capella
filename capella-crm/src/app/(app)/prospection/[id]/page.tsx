@@ -133,6 +133,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
     p.entreprise_id ? (supabase as any).from("prospect_compteurs").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("created_at") : Promise.resolve({ data:[] }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     p.entreprise_id ? (supabase as any).from("contrats_energie").select("*").eq("entreprise_id", p.entreprise_id).is("archived_at", null).order("date_debut") : Promise.resolve({ data:[] }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     p.stage === "Demande ACD" ? (supabase as any).from("acd_requests").select("id, status, submitted_at").eq("prospect_id", p.id).order("submitted_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
   ]);
 
@@ -166,16 +167,16 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const acdEnvoyee = acdStatut === "envoyee";
 
   return (
-    <main className="mx-auto w-full max-w-[1760px] px-4 py-4 lg:px-6 2xl:px-8">
+    <main className="crm-fiche mx-auto w-full max-w-[1760px] px-4 py-4 lg:px-6 2xl:px-8">
       {!isPopup ? <ProspectTopbar /> : null}
 
       {query.acd === "transmise" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Demande ACD transmise à l’administrateur.</div> : null}
       {query.calendar === "connecte" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Google Calendar connecté à ton compte CRM.</div> : null}
       {query.calendar === "erreur" ? <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">Connexion Google Calendar impossible : {query.message || "erreur inconnue"}</div> : null}
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="min-w-0 space-y-4">
-          <section className="rounded-2xl border border-navy-100 bg-white p-5 shadow-[var(--crm-shadow-sm)] lg:p-6">
+      <div className="flex flex-col gap-4 xl:grid xl:items-start xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_390px]">
+        <div className="contents xl:block xl:min-w-0 xl:space-y-4">
+          <section className="crm-fiche-hero rounded-2xl border border-navy-100 bg-white p-5 shadow-[var(--crm-shadow-sm)] lg:p-6">
             <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
               <div className="flex min-w-0 items-start gap-4">
                 <div className="flex h-[74px] w-[74px] shrink-0 items-center justify-center rounded-2xl bg-sky-capella-600 font-display text-2xl font-bold text-white shadow-sm">{initials}</div>
@@ -220,12 +221,14 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
 
           {p.stage === "Demande ACD" ? <section className="rounded-xl border border-star-200 bg-star-50 px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm font-bold text-navy-900">Demande d&apos;ACD</div><div className="mt-0.5 text-xs text-navy-500">{acdSignee ? "ACD signée — prête pour la cotation." : acdEnvoyee ? "ACD envoyée — en attente de signature." : acdStatut === "annulee" ? "Demande annulée." : activeAcdRequest ? `Demande transmise · ${activeAcdRequest.status === "en_cours" ? "en cours de traitement" : "à traiter"}` : "Transmets à l’administrateur toutes les informations nécessaires pour Volto et YouSign."}</div></div>{acdSignee ? <DemanderCotationButton prospectId={p.id} /> : acdStatut === "annulee" ? <AcdRequestForm prospect={acdProspect}/> : activeAcdRequest ? <span className="rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">✓ Transmise</span> : <AcdRequestForm prospect={acdProspect}/>}</div></section> : null}
 
-          <ProspectActivity prospectId={p.id} emails={activityEmails} events={calendarEvents} pieces={piecesVisibles} />
+          <div className="order-10 space-y-4 xl:order-none">
+            <ProspectActivity prospectId={p.id} emails={activityEmails} events={calendarEvents} pieces={piecesVisibles} />
 
-          {peutGerer(profil) ? <div className="px-1"><BoutonSupprimer cible="prospect" id={p.id} libelle={prospectLabel} retour="/prospection" /></div> : null}
+            {peutGerer(profil) ? <div className="px-1"><BoutonSupprimer cible="prospect" id={p.id} libelle={prospectLabel} retour="/prospection" /></div> : null}
+          </div>
         </div>
 
-        <aside className="space-y-3 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1">
+        <aside className="order-5 space-y-3 xl:order-none xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1">
           {!isPopup ? <div className="flex items-center justify-between gap-3 px-1">
             <div className="inline-flex overflow-hidden rounded-xl border border-navy-200 bg-white shadow-sm">
               {fichePrecedente ? <Link href={`/prospection/${fichePrecedente.id}`} className="inline-flex h-9 w-10 items-center justify-center text-navy-700 hover:bg-sky-capella-50" title="Prospect précédent"><ChevronLeft size={18}/></Link> : <span className="inline-flex h-9 w-10 items-center justify-center text-navy-200"><ChevronLeft size={18}/></span>}
