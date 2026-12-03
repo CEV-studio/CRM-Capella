@@ -60,7 +60,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
             <p className="mt-1 text-sm text-grey-brand">Contactez un administrateur pour obtenir vos accès.</p>
           </div>
         ) : (
-          <ul className="grid gap-px overflow-hidden rounded-2xl border border-navy-200 bg-navy-200 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {apps.map((app, index) => {
               const Icon = app.icon;
               return (
@@ -68,13 +68,13 @@ export function AppLauncher({ profile }: { profile: Profile }) {
                   <Link
                     prefetch={false}
                     href={app.href}
-                    className="crm-launch-tile group flex h-full flex-col bg-white p-6 hover:bg-navy-50 focus-visible:bg-navy-50"
+                    className="crm-launch-tile group flex h-full flex-col rounded-2xl border border-navy-200 bg-white p-6 hover:border-navy-300 hover:bg-navy-50 focus-visible:bg-navy-50"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <span className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${app.iconClass}`}>
                         <Icon size={22} strokeWidth={1.8} aria-hidden />
                       </span>
-                      <span className="tabular text-xs font-semibold text-navy-500">{String(index + 1).padStart(2, "0")}</span>
+                      <span aria-hidden className="tabular text-xs font-semibold text-navy-500">{String(index + 1).padStart(2, "0")}</span>
                     </div>
                     <h3 className="mt-5 font-display text-lg font-semibold leading-snug text-navy-900">{app.label}</h3>
                     <p className="mt-1 flex-1 text-sm leading-relaxed text-grey-brand">{app.description}</p>

@@ -55,11 +55,11 @@ function Mensuel({ mois }: { mois: MoisStats[] }) {
   return <div>
     <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Évolution mensuelle du chiffre d’affaires France et Belgique" className="h-56 w-full overflow-visible" preserveAspectRatio="none">
       {[0, .25, .5, .75, 1].map(f => <line key={f} x1={left} x2={width-right} y1={y(max*f)} y2={y(max*f)} stroke="#E2E8F0" strokeDasharray="4 5" />)}
-      <polyline points={points} fill="none" stroke="#0E9F6E" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      {mois.map((row,i) => <g key={row.mois}><circle cx={x(i)} cy={y(row.france + row.belgique)} r="4" fill="#0E9F6E"><title>{`${MOIS[row.mois - 1]} : ${fmtEuros(row.france + row.belgique)} · France : ${fmtEuros(row.france)} · Belgique : ${fmtEuros(row.belgique)}`}</title></circle><text x={x(i)} y={height-4} textAnchor="middle" fill="#475569" fontSize="12">{MOIS[row.mois - 1].slice(0, 3)}</text></g>)}
+      <polyline points={points} fill="none" stroke="var(--color-star-500)" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      {mois.map((row,i) => <g key={row.mois}><circle cx={x(i)} cy={y(row.france + row.belgique)} r="4" fill="var(--color-star-500)"><title>{`${MOIS[row.mois - 1]} : ${fmtEuros(row.france + row.belgique)} · France : ${fmtEuros(row.france)} · Belgique : ${fmtEuros(row.belgique)}`}</title></circle><text x={x(i)} y={height-4} textAnchor="middle" fill="#475569" fontSize="12">{MOIS[row.mois - 1].slice(0, 3)}</text></g>)}
     </svg>
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-navy-200 pt-4 text-xs text-navy-600">
-      <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-star-500" /> France + Belgique</span>
+      <span className="inline-flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full bg-[var(--color-star-500)]" aria-hidden /> France + Belgique</span>
       <span className="tabular font-semibold text-navy-900">Total annuel · {moneyCompact(mois.reduce((total, row) => total + row.france + row.belgique, 0))}</span>
     </div>
   </div>;
