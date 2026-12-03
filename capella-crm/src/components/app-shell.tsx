@@ -55,11 +55,13 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const visible = (i: NavItem) => canAccessPath(profile,i.href.split('?')[0]) && (!i.needs||i.needs(profile));
   const currentApp = CRM_APPS.find(app => app.routes.some(r => path === r || path.startsWith(r + "/")));
+  const visibleApps = CRM_APPS.filter((app) => canSeeApp(profile, app));
+  const hasVisibleApps = visibleApps.length > 0;
   const launcherSection: NavSection = {
     titre: "Applications",
     href: "/",
     icon: LayoutGrid,
-    items: CRM_APPS.filter((app) => canSeeApp(profile, app)).map((app) => ({ href: app.href, label: app.label, icon: app.icon })),
+    items: visibleApps.map((app) => ({ href: app.href, label: app.label, icon: app.icon })),
   };
   const candidates: NavSection[] = currentApp ? currentApp.nav : [launcherSection];
   const seen=new Set<string>();
@@ -70,12 +72,31 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const toggle = (title: string, defaultOpen: boolean) => setOpenSections(current => ({ ...current, [title]: !(current[title] ?? defaultOpen) }));
 
   useEffect(() => {
-    if (!appsOpen) return;
+    if (!appsOpen || !hasVisibleApps) return;
     firstAppLinkRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { setAppsOpen(false); appsButtonRef.current?.focus(); } };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setAppsOpen(false);
+        appsButtonRef.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const menu = document.getElementById("apps-menu");
+      if (!menu) return;
+      const links = Array.from(menu.querySelectorAll<HTMLElement>("a[href]"));
+      if (links.length === 0) return;
+      const first = links[0];
+      const last = links[links.length - 1];
+      const active = document.activeElement;
+      const inside = active !== null && menu.contains(active);
+      if (event.shiftKey) {
+        if (!inside || active === first) { event.preventDefault(); last.focus(); }
+      } else if (!inside || active === last) { event.preventDefault(); first.focus(); }
+    };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [appsOpen]);
+  }, [appsOpen, hasVisibleApps]);
 
   return <div className="crm-shell flex min-h-screen bg-surface">
     <aside className={`crm-sidebar sticky top-0 hidden h-screen shrink-0 flex-col md:flex ${collapsed ? "w-[76px]" : "w-[264px]"}`}>
@@ -134,8 +155,8 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
         </div>
         <div className="flex items-center gap-2">
         <div className="relative">
-          <button ref={appsButtonRef} type="button" onClick={() => setAppsOpen((v) => !v)} aria-expanded={appsOpen} aria-haspopup="true" aria-controls="apps-menu" className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900"><LayoutGrid size={16} aria-hidden /> Applications</button>
-          {appsOpen ? (<><button type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" className="fixed inset-0 z-30 cursor-default" onClick={closeApps} /><div id="apps-menu" className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{CRM_APPS.filter((a) => canSeeApp(profile, a)).map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => setAppsOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+          <button ref={appsButtonRef} type="button" onClick={() => { if (hasVisibleApps) setAppsOpen((v) => !v); }} aria-expanded={appsOpen && hasVisibleApps} aria-haspopup="true" aria-controls="apps-menu" aria-disabled={!hasVisibleApps} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
+          {appsOpen && hasVisibleApps ? (<><button type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" className="fixed inset-0 z-30 cursor-default" onClick={closeApps} /><div id="apps-menu" className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => setAppsOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
         </div>
         <NotificationBell/></div></div>
       <nav aria-label="Navigation mobile" className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{
