@@ -244,7 +244,7 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 
 /* --- Launcher --- */
 .crm-launch-tile { outline-offset: -3px; }
-.crm-launch-tile:focus-visible { outline: 2px solid var(--color-star-500); }
+.crm-launch-tile:focus-visible { outline: 2px solid var(--color-navy-300); }
 
 /* --- Pilotage (vue non-administrateur) --- */
 .crm-pilotage .crm-page-header {

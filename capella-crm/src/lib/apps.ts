@@ -3,7 +3,7 @@ import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
   Search, Hourglass, CalendarDays, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
-import { hasPermission, hasAnyPermission } from "./permissions";
+import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
 
 export type NavItem = {
@@ -32,6 +32,11 @@ export type CrmApp = {
   nav: NavSection[];
   needs: (profile: Profile) => boolean;
 };
+
+/** Vrai si le profil peut voir l'application. L'URL est normalisée (query ignorée). */
+export function canSeeApp(profile: Profile, app: CrmApp): boolean {
+  return app.needs(profile) && canAccessPath(profile, app.href.split("?")[0]);
+}
 
 const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]): NavSection => ({ titre, href, icon, items });
 

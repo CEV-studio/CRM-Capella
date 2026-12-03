@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { ArrowUpRight, LogOut } from "lucide-react";
-import { CRM_APPS } from "@/lib/apps";
-import { canAccessPath, permissionLabels } from "@/lib/permissions";
+import { CRM_APPS, canSeeApp } from "@/lib/apps";
+import { permissionLabels } from "@/lib/permissions";
 import type { Profile } from "@/lib/domain/database.types";
 
 export function AppLauncher({ profile }: { profile: Profile }) {
-  const apps = CRM_APPS.filter((app) => app.needs(profile) && canAccessPath(profile, app.href));
+  const apps = CRM_APPS.filter((app) => canSeeApp(profile, app));
   const prenom = profile.full_name.split(" ")[0];
 
   return (
@@ -68,7 +68,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
                   <Link
                     prefetch={false}
                     href={app.href}
-                    className="crm-launch-tile group flex h-full flex-col rounded-2xl border border-navy-200 bg-white p-6 hover:border-navy-300 hover:bg-navy-50 focus-visible:bg-navy-50"
+                    className="crm-launch-tile group flex h-full flex-col rounded-2xl border border-navy-200 bg-white p-6 hover:border-navy-300 hover:bg-navy-50 focus-visible:border-navy-300 focus-visible:bg-navy-50"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <span className={`inline-flex h-12 w-12 items-center justify-center rounded-xl ${app.iconClass}`}>
