@@ -4,7 +4,7 @@ import { permissionLabels, canAccessPath, homePath } from "@/lib/permissions";
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { usePathname,useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut } from "lucide-react";
 import { CapellaStar, Logotype } from "@/components/brand";
 import { CRM_APPS, canSeeApp, type NavItem, type NavSection } from "@/lib/apps";
@@ -48,6 +48,18 @@ export type AppsBlurTargets = {
   trigger: Node | null;
 };
 export type AppsBlurState = { closing: boolean; hasVisibleApps: boolean; internalPress?: boolean };
+
+// R2 — une pression interne n'est « récente » que pendant une courte fenêtre.
+// Un booléen sans horodatage restait armé après un drag ou un relâchement hors
+// panneau (focusout jamais émis) et faisait ignorer la sortie réelle suivante
+// (Alt+Tab). On n'accepte donc qu'une pression de quelques centaines de ms.
+export const INTERNAL_PRESS_WINDOW_MS = 400;
+export function isInternalPressRecent(pressedAt: number | null, now: number): boolean {
+  if (pressedAt === null) return false;
+  const elapsed = now - pressedAt;
+  return elapsed >= 0 && elapsed <= INTERNAL_PRESS_WINDOW_MS;
+}
+
 export function resolveAppsBlur(
   next: Node | null,
   targets: AppsBlurTargets,
@@ -60,6 +72,21 @@ export function resolveAppsBlur(
   if (next === targets.overlay) return "ignore";
   if (next === targets.trigger) return "ignore";
   return "close-blur";
+}
+
+// R1 — une cible est « interactive » (donc naturellement focusable) si elle
+// correspond à ce sélecteur. Un mousedown sur une de ces cibles n'a pas besoin
+// de recapture : le focus y va de lui-même (ou l'onClick ferme le menu).
+export const MENU_INTERACTIVE_SELECTOR =
+  "a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex='-1'])";
+
+// R1 — après un mousedown sur une zone NON focusable du panneau, le navigateur
+// déplace le focus vers body : le menu reste ouvert mais hors focus, et le Tab
+// suivant repart du début du document. On recapture le focus sur le premier
+// lien uniquement dans ce cas (focus sorti ET cible non interactive), sans
+// preventDefault afin de préserver la sélection de texte dans les zones libres.
+export function shouldRecaptureMenuFocus(activeOutsideMenu: boolean, targetInteractive: boolean): boolean {
+  return activeOutsideMenu && !targetInteractive;
 }
 
 // C1/R2 : n'armer la cible de navigation que pour un clic gauche sans
@@ -76,7 +103,16 @@ export function shouldArmLinkFocus(event: {
 // C3/R6 : restitution du focus au déclencheur uniquement sur ces causes.
 // "tab" ne couvre que la sortie réelle sans cible (Alt+Tab, chrome navigateur) ;
 // une sortie naturelle vers un autre élément ("blur") ne doit pas voler le focus.
-export function shouldRestoreTriggerFocus(reason: string | null, focusWasInMenu: boolean): boolean {
+// R3 : le menu FERME sur perte de focus fenêtre (décision Lead, assumée), mais
+// la restitution au déclencheur est conditionnée à document.hasFocus(). Quand la
+// fenêtre n'a plus le focus (Alt+Tab, changement d'onglet), .focus() serait un
+// no-op ou volerait le focus au retour : dans ce cas on ne restitue rien.
+export function shouldRestoreTriggerFocus(
+  reason: string | null,
+  focusWasInMenu: boolean,
+  documentHasFocus = true,
+): boolean {
+  if (!documentHasFocus) return false;
   return reason === "escape" || reason === "overlay" || reason === "tab" || (reason === "auto" && focusWasInMenu);
 }
 
@@ -89,10 +125,14 @@ export function shouldPurgeLinkTarget(armedAt: number, now: number, navigated: b
   return now - armedAt >= LINK_FOCUS_PURGE_MS;
 }
 
-// C6 : choisit le titre de page à focaliser. On écarte les h1 secondaires ou
-// masqués (aria-hidden, hidden) et on privilégie le titre explicitement marqué
-// `data-page-title` par la page (contrat posé dans admin-home.tsx et
-// app-launcher.tsx), avant de retomber sur le premier h1 visible.
+// C6/R7 : choisit le titre de page à focaliser. On écarte les h1 secondaires ou
+// masqués et on privilégie le titre explicitement marqué `data-page-title` par
+// la page (contrat posé dans admin-home.tsx et app-launcher.tsx), avant de
+// retomber sur le premier h1 visible.
+// R7 — le prédicat isHidden de l'appelant (voir effet de navigation) écarte en
+// plus les h1 masqués par CSS (getClientRects vide) ou par un ancêtre aria-hidden.
+// Contrainte documentée : une page ne doit exposer qu'un seul h1 (titre
+// principal) ; en cas de doute `data-page-title` tranche.
 export function pickPageTitle<T>(
   headings: readonly T[],
   isHidden: (heading: T) => boolean,
@@ -149,10 +189,12 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   // C6 — cible de navigation : route dont le <main> doit recevoir le focus
   // après le rendu de la nouvelle page (fermeture par activation d'un lien).
   const linkTargetRef = useRef<string | null>(null);
-  // C3 — mémorise un mousedown interne récent au panneau : il distingue un clic
-  // dans une zone non focusable (blur sans cible à ignorer) d'une vraie sortie
-  // (Alt+Tab, chrome navigateur) qui doit fermer et restituer le focus.
-  const internalPressRef = useRef(false);
+  // C3/R2 — horodatage d'un mousedown interne récent au panneau : il distingue
+  // un clic dans une zone non focusable (blur sans cible à ignorer) d'une vraie
+  // sortie (Alt+Tab, chrome navigateur) qui doit fermer et restituer le focus.
+  // R2 — on stocke un timestamp (et non un booléen) pour n'accepter qu'une
+  // pression de quelques centaines de ms (voir isInternalPressRecent).
+  const internalPressAtRef = useRef<number | null>(null);
   // C3 — la cause de fermeture distingue les cas : restitution du focus au
   // déclencheur pour Escape, clic overlay, sortie réelle sans cible ("tab") et
   // fermeture automatique. Une sortie naturelle vers un autre élément ("blur")
@@ -197,7 +239,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       focusWasInMenuRef.current = false;
       menuHostedFocusRef.current = false;
       closingRef.current = false;
-      internalPressRef.current = false;
+      internalPressAtRef.current = null;
       appsWasOpenRef.current = true;
       return;
     }
@@ -211,10 +253,25 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     const focusWasInMenu = focusWasInMenuRef.current;
     appsWasOpenRef.current = false;
     focusWasInMenuRef.current = false;
-    if (wasOpen && shouldRestoreTriggerFocus(reason, focusWasInMenu)) {
+    if (wasOpen && shouldRestoreTriggerFocus(reason, focusWasInMenu, typeof document !== "undefined" && document.hasFocus())) {
       appsButtonRef.current?.focus();
     }
   }, [appsOpen]);
+
+  // R2 — une pression interne n'est valable que brièvement : on remet
+  // l'horodatage à zéro au relâchement du pointeur et à tout nouveau mousedown
+  // capturé au niveau document (drag, relâchement hors panneau, ordre variable
+  // des événements selon le navigateur). Le mousedown capture précède le
+  // onMouseDown du panneau qui, lui, réarme l'horodatage.
+  useEffect(() => {
+    const reset = () => { internalPressAtRef.current = null; };
+    document.addEventListener("pointerup", reset, true);
+    document.addEventListener("mousedown", reset, true);
+    return () => {
+      document.removeEventListener("pointerup", reset, true);
+      document.removeEventListener("mousedown", reset, true);
+    };
+  }, []);
 
   // R2 — purge de sécurité : une cible de navigation armée mais non consommée
   // (navigation annulée, interceptée, même route) ne doit pas rester en attente
@@ -226,6 +283,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   useEffect(() => {
     // C6 — fermeture par lien : une fois la route cible rendue (ou si la cible
     // est déjà la route courante), le focus passe à la page.
+    // R8 — c'est ICI que linkTargetRef est consommé : on le lit, on vérifie que
+    // la route courante correspond, puis on le remet à null et on focalise le
+    // titre de la page cible.
     if (appsOpen) return;
     const target = linkTargetRef.current;
     if (!target || path !== target) return;
@@ -246,7 +306,14 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     const headings = Array.from(main.querySelectorAll<HTMLElement>("h1"));
     let focusTarget: HTMLElement | null = pickPageTitle(
       headings,
-      (heading) => heading.getAttribute("aria-hidden") === "true" || heading.hidden,
+      // C6/R7 — écarte les h1 masqués : attribut aria-hidden/hidden direct ou
+      // hérité d'un ancêtre, ou masquage CSS (getClientRects vide, ex. hidden
+      // via classe). Contrainte : un seul h1 par page en pratique.
+      (heading) =>
+        heading.getAttribute("aria-hidden") === "true" ||
+        heading.hidden ||
+        heading.closest('[aria-hidden="true"],[hidden]') !== null ||
+        heading.getClientRects().length === 0,
       (heading) => heading.hasAttribute("data-page-title"),
     );
     if (focusTarget) {
@@ -289,23 +356,38 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   // le déclencheur est toujours ignoré — son onClick bascule l'état courant.
   const onAppsMenuBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget as Node | null;
+    // R2 — on ne qualifie le blur sans cible que si la pression interne est
+    // récente (fenêtre courte). Un horodatage périmé est ignoré => close-tab.
+    const recentPress = isInternalPressRecent(internalPressAtRef.current, Date.now());
     const action = resolveAppsBlur(next, {
       menu: event.currentTarget,
       overlay: appsOverlayRef.current,
       trigger: appsButtonRef.current,
-    }, { closing: closingRef.current, hasVisibleApps, internalPress: internalPressRef.current });
-    internalPressRef.current = false;
+    }, { closing: closingRef.current, hasVisibleApps, internalPress: recentPress });
+    internalPressAtRef.current = null;
     if (action === "close-tab") closeApps("tab");
     else if (action === "close-blur") closeApps("blur");
   };
 
-  // C7 — on ne neutralise plus le comportement par défaut du mousedown : cela
-  // supprimait la sélection de texte et l'autoscroll dans les zones libres du
-  // panneau. On se contente de qualifier le geste interne (lu par onAppsMenuBlur)
-  // pour ne pas confondre un clic dans le padding avec une sortie réelle. Le
-  // menu reste ouvert ; la sélection et l'autoscroll sont préservés.
-  const onAppsMenuMouseDown = () => {
-    internalPressRef.current = true;
+  // R1 — mousedown interne : on horodate le geste (R2, lu par onAppsMenuBlur)
+  // et, pour une cible NON focusable, on vérifie après le traitement par défaut
+  // si le focus a quitté le panneau vers body. Si oui, on le replace sur le
+  // premier lien afin que le Tab reprenne depuis le menu. On ne neutralise plus
+  // le comportement par défaut (C7) : la sélection de texte et l'autoscroll des
+  // zones libres du panneau restent préservés.
+  const onAppsMenuMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    internalPressAtRef.current = Date.now();
+    const target = event.target as Element | null;
+    const targetInteractive = Boolean(target?.closest(MENU_INTERACTIVE_SELECTOR));
+    if (targetInteractive) return;
+    window.setTimeout(() => {
+      if (!appsOpenRef.current) return;
+      const menu = appsMenuRef.current;
+      if (!menu) return;
+      if (shouldRecaptureMenuFocus(!menu.contains(document.activeElement), false)) {
+        firstAppLinkRef.current?.focus();
+      }
+    }, 0);
   };
 
   return <div className="crm-shell flex min-h-screen bg-surface">
