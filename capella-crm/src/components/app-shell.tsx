@@ -4,7 +4,7 @@ import { permissionLabels, canAccessPath, homePath } from "@/lib/permissions";
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { usePathname,useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut } from "lucide-react";
 import { CapellaStar, Logotype } from "@/components/brand";
 import { CRM_APPS, canSeeApp, type NavItem, type NavSection } from "@/lib/apps";
@@ -50,13 +50,34 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [appsOpen, setAppsOpen] = useState(false);
   const appsButtonRef = useRef<HTMLButtonElement>(null);
+  const appsMenuRef = useRef<HTMLDivElement>(null);
+  const appsOverlayRef = useRef<HTMLButtonElement>(null);
   const firstAppLinkRef = useRef<HTMLAnchorElement>(null);
   const appsWasOpenRef = useRef(false);
+  // C6 — garde de fermeture : dès qu'une fermeture est demandée, le focusout
+  // provoqué par le démontage du panneau ne doit pas réécrire la raison.
+  const closingRef = useRef(false);
+  // C6 — le menu a-t-il déjà accueilli le focus ? Suivi par onFocus du panneau :
+  // sur fermeture automatique (droits), le panneau est démonté par le rendu avant
+  // l'effet, donc la position du focus ne peut plus être lue dans le DOM.
+  const menuHostedFocusRef = useRef(false);
+  // C6 — au moment de la fermeture, mémorise si le focus était dans le menu
+  // (nécessaire pour la restitution du focus sur closeApps('auto')).
+  const focusWasInMenuRef = useRef(false);
+  // C6 — cible de navigation : route dont le <main> doit recevoir le focus
+  // après le rendu de la nouvelle page (fermeture par activation d'un lien).
+  const linkTargetRef = useRef<string | null>(null);
+  // C6 — mémorise qu'un pointeur a initié le déplacement du focus vers le
+  // déclencheur (clic souris/tactile), distinct d'un Shift+Tab naturel.
+  const triggerPointerRef = useRef(false);
   // C3 — la cause de fermeture distingue les cas : restitution du focus au
   // déclencheur uniquement pour Escape et clic overlay (navigation et sortie Tab
   // laissent le focus suivre son cours naturel).
   const closeReasonRef = useRef<"escape" | "overlay" | "link" | "tab" | "toggle" | "auto" | null>(null);
   const closeApps = (reason: "escape" | "overlay" | "link" | "tab" | "toggle" | "auto") => {
+    if (!appsOpen) return;
+    focusWasInMenuRef.current = menuHostedFocusRef.current || Boolean(appsMenuRef.current?.contains(document.activeElement));
+    closingRef.current = true;
     closeReasonRef.current = reason;
     setAppsOpen(false);
   };
@@ -80,17 +101,46 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const toggle = (title: string, defaultOpen: boolean) => setOpenSections(current => ({ ...current, [title]: !(current[title] ?? defaultOpen) }));
 
   useEffect(() => {
-    if (appsOpen) { appsWasOpenRef.current = true; return; }
-    // C3 — restitution du focus au déclencheur UNIQUEMENT pour Escape et clic overlay.
-    // Sur activation d'un lien, le focus suit la navigation ; sur sortie Tab, il est
-    // déjà allé à l'élément suivant (aucun refocus forcé).
+    if (appsOpen) {
+      // C6 — à l'ouverture, aucune raison de fermeture périmée (ni cible de
+      // navigation en attente) ne doit être relue. Remise à zéro explicite.
+      closeReasonRef.current = null;
+      linkTargetRef.current = null;
+      focusWasInMenuRef.current = false;
+      menuHostedFocusRef.current = false;
+      closingRef.current = false;
+      appsWasOpenRef.current = true;
+      return;
+    }
+    // C3/C6 — restitution du focus au déclencheur pour Escape, clic overlay et
+    // fermeture automatique (droits) SI le focus était dans le menu au moment du
+    // démontage. Sur activation d'un lien, le focus est transféré au <main> de la
+    // nouvelle page ; sur sortie Tab (focusout), il a déjà été déplacé.
     const reason = closeReasonRef.current;
     closeReasonRef.current = null;
-    if (appsWasOpenRef.current) {
-      appsWasOpenRef.current = false;
-      if (reason === "escape" || reason === "overlay") appsButtonRef.current?.focus();
+    const wasOpen = appsWasOpenRef.current;
+    const focusWasInMenu = focusWasInMenuRef.current;
+    appsWasOpenRef.current = false;
+    focusWasInMenuRef.current = false;
+    if (wasOpen && (reason === "escape" || reason === "overlay" || (reason === "auto" && focusWasInMenu))) {
+      appsButtonRef.current?.focus();
     }
   }, [appsOpen]);
+
+  useEffect(() => {
+    // C6 — fermeture par lien : une fois la route cible rendue (ou si la cible
+    // est déjà la route courante), le focus passe au <main> de la page.
+    if (appsOpen) return;
+    const target = linkTargetRef.current;
+    if (!target || path !== target) return;
+    linkTargetRef.current = null;
+    const main = document.querySelector<HTMLElement>("main");
+    if (!main) return;
+    // tabIndex=-1 si la page ne l'a pas déjà (seules les pages launcher/admin-home
+    // le portent statiquement) : rend le <main> focusable par programme.
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    main.focus();
+  }, [appsOpen, path]);
 
   useEffect(() => {
     if (!appsOpen || !hasVisibleApps) return;
@@ -105,27 +155,32 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     if (!hasVisibleApps) closeApps("auto");
   }, [hasVisibleApps]);
 
-  // C2 — clavier scopé au menu (disclosure non modale, sans piège) : Escape referme,
-  // et Tab sort naturellement du menu (Tab sur le dernier lien → élément suivant ;
-  // Shift+Tab sur le premier lien → retour au déclencheur). Pas de preventDefault
-  // dans ces deux cas : le focus doit suivre son cours.
+  // C6 — clavier scopé au menu (disclosure non modale, sans piège) : Escape referme.
+  // La sortie Tab n'est plus interceptée : elle est détectée sur focusout du
+  // conteneur, une fois le focus réellement déplacé (aucun preventDefault, aucun
+  // vol de focus, aucun démontage avant le déplacement).
   const onAppsMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeApps("escape");
-      return;
-    }
-    if (event.key !== "Tab") return;
-    const links = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("a[href]"));
-    if (links.length === 0) return;
-    const first = links[0];
-    const last = links[links.length - 1];
-    const active = document.activeElement;
-    const leaving = event.shiftKey ? active === first : active === last;
-    if (!leaving) return;
-    // Fermeture différée : le navigateur déplace d'abord le focus hors du menu,
-    // puis on démonte le panneau sans jamais voler le focus.
-    window.setTimeout(() => closeApps("tab"), 0);
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    closeApps("escape");
+  };
+
+  // C6 — sortie naturelle : ferme uniquement si le focus quitte le sous-arbre du
+  // menu. L'overlay et le déclencheur sont exclus (leurs propres gestionnaires
+  // ferment le menu) ; `closingRef` neutralise le focusout du démontage.
+  const onAppsMenuBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && event.currentTarget.contains(next)) return;
+    if (closingRef.current) return;
+    // C5 gère la fermeture quand plus aucune application n'est visible : ne pas
+    // écraser sa raison 'auto' par une sortie Tab consécutive au démontage.
+    if (!hasVisibleApps) return;
+    if (next === appsOverlayRef.current) return;
+    // Clic sur le déclencheur : le focus y arrive avant le click qui bascule le
+    // menu — ne pas fermer ici, le onClick du déclencheur s'en charge ('toggle').
+    if (next === appsButtonRef.current && triggerPointerRef.current) { triggerPointerRef.current = false; return; }
+    triggerPointerRef.current = false;
+    closeApps("tab");
   };
 
   return <div className="crm-shell flex min-h-screen bg-surface">
@@ -185,9 +240,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
         </div>
         <div className="flex items-center gap-2">
         <div className="relative">
-          <button ref={appsButtonRef} type="button" onClick={() => { if (!hasVisibleApps) return; if (appsOpen) closeApps("toggle"); else setAppsOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
+          <button ref={appsButtonRef} type="button" onPointerDown={() => { triggerPointerRef.current = true; }} onPointerUp={() => { triggerPointerRef.current = false; }} onClick={() => { if (!hasVisibleApps) return; if (appsOpen) closeApps("toggle"); else setAppsOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
           {!hasVisibleApps && <span id="apps-empty-hint" className="sr-only">Aucune application accessible</span>}
-          {appsOpen && hasVisibleApps ? (<><button type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" onKeyDown={onAppsMenuKeyDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => closeApps("link")} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+          {appsOpen && hasVisibleApps ? (<><button ref={appsOverlayRef} type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" ref={appsMenuRef} onFocus={() => { menuHostedFocusRef.current = true; }} onKeyDown={onAppsMenuKeyDown} onBlur={onAppsMenuBlur} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => { linkTargetRef.current = app.href.split("?")[0]; closeApps("link"); }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
         </div>
         <NotificationBell/></div></div>
       <nav aria-label="Navigation mobile" className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{

@@ -79,7 +79,7 @@ function Indicateur({ label, value, note, icon: Icon }: { label: string; value: 
 }
 
 export function AdminHome(props: AdminHomeProps) {
-  return <main className="crm-pilotage mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+  return <main tabIndex={-1} className="crm-pilotage mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 focus:outline-none">
     <header className="mb-6 rounded-3xl bg-navy-900 px-6 py-7 text-white sm:px-8 sm:py-9">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>

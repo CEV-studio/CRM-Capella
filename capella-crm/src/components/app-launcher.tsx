@@ -11,7 +11,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
   const prenom = profile.full_name.split(" ")[0];
 
   return (
-    <main className="crm-launcher mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+    <main tabIndex={-1} className="crm-launcher mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12 focus:outline-none">
       <header className="mb-8 grid gap-6 border-b border-navy-200 pb-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-star-600">
