@@ -52,9 +52,9 @@ function EditableField({ prospectId, field, value, type = "text", suffix }: Edit
     finally { setSaving(false); }
   }
 
-  if (editing) return <div className="min-w-0"><input autoFocus type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } if (e.key === "Escape") { setDraft(current); setEditing(false); setError(null); } }} className="h-8 w-full rounded-lg border border-sky-capella-300 bg-white px-2 text-right text-xs font-semibold text-navy-900 outline-none ring-sky-capella-500/10 focus:ring-2"/>{error ? <div className="mt-1 text-[10px] text-red-700">{error}</div> : null}</div>;
+  if (editing) return <div className="min-w-0"><input autoFocus type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } if (e.key === "Escape") { setDraft(current); setEditing(false); setError(null); } }} aria-invalid={error ? true : undefined} aria-describedby={error ? `field-${field}-error` : undefined} className="h-8 w-full rounded-lg border border-sky-capella-300 bg-white px-2 text-right text-xs font-semibold text-navy-900 outline-none ring-sky-capella-500/10 focus:ring-2"/>{error ? <div id={`field-${field}-error`} role="alert" className="crm-inline-error justify-end text-right">{error}</div> : null}</div>;
 
-  return <button type="button" onClick={() => { setDraft(current); setEditing(true); }} className="group inline-flex max-w-full items-center justify-end gap-1.5 rounded-lg px-1.5 py-1 text-right text-xs font-semibold text-navy-900 transition hover:bg-sky-capella-50 hover:text-sky-capella-700" title="Cliquer pour modifier"><span className={`min-w-0 break-words ${current ? "" : "font-medium text-navy-300"}`}>{current ? `${current}${suffix ?? ""}` : "Non renseigné"}</span><Pencil size={11} className="shrink-0 opacity-0 transition group-hover:opacity-100"/>{saving ? <span className="text-[10px] text-grey-brand">…</span> : null}</button>;
+  return <button type="button" onClick={() => { setDraft(current); setEditing(true); }} className="group inline-flex min-h-11 max-w-full items-center justify-end gap-1.5 rounded-lg px-1.5 py-1 text-right text-xs font-semibold text-navy-900 transition hover:bg-sky-capella-50 hover:text-sky-capella-700" title="Cliquer pour modifier"><span className={`min-w-0 break-words ${current ? "" : "font-medium text-navy-500"}`}>{current ? `${current}${suffix ?? ""}` : "Non renseigné"}</span><Pencil size={11} className="shrink-0 opacity-0 transition group-hover:opacity-100"/>{saving ? <span className="text-[10px] text-grey-brand">…</span> : null}</button>;
 }
 
 function EditableEngagement({ prospectId, value }: { prospectId: string; value: boolean }) {
@@ -81,7 +81,7 @@ function EditableEngagement({ prospectId, value }: { prospectId: string; value: 
     }
   }
 
-  return <div><button type="button" onClick={() => void toggle()} disabled={saving} className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold transition hover:ring-2 hover:ring-star-300 disabled:opacity-60 ${current ? "bg-green-100 text-green-800" : "bg-navy-50 text-navy-600"}`} title="Cliquer pour changer">{saving ? "Enregistrement…" : current ? "Sans engagement" : "Avec engagement"}</button>{error ? <div className="mt-1 text-[10px] text-red-700">{error}</div> : null}</div>;
+  return <div><button type="button" onClick={() => void toggle()} disabled={saving} aria-busy={saving} className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold transition hover:ring-2 hover:ring-star-300 disabled:opacity-60 ${current ? "bg-green-100 text-green-800" : "bg-navy-50 text-navy-600"}`} title="Cliquer pour changer">{saving ? "Enregistrement…" : current ? "Sans engagement" : "Avec engagement"}</button>{error ? <div role="alert" className="crm-inline-error justify-end">{error}</div> : null}</div>;
 }
 
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -129,7 +129,7 @@ export function ProspectInfoSidebar({ prospect, ownerName, sourceName, champsPer
 
       <Section title="Gestion du dossier" icon={BriefcaseBusiness}>
         <InfoRow label="Prochaine action"><EditableField prospectId={p.id} field="next_action" value={p.next_action}/></InfoRow>
-        <InfoRow label="RDV comparatif">{nextComparatif ? <a href="/agenda" className="text-xs font-bold text-star-600 hover:text-star-700">{fmtRdv(nextComparatif.start_at)}</a> : <a href="/agenda" className="text-xs font-medium text-navy-300 hover:text-sky-capella-700">Non programmé</a>}</InfoRow>
+        <InfoRow label="RDV comparatif">{nextComparatif ? <a href="/agenda" className="text-xs font-bold text-star-600 hover:text-star-700">{fmtRdv(nextComparatif.start_at)}</a> : <a href="/agenda" className="text-xs font-medium text-navy-500 hover:text-sky-capella-700">Non programmé</a>}</InfoRow>
         <InfoRow label="Score"><EditableField prospectId={p.id} field="score" value={p.score} type="number" suffix="/5"/></InfoRow>
         <InfoRow label="Score Ellipro"><EditableField prospectId={p.id} field="score_ellipro" value={p.score_ellipro} type="number" suffix="/10"/></InfoRow>
         {isAdmin ? <InfoRow label="Commercial"><span className="text-xs font-semibold text-navy-900">{valeur(ownerName)}</span></InfoRow> : null}

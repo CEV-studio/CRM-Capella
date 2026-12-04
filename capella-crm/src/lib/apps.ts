@@ -3,7 +3,7 @@ import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
   Search, Hourglass, CalendarDays, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
-import { hasPermission, hasAnyPermission } from "./permissions";
+import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
 
 export type NavItem = {
@@ -32,6 +32,17 @@ export type CrmApp = {
   nav: NavSection[];
   needs: (profile: Profile) => boolean;
 };
+
+/**
+ * Vrai si le profil peut voir l'application. L'URL est normalisée (query ignorée).
+ * Audit (revue v8) : aucun `href` d'application de CRM_APPS ne porte de query —
+ * /journee, /partenaires, /adv, /belgique, /qualite, /commissions, /pilotage,
+ * /admin/commerciaux, /email. La normalisation est donc défensive ; canAccessPath
+ * reste le contrôle d'accès attendu pour ces routes (seule la nav utilise ?tab=).
+ */
+export function canSeeApp(profile: Profile, app: CrmApp): boolean {
+  return app.needs(profile) && canAccessPath(profile, app.href.split("?")[0]);
+}
 
 const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]): NavSection => ({ titre, href, icon, items });
 

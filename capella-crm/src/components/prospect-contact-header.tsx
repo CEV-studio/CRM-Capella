@@ -17,11 +17,13 @@ function InlineContactField({ prospectId, field, value, placeholder, type = "tex
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function save() {
     if (saving) return;
-    if (draft === current) { setEditing(false); return; }
+    if (draft === current) { setEditing(false); setError(null); return; }
     setSaving(true);
+    setError(null);
     try {
       const response = await fetch(`/api/prospects/${prospectId}/inline`, {
         method: "PATCH",
@@ -33,15 +35,20 @@ function InlineContactField({ prospectId, field, value, placeholder, type = "tex
       setCurrent(data.value == null ? "" : String(data.value));
       setDraft(data.value == null ? "" : String(data.value));
       setEditing(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Enregistrement impossible.");
     } finally {
       setSaving(false);
     }
   }
 
-  if (editing) return <input autoFocus type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } if (e.key === "Escape") { setDraft(current); setEditing(false); } }} className="h-8 min-w-[130px] rounded-lg border border-sky-capella-300 bg-white px-2.5 text-xs font-semibold text-navy-900 outline-none focus:ring-2 focus:ring-sky-capella-100" placeholder={placeholder}/>;
+  if (editing) return <span className="inline-flex min-w-0 flex-col">
+    <input autoFocus type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } if (e.key === "Escape") { setDraft(current); setEditing(false); setError(null); } }} aria-invalid={error ? true : undefined} aria-describedby={error ? `contact-${field}-error` : undefined} className="h-8 min-w-[130px] rounded-lg border border-sky-capella-300 bg-white px-2.5 text-xs font-semibold text-navy-900 outline-none focus:ring-2 focus:ring-sky-capella-100" placeholder={placeholder}/>
+    {error ? <span id={`contact-${field}-error`} role="alert" className="crm-inline-error">{error}</span> : null}
+  </span>;
 
   const dial = type === "tel" ? telephone(current) : null;
-  return <>{dial ? <a href={dial.href} className="rounded-lg px-1.5 py-1 text-sm font-medium text-sky-capella-700 hover:underline" aria-label={`Appeler le ${dial.label}`}>{dial.label}</a> : null}<button type="button" onClick={() => { setDraft(current); setEditing(true); }} className={`rounded-lg px-1.5 py-1 text-left text-sm transition hover:bg-sky-capella-50 ${current ? "font-medium text-navy-800" : "font-medium text-navy-300"}`} title="Cliquer pour modifier">{saving ? "Enregistrement…" : dial ? "Modifier" : current || placeholder}</button></>;
+  return <>{dial ? <a href={dial.href} className="rounded-lg px-1.5 py-1 text-sm font-medium text-sky-capella-700 hover:underline" aria-label={`Appeler le ${dial.label}`}>{dial.label}</a> : null}<button type="button" onClick={() => { setDraft(current); setEditing(true); }} className={`min-h-11 rounded-lg px-1.5 py-1 text-left text-sm transition hover:bg-sky-capella-50 ${current ? "font-medium text-navy-800" : "font-medium text-navy-500"}`} title="Cliquer pour modifier">{saving ? "Enregistrement…" : dial ? "Modifier" : current || placeholder}</button></>;
 }
 
 export function ProspectContactHeader({ prospectId, prenom, nom, mail, mobile, fixe = null }: {

@@ -22,7 +22,7 @@ export function CardHeader({ title, hint, action }: { title: string; hint?: stri
       <span className="absolute inset-y-3 left-0 w-[3px] bg-star-500" aria-hidden />
       <div>
         <h2 className="font-display text-base font-semibold text-navy-800">{title}</h2>
-        {hint ? <p className="mt-1 text-sm text-grey-brand">{hint}</p> : null}
+        {hint ? <p className="mt-1 text-sm leading-5 text-grey-brand">{hint}</p> : null}
       </div>
       {action}
     </div>
@@ -33,7 +33,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "
 
 export function Button({ variant = "primary", className, ...props }: ButtonProps) {
   const styles = {
-    primary: "bg-star-500 text-white hover:bg-star-600 disabled:bg-star-200 disabled:text-white/70",
+    primary: "bg-star-700 text-white hover:bg-star-800 disabled:bg-star-200 disabled:text-white/70",
     secondary: "bg-navy-800 text-white hover:bg-navy-700 disabled:bg-navy-300",
     ghost: "border border-navy-200 bg-white text-navy-700 hover:border-navy-300 hover:bg-sky-capella-50",
   }[variant];
@@ -41,7 +41,7 @@ export function Button({ variant = "primary", className, ...props }: ButtonProps
   return (
     <button
       className={cn(
-        "crm-button inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold",
+        "crm-button inline-flex h-11 min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold",
         "transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100",
         styles,
         className,
@@ -56,7 +56,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium text-navy-700">{label}</span>
       {children}
-      {hint ? <span className="mt-1 block text-xs text-grey-brand">{hint}</span> : null}
+      {hint ? <span className="mt-1.5 block text-xs leading-5 text-grey-brand">{hint}</span> : null}
     </label>
   );
 }
@@ -66,7 +66,7 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
     <input
       className={cn(
         "h-10 w-full rounded-lg border border-navy-200 bg-white px-3 text-sm",
-        "placeholder:text-navy-300 hover:border-navy-300",
+        "placeholder:text-navy-500 hover:border-navy-300",
         "focus:border-star-500 focus:outline-none focus:ring-2 focus:ring-star-500/15",
         className,
       )}
@@ -98,7 +98,7 @@ export function KpiTile({ label, value, hint }: { label: string; value: string; 
     <Card className="px-5 py-5">
       <div className="text-sm font-medium text-grey-brand">{label}</div>
       <div className="tabular mt-3 font-display text-2xl font-semibold text-navy-900">{value}</div>
-      {hint ? <div className="mt-1 text-xs text-grey-brand">{hint}</div> : null}
+      {hint ? <p className="mt-1 text-xs leading-5 text-grey-brand">{hint}</p> : null}
     </Card>
   );
 }
