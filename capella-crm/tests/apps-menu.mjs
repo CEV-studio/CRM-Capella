@@ -71,7 +71,7 @@
 // Preuves d'exécution : jointes au dossier de revue par le service de passation
 // (run_checks_report sur le SHA livré).
 //
-// SHA testé (commit de livraison de ce tour) : __SHA_LIVRE__
+// SHA testé (commit de livraison de ce tour) : c8e555c0aef8f49635be7f9ee817d596c96bca4c
 
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
