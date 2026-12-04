@@ -1,6 +1,7 @@
 // Test ciblé du menu Applications — ticket 42b9137c-d101-81c8-875b-cd005c7f1e5b.
-// Revue 2026-12-04 (6e tour). Exécution : `node tests/apps-menu.mjs`
-// (ou `npm run test:apps-menu`) depuis capella-crm ; exit 0 si OK.
+// Revue 2026-12-04 (7e tour — documentation seule). Exécution :
+// `node tests/apps-menu.mjs` (ou `npm run test:apps-menu`) depuis capella-crm ;
+// exit 0 si OK.
 // Le test est désormais rattaché à la chaîne via package.json :
 //   "build": "npm run test:belgium:finance && npm run test:apps-menu && next build"
 //
@@ -14,7 +15,7 @@
 // sur Alt+Tab / changement d'onglet se produit sans restitution du focus ; au
 // retour, le focus est sur body et l'utilisateur doit re-tabuler. Assumé.
 //
-// --- Matrice critère → code → test (état au 6e tour) -----------------------
+// --- Matrice critère → code → test (état au 7e tour) -----------------------
 //  Critère | Statut   | Code (src/components/app-shell.tsx)          | Test
 //  C1 (R7) | corrigé  | isPageHeadingHidden (exporté, hors effet),   | "R7 prédicat
 //          |          | utilisé par l'effet de navigation           |  réel ..." (4 cas)
@@ -22,8 +23,10 @@
 //          |          |                                              | (ce fichier, en-tête)
 //  C3      | corrigé  | onAppsMenuMouseDown : horodate D'ABORD       | AST ordre +
 //          |          | (tout bouton, fenêtre R2), PUIS garde       | exécution réelle du
-//          |          | event.button===0 (recapture seule) +         | gestionnaire (3 cas)
-//          |          | focus({ preventScroll: true })              |
+//          |          | event.button===0 (recapture seule) +         | gestionnaire (4 cas),
+//          |          | focus({ preventScroll: true })              | dont « C3/K3 mousedown
+//          |          |                                              | bouton droit puis blur
+//          |          |                                              | sans cible => ignore »
 //  C4      | accepté  | data-page-title prioritaire (pickPageTitle)  | pickPageTitle +
 //          |          | repli documenté ; limite hors navigateur     | limite en note
 //  C5      | corrigé  | shouldRecaptureMenuFocus(..., targetInter-   | AST : 2e arg
@@ -47,11 +50,16 @@
 // ne porte aucun changement de code : la sélection/autoscroll restent préservés
 // parce qu'aucun preventDefault n'est appelé.
 //
-// K6 — dépendance de test : ce test importe `typescript` (devDependency) pour
-// parser le TSX. La chaîne `npm run build` s'exécute donc avec un node_modules
-// COMPLET (installation standard, sans --omit=dev). Si un pipeline de
-// production venait à omettre les devDependencies, ce test serait déplacé hors
-// de la chaîne de build (et non l'inverse). Aucun changement de code.
+// C3 — Arbitrage Lead (comportement accepté, aucun changement de code) : toute
+// pression interne arme la fenêtre R2 (tous boutons,
+// INTERNAL_PRESS_WINDOW_MS = 400 ms) ; un clic droit/milieu suivi d'un blur sans
+// cible pendant la fenêtre est ignoré — comportement accepté (préserve
+// l'invariant R2, le menu contextuel natif n'est pas gêné). Vérifié par le test
+// « C3/K3 mousedown bouton droit puis blur sans cible => ignore ».
+//
+// K6 — pipeline : la chaîne build exige les devDependencies (import `typescript`
+// dans le test) : le pipeline de production doit faire une installation standard
+// sans --omit=dev ; à vérifier au déploiement. Aucun changement de code.
 //
 // Limite C4 : la preuve « page à onglets repliés / Suspense » (h1 présent mais
 // non layouté => getClientRects vide) n'est pas reproductible hors navigateur.
@@ -60,43 +68,10 @@
 // et onAppsMenuMouseDown est évalué avec des refs/window/document factices.
 //
 // --- Preuves d'exécution ---------------------------------------------------
-// Sorties brutes rejouées sur l'arbre livré. Le SHA testé est indiqué ci-dessous
-// (le commit de livraison n'ajoute que cette documentation de preuve : le code
-// et les tests sont identiques, seul le commentaire change).
+// Preuves d'exécution : jointes au dossier de revue par le service de passation
+// (run_checks_report sur le SHA livré).
 //
-// SHA testé (commit de code) : 92a29881ed25e0385084f69249b5ef3ede3a54c7
-//   $ node tests/apps-menu.mjs   -> 62 vérifications PASS, exit 0
-//   $ ./node_modules/.bin/tsc --noEmit -> exit 0
-//   $ npm run build              -> exit 0
-//     (chaîne : npm run test:belgium:finance && npm run test:apps-menu &&
-//      next build ; "✓ Compiled successfully in 3.3s" avant les pages)
-//
-// Sortie brute TRONQUÉE de `npm run build` (les 20 dernières lignes réelles,
-// préfixe « … » = log amont coupé) pour le SHA 92a29881ed25e0385084f69249b5ef3ede3a54c7 :
-// …
-//   ├ ƒ /popup/prospect/[id]
-//   ├ ƒ /popup/resiliation/[id]
-//   ├ ƒ /prospection
-//   ├ ƒ /prospection/[id]
-//   ├ ƒ /prospection/[id]/modifier
-//   ├ ƒ /prospection/nouveau
-//   ├ ƒ /qualite
-//   ├ ƒ /qualite/[id]
-//   ├ ƒ /qualite/agents
-//   ├ ƒ /qualite/agents/ventes
-//   ├ ƒ /qualite/nouveau
-//   ├ ƒ /qualite/ventes
-//   └ ƒ /suivi-acd
-//
-//
-//   ƒ Proxy (Middleware)
-//
-//   ○  (Static)   prerendered as static content
-//   ƒ  (Dynamic)  server-rendered on demand
-//   (exit 0)
-//
-// K7 — cette preuve est tronquée volontairement ; le journal complet reste
-// rejouable par `npm run build` sur cet arbre.
+// SHA testé (commit de livraison de ce tour) : __SHA_LIVRE__
 
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
