@@ -4,7 +4,7 @@ import { permissionLabels, canAccessPath, homePath } from "@/lib/permissions";
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { usePathname,useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut } from "lucide-react";
 import { CapellaStar, Logotype } from "@/components/brand";
 import { CRM_APPS, canSeeApp, type NavItem, type NavSection } from "@/lib/apps";
@@ -26,48 +26,80 @@ function sectionActive(pathname: string, s: NavSection) {
 }
 
 // --- Décisions du menu Applications, isolées en fonctions pures ------------
-// R1/R2/R3 : les décisions de fermeture et d'armement du focus sont extraites
-// ici pour être vérifiées par un test ciblé (voir journal en bas de fichier).
+// Les décisions de fermeture, d'armement et de restitution du focus sont
+// extraites ici pour être vérifiées par `tests/apps-menu.mjs`, qui transpile ce
+// bloc et appelle les fonctions réelles.
 // `resolveAppsBlur` reçoit la cible de focus suivante (relatedTarget) et
-// l'ensemble des nœuds du menu. Elle ne ferme le menu que si le focus est
-// réellement sorti du panneau vers un élément hors menu/overlay/déclencheur.
-// - next === null : clic dans une zone non focusable (padding du panneau) ou
-//   blur sans cible identifiée -> on ne ferme pas (régression R1).
+// l'ensemble des nœuds du menu.
+// - next === null : le focus ne va nulle part. C3 distingue deux causes :
+//   * un mousedown interne récent au panneau (`internalPress`) => clic dans une
+//     zone non focusable, on garde le menu ouvert et on ignore le blur ;
+//   * aucune interaction interne => sortie réelle (Alt+Tab, clic sur un élément
+//     au-dessus de l'overlay, chrome navigateur) => close-tab, avec restitution
+//     du focus au déclencheur (voir shouldRestoreTriggerFocus).
 // - next === trigger/overlay : ces éléments ont leur propre gestionnaire de
-//   fermeture ; ne pas fermer ici (R3, Safari peut émettre focusout après
-//   pointerup, on ne dépend plus d'un booléen de pointeur).
+//   fermeture ; ne pas fermer ici (Safari peut émettre focusout après pointerup,
+//   on ne dépend plus d'un booléen de pointeur).
+// - next hors menu : sortie naturelle vers un autre élément focusable => close
+//   sans vol de focus (le focus a déjà suivi son cours).
 export type AppsBlurTargets = {
   menu: { contains(node: Node): boolean } | null;
   overlay: Node | null;
   trigger: Node | null;
 };
-export type AppsBlurState = { closing: boolean; hasVisibleApps: boolean };
+export type AppsBlurState = { closing: boolean; hasVisibleApps: boolean; internalPress?: boolean };
 export function resolveAppsBlur(
   next: Node | null,
   targets: AppsBlurTargets,
   state: AppsBlurState,
-): "ignore" | "close-tab" {
+): "ignore" | "close-tab" | "close-blur" {
   if (next && targets.menu?.contains(next)) return "ignore";
   if (state.closing) return "ignore";
   if (!state.hasVisibleApps) return "ignore";
-  if (next === null) return "ignore";
+  if (next === null) return state.internalPress ? "ignore" : "close-tab";
   if (next === targets.overlay) return "ignore";
   if (next === targets.trigger) return "ignore";
-  return "close-tab";
+  return "close-blur";
 }
 
-// R2 : n'armer la cible de navigation que pour un clic gauche sans modificateur.
-// Ctrl/Cmd/Shift/Alt et clic milieu laissent la commande au navigateur et ne
-// doivent pas provoquer un vol de focus différé.
+// C1/R2 : n'armer la cible de navigation que pour un clic gauche sans
+// modificateur. Ctrl/Cmd/Shift/Alt laissent la commande au navigateur et ne
+// doivent pas provoquer un vol de focus différé. La garde sur event.button est
+// retirée : React n'émet pas onClick pour le bouton milieu. L'armement ne
+// conditionne que le transfert de focus — la fermeture reste inconditionnelle.
 export function shouldArmLinkFocus(event: {
-  button?: number; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean;
+  metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean;
 }): boolean {
-  return (event.button ?? 0) === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  return !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 // C3/R6 : restitution du focus au déclencheur uniquement sur ces causes.
+// "tab" ne couvre que la sortie réelle sans cible (Alt+Tab, chrome navigateur) ;
+// une sortie naturelle vers un autre élément ("blur") ne doit pas voler le focus.
 export function shouldRestoreTriggerFocus(reason: string | null, focusWasInMenu: boolean): boolean {
-  return reason === "escape" || reason === "overlay" || (reason === "auto" && focusWasInMenu);
+  return reason === "escape" || reason === "overlay" || reason === "tab" || (reason === "auto" && focusWasInMenu);
+}
+
+// C5 : la purge de sécurité d'une cible de navigation non consommée ne doit
+// jamais annuler une navigation lente mais légitime. Le délai est rallongé et
+// la purge est en plus conditionnée à l'absence de navigation consommée.
+export const LINK_FOCUS_PURGE_MS = 10_000;
+export function shouldPurgeLinkTarget(armedAt: number, now: number, navigated: boolean): boolean {
+  if (navigated) return false;
+  return now - armedAt >= LINK_FOCUS_PURGE_MS;
+}
+
+// C6 : choisit le titre de page à focaliser. On écarte les h1 secondaires ou
+// masqués (aria-hidden, hidden) et on privilégie le titre explicitement marqué
+// `data-page-title` par la page (contrat posé dans admin-home.tsx et
+// app-launcher.tsx), avant de retomber sur le premier h1 visible.
+export function pickPageTitle<T>(
+  headings: readonly T[],
+  isHidden: (heading: T) => boolean,
+  isPrimary: (heading: T) => boolean = () => false,
+): T | null {
+  const visible = headings.filter((heading) => !isHidden(heading));
+  return visible.find((heading) => isPrimary(heading)) ?? visible[0] ?? null;
 }
 
 const sidebarStorageKey = "capella-sidebar-collapsed";
@@ -117,16 +149,16 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   // C6 — cible de navigation : route dont le <main> doit recevoir le focus
   // après le rendu de la nouvelle page (fermeture par activation d'un lien).
   const linkTargetRef = useRef<string | null>(null);
-  // C6 — mémorise qu'un pointeur a initié le déplacement du focus vers le
-  // déclencheur (clic souris/tactile), distinct d'un Shift+Tab naturel.
-  // R3 : ce suivi n'est plus utilisé pour décider la fermeture — le focusout
-  // vers le déclencheur est toujours ignoré et le onClick du bouton bascule
-  // l'état courant de façon idempotente.
+  // C3 — mémorise un mousedown interne récent au panneau : il distingue un clic
+  // dans une zone non focusable (blur sans cible à ignorer) d'une vraie sortie
+  // (Alt+Tab, chrome navigateur) qui doit fermer et restituer le focus.
+  const internalPressRef = useRef(false);
   // C3 — la cause de fermeture distingue les cas : restitution du focus au
-  // déclencheur uniquement pour Escape et clic overlay (navigation et sortie Tab
-  // laissent le focus suivre son cours naturel).
-  const closeReasonRef = useRef<"escape" | "overlay" | "link" | "tab" | "toggle" | "auto" | null>(null);
-  const closeApps = (reason: "escape" | "overlay" | "link" | "tab" | "toggle" | "auto") => {
+  // déclencheur pour Escape, clic overlay, sortie réelle sans cible ("tab") et
+  // fermeture automatique. Une sortie naturelle vers un autre élément ("blur")
+  // laisse le focus suivre son cours.
+  const closeReasonRef = useRef<"escape" | "overlay" | "link" | "tab" | "blur" | "toggle" | "auto" | null>(null);
+  const closeApps = (reason: "escape" | "overlay" | "link" | "tab" | "blur" | "toggle" | "auto") => {
     // R3 — test de l'état courant par ref : une fermeture déjà appliquée n'est
     // pas rejouée et ne peut pas être annulée par un gestionnaire tardif.
     if (!appsOpenRef.current) return;
@@ -165,6 +197,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       focusWasInMenuRef.current = false;
       menuHostedFocusRef.current = false;
       closingRef.current = false;
+      internalPressRef.current = false;
       appsWasOpenRef.current = true;
       return;
     }
@@ -207,8 +240,15 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     if (!main) return;
     // R4 — on focalise le titre de page (<h1>) plutôt que le <main> : le lecteur
     // d'écran annonce alors le titre, et le repère clavier reste perceptible.
+    // C6 — on écarte les h1 secondaires ou masqués (aria-hidden/hidden) pour ne
+    // pas capter un titre qui n'est pas le titre principal de la page.
     // À défaut de titre, on retombe sur le conteneur rendu focusable.
-    let focusTarget: HTMLElement | null = main.querySelector<HTMLElement>("h1");
+    const headings = Array.from(main.querySelectorAll<HTMLElement>("h1"));
+    let focusTarget: HTMLElement | null = pickPageTitle(
+      headings,
+      (heading) => heading.getAttribute("aria-hidden") === "true" || heading.hidden,
+      (heading) => heading.hasAttribute("data-page-title"),
+    );
     if (focusTarget) {
       if (!focusTarget.hasAttribute("tabindex")) focusTarget.setAttribute("tabindex", "-1");
     } else {
@@ -242,28 +282,30 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   };
 
   // C6 — sortie naturelle : ferme uniquement si le focus quitte réellement le
-  // sous-arbre du menu vers un élément extérieur. R1 : un relatedTarget null
-  // (clic dans le padding non focusable du panneau, ou blur sans cible) ne
-  // prouve pas la sortie du panneau : on ne ferme pas. R3 : le focusout vers le
-  // déclencheur est toujours ignoré — son onClick bascule l'état courant, sans
-  // dépendre du moment où Safari émet focusout par rapport à pointerup.
+  // sous-arbre du menu vers un élément extérieur. C3 : un relatedTarget null
+  // (blur sans cible identifiée) est qualifié par un mousedown interne récent —
+  // clic dans le padding non focusable (ignore) vs sortie réelle Alt+Tab/chrome
+  // (close-tab, avec restitution du focus au déclencheur). R3 : le focusout vers
+  // le déclencheur est toujours ignoré — son onClick bascule l'état courant.
   const onAppsMenuBlur = (event: ReactFocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget as Node | null;
     const action = resolveAppsBlur(next, {
       menu: event.currentTarget,
       overlay: appsOverlayRef.current,
       trigger: appsButtonRef.current,
-    }, { closing: closingRef.current, hasVisibleApps });
+    }, { closing: closingRef.current, hasVisibleApps, internalPress: internalPressRef.current });
+    internalPressRef.current = false;
     if (action === "close-tab") closeApps("tab");
+    else if (action === "close-blur") closeApps("blur");
   };
 
-  // R1 — clic dans une zone non focusable du panneau (padding, séparateurs) :
-  // on neutralise la perte de focus pour que le menu reste utilisable au clavier.
-  // Les liens et boutons réels conservent leur comportement (pas de preventDefault).
-  const onAppsMenuMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement | null;
-    if (target?.closest("a, button, [tabindex]")) return;
-    event.preventDefault();
+  // C7 — on ne neutralise plus le comportement par défaut du mousedown : cela
+  // supprimait la sélection de texte et l'autoscroll dans les zones libres du
+  // panneau. On se contente de qualifier le geste interne (lu par onAppsMenuBlur)
+  // pour ne pas confondre un clic dans le padding avec une sortie réelle. Le
+  // menu reste ouvert ; la sélection et l'autoscroll sont préservés.
+  const onAppsMenuMouseDown = () => {
+    internalPressRef.current = true;
   };
 
   return <div className="crm-shell flex min-h-screen bg-surface">
@@ -325,7 +367,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
         <div className="relative">
           <button ref={appsButtonRef} type="button" onClick={() => { if (!hasVisibleApps) return; if (appsOpenRef.current) closeApps("toggle"); else { appsOpenRef.current = true; setAppsOpen(true); } }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
           {!hasVisibleApps && <span id="apps-empty-hint" className="sr-only">Aucune application accessible</span>}
-          {appsOpen && hasVisibleApps ? (<><button ref={appsOverlayRef} type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" ref={appsMenuRef} onFocus={() => { menuHostedFocusRef.current = true; }} onKeyDown={onAppsMenuKeyDown} onBlur={onAppsMenuBlur} onMouseDown={onAppsMenuMouseDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={(event) => { if (!shouldArmLinkFocus(event)) return; if (linkPurgeRef.current) clearTimeout(linkPurgeRef.current); linkTargetRef.current = app.href.split("?")[0]; linkPurgeRef.current = setTimeout(() => { linkTargetRef.current = null; linkPurgeRef.current = null; }, 2000); closeApps("link"); }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+          {appsOpen && hasVisibleApps ? (<><button ref={appsOverlayRef} type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" ref={appsMenuRef} onFocus={() => { menuHostedFocusRef.current = true; }} onKeyDown={onAppsMenuKeyDown} onBlur={onAppsMenuBlur} onMouseDown={onAppsMenuMouseDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={(event) => { if (shouldArmLinkFocus(event)) { if (linkPurgeRef.current) clearTimeout(linkPurgeRef.current); const target = app.href.split("?")[0]; const armedAt = Date.now(); linkTargetRef.current = target; linkPurgeRef.current = setTimeout(() => { const navigated = linkTargetRef.current !== target; if (shouldPurgeLinkTarget(armedAt, Date.now(), navigated)) linkTargetRef.current = null; linkPurgeRef.current = null; }, LINK_FOCUS_PURGE_MS); } closeApps("link"); }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
         </div>
         <NotificationBell/></div></div>
       <nav aria-label="Navigation mobile" className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{
@@ -340,37 +382,3 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
 function CapellaStarWrap() {
   return <span className="crm-brand-mark"><CapellaStar className="h-7 w-7" /></span>;
 }
-
-/*
- * R6 — Journal de test (session CRM-RUN-c1021772cb594b7981483f0ca16ab4b5)
- * Base de reprise : f7578e7bec42645ea54609ccc9af971007ea9c7e.
- *
- * Test ciblé exécuté hors dépôt (scratch, aucun fichier ajouté au diff) : il
- * transpile CE fichier et appelle les helpers réels resolveAppsBlur /
- * shouldArmLinkFocus / shouldRestoreTriggerFocus.
- *   $ node apps-menu.test.cjs
- *   PASS Escape ferme avec restitution du focus au déclencheur
- *   PASS Shift+Tab hors menu (relatedTarget extérieur) => close-tab
- *   PASS Clic padding panneau (relatedTarget null) => ignore (menu reste ouvert)
- *   PASS Clic overlay => ignore côté blur (onClick overlay ferme)
- *   PASS Clic déclencheur (focusout avant/apres pointerup) => ignore, onClick bascule
- *   PASS Focus encore dans le panneau => ignore
- *   PASS Déjà en fermeture => ignore
- *   PASS Retrait des droits menu ouvert => ignore côté blur (effet 'auto' ferme)
- *   PASS Activation lien gauche simple => armement
- *   PASS Ctrl/Cmd/Shift/Alt et clic milieu => pas d'armement (pas de vol de focus)
- *   PASS Tap tactile (click gauche sans modificateur) => armement
- *   PASS Sortie Tab => pas de restitution forcée au déclencheur
- *   12 scénarios ciblés PASS (exit 0)
- *
- * Vérifications dépôt :
- *   $ ./node_modules/.bin/tsc --noEmit          -> exit 0
- *   $ npm run build                             -> exit 0 (next build OK)
- *   $ npm run test:permissions                  -> exit 0 (adv-access + partner-workflow)
- *
- * Limites : validation physique Safari macOS/iOS et Firefox Android non
- * réalisable dans cet environnement hors ligne. Le réordonnancement focusout /
- * pointerup est couvert par l'invariant testé (focusout vers le déclencheur
- * toujours ignoré ; onClick bascule l'état courant via appsOpenRef), mais un
- * contrôle manuel sur appareils reste recommandé avant mise en production.
- */

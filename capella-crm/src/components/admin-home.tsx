@@ -84,7 +84,7 @@ export function AdminHome(props: AdminHomeProps) {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-star-300"><BarChart3 size={15} /> Pilotage · {props.annee}</div>
-          <h1 tabIndex={-1} className="mt-3 font-display text-4xl font-bold leading-[1.05] tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-star-400 sm:text-5xl">Bonjour {props.prenom}<span className="text-star-400">.</span></h1>
+          <h1 data-page-title tabIndex={-1} className="mt-3 font-display text-4xl font-bold leading-[1.05] tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-star-400 sm:text-5xl">Bonjour {props.prenom}<span className="text-star-400">.</span></h1>
           <p className="mt-2 text-sm text-navy-300">Toute l’activité de Capella · année {props.annee}</p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-2 text-xs font-medium text-navy-200"><CheckCircle2 size={15} /> Vue administrateur complète</span>
