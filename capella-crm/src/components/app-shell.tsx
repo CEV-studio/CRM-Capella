@@ -107,6 +107,10 @@ export function shouldArmLinkFocus(event: {
 // la restitution au déclencheur est conditionnée à document.hasFocus(). Quand la
 // fenêtre n'a plus le focus (Alt+Tab, changement d'onglet), .focus() serait un
 // no-op ou volerait le focus au retour : dans ce cas on ne restitue rien.
+// C6 — `documentHasFocus` a un défaut `true` uniquement pour rester utilisable
+// en test. Le SEUL site d'appel (effet de fermeture de AppShell) transmet
+// toujours la valeur réelle `document.hasFocus()` : aucun chemin de fermeture
+// (link/toggle/auto/escape/overlay/tab/blur) ne dépend implicitement du défaut.
 export function shouldRestoreTriggerFocus(
   reason: string | null,
   focusWasInMenu: boolean,
@@ -125,14 +129,36 @@ export function shouldPurgeLinkTarget(armedAt: number, now: number, navigated: b
   return now - armedAt >= LINK_FOCUS_PURGE_MS;
 }
 
+// C1/R7 — prédicat de visibilité d'un titre de page, extrait de l'effet de
+// navigation pour être exercé directement par `tests/apps-menu.mjs` (le test ne
+// se contente plus d'un prédicat factice). Un h1 est écarté s'il est masqué :
+//   * `aria-hidden="true"` ou `hidden` porté directement,
+//   * un ancêtre `aria-hidden="true"` ou `hidden` (closest),
+//   * aucun rectangle de layout (masquage CSS, display:none, etc.).
+// C4 — limite assumée : un h1 présent mais non encore layouté (onglet replié,
+// Suspense en attente) a `getClientRects()` vide et serait donc écarté. C'est
+// pourquoi `data-page-title` reste le critère PRIORITAIRE dans pickPageTitle :
+// la page marque explicitement son titre principal, le repli « premier h1
+// visible » ne sert qu'aux pages historiques non migrées. La preuve sur une
+// vraie page à onglets n'est pas reproductible hors navigateur (voir note de
+// livraison).
+export function isPageHeadingHidden(heading: HTMLElement): boolean {
+  return (
+    heading.getAttribute("aria-hidden") === "true" ||
+    heading.hidden ||
+    heading.closest('[aria-hidden="true"],[hidden]') !== null ||
+    heading.getClientRects().length === 0
+  );
+}
+
 // C6/R7 : choisit le titre de page à focaliser. On écarte les h1 secondaires ou
 // masqués et on privilégie le titre explicitement marqué `data-page-title` par
 // la page (contrat posé dans admin-home.tsx et app-launcher.tsx), avant de
 // retomber sur le premier h1 visible.
-// R7 — le prédicat isHidden de l'appelant (voir effet de navigation) écarte en
-// plus les h1 masqués par CSS (getClientRects vide) ou par un ancêtre aria-hidden.
+// R7 — le prédicat isHidden de l'appelant est isPageHeadingHidden (ci-dessus).
 // Contrainte documentée : une page ne doit exposer qu'un seul h1 (titre
-// principal) ; en cas de doute `data-page-title` tranche.
+// principal) ; en cas de doute `data-page-title` tranche. À défaut de titre, le
+// repli final est le conteneur `[data-crm-main]` (ou `main`) rendu focusable.
 export function pickPageTitle<T>(
   headings: readonly T[],
   isHidden: (heading: T) => boolean,
@@ -306,14 +332,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     const headings = Array.from(main.querySelectorAll<HTMLElement>("h1"));
     let focusTarget: HTMLElement | null = pickPageTitle(
       headings,
-      // C6/R7 — écarte les h1 masqués : attribut aria-hidden/hidden direct ou
-      // hérité d'un ancêtre, ou masquage CSS (getClientRects vide, ex. hidden
-      // via classe). Contrainte : un seul h1 par page en pratique.
-      (heading) =>
-        heading.getAttribute("aria-hidden") === "true" ||
-        heading.hidden ||
-        heading.closest('[aria-hidden="true"],[hidden]') !== null ||
-        heading.getClientRects().length === 0,
+      // R7 — prédicat partagé et exporté (isPageHeadingHidden) : le même code
+      // est exercé par les tests, plus de prédicat recopié en ligne.
+      isPageHeadingHidden,
       (heading) => heading.hasAttribute("data-page-title"),
     );
     if (focusTarget) {
@@ -375,7 +396,12 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   // premier lien afin que le Tab reprenne depuis le menu. On ne neutralise plus
   // le comportement par défaut (C7) : la sélection de texte et l'autoscroll des
   // zones libres du panneau restent préservés.
+  // C3 — seule la pression du bouton principal (event.button === 0) peut
+  // déplacer le focus : un mousedown droit/milieu ne doit ni armer l'horodatage
+  // ni déclencher la recapture. Le focus est ensuite posé avec
+  // focus({ preventScroll: true }) pour ne pas faire défiler le panneau (C7).
   const onAppsMenuMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
     internalPressAtRef.current = Date.now();
     const target = event.target as Element | null;
     const targetInteractive = Boolean(target?.closest(MENU_INTERACTIVE_SELECTOR));
@@ -384,8 +410,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       if (!appsOpenRef.current) return;
       const menu = appsMenuRef.current;
       if (!menu) return;
-      if (shouldRecaptureMenuFocus(!menu.contains(document.activeElement), false)) {
-        firstAppLinkRef.current?.focus();
+      // C5 — on transmet la valeur réellement calculée (plus de `false` figé).
+      if (shouldRecaptureMenuFocus(!menu.contains(document.activeElement), targetInteractive)) {
+        firstAppLinkRef.current?.focus({ preventScroll: true });
       }
     }, 0);
   };

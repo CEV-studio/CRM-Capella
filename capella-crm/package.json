@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "npm run test:belgium:finance && next build",
+    "build": "npm run test:belgium:finance && npm run test:apps-menu && next build",
     "start": "next start",
     "lint": "eslint",
     "test:apps-menu": "node tests/apps-menu.mjs",
