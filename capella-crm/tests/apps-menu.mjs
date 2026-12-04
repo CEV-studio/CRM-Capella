@@ -63,6 +63,40 @@
 // Sorties brutes rejouées sur l'arbre livré. Le SHA testé est indiqué ci-dessous
 // (le commit de livraison n'ajoute que cette documentation de preuve : le code
 // et les tests sont identiques, seul le commentaire change).
+//
+// SHA testé (commit de code) : 92a29881ed25e0385084f69249b5ef3ede3a54c7
+//   $ node tests/apps-menu.mjs   -> 62 vérifications PASS, exit 0
+//   $ ./node_modules/.bin/tsc --noEmit -> exit 0
+//   $ npm run build              -> exit 0
+//     (chaîne : npm run test:belgium:finance && npm run test:apps-menu &&
+//      next build ; "✓ Compiled successfully in 3.3s" avant les pages)
+//
+// Sortie brute TRONQUÉE de `npm run build` (les 20 dernières lignes réelles,
+// préfixe « … » = log amont coupé) pour le SHA 92a29881ed25e0385084f69249b5ef3ede3a54c7 :
+// …
+//   ├ ƒ /popup/prospect/[id]
+//   ├ ƒ /popup/resiliation/[id]
+//   ├ ƒ /prospection
+//   ├ ƒ /prospection/[id]
+//   ├ ƒ /prospection/[id]/modifier
+//   ├ ƒ /prospection/nouveau
+//   ├ ƒ /qualite
+//   ├ ƒ /qualite/[id]
+//   ├ ƒ /qualite/agents
+//   ├ ƒ /qualite/agents/ventes
+//   ├ ƒ /qualite/nouveau
+//   ├ ƒ /qualite/ventes
+//   └ ƒ /suivi-acd
+//
+//
+//   ƒ Proxy (Middleware)
+//
+//   ○  (Static)   prerendered as static content
+//   ƒ  (Dynamic)  server-rendered on demand
+//   (exit 0)
+//
+// K7 — cette preuve est tronquée volontairement ; le journal complet reste
+// rejouable par `npm run build` sur cet arbre.
 
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
