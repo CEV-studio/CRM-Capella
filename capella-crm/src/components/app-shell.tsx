@@ -393,16 +393,23 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   // R1 — mousedown interne : on horodate le geste (R2, lu par onAppsMenuBlur)
   // et, pour une cible NON focusable, on vérifie après le traitement par défaut
   // si le focus a quitté le panneau vers body. Si oui, on le replace sur le
-  // premier lien afin que le Tab reprenne depuis le menu. On ne neutralise plus
-  // le comportement par défaut (C7) : la sélection de texte et l'autoscroll des
-  // zones libres du panneau restent préservés.
-  // C3 — seule la pression du bouton principal (event.button === 0) peut
-  // déplacer le focus : un mousedown droit/milieu ne doit ni armer l'horodatage
-  // ni déclencher la recapture. Le focus est ensuite posé avec
-  // focus({ preventScroll: true }) pour ne pas faire défiler le panneau (C7).
+  // premier lien afin que le Tab reprenne depuis le menu.
+  // C7 — aucun changement de code ici : on laisse le comportement par défaut
+  // intact (ni preventDefault ni autre neutralisation), ce qui préserve la
+  // sélection de texte et l'autoscroll des zones libres du panneau.
+  // C3 — toute pression interne (gauche, droit ou milieu) arme d'abord la
+  // fenêtre R2 : un blur sans cible qui suit un clic droit/milieu dans le
+  // panneau reste une pression interne récente et ne doit pas être pris pour
+  // une sortie réelle. Seule la RECAPTURE de focus reste conditionnée au bouton
+  // principal (event.button === 0), un clic droit/milieu ne déplaçant pas le
+  // focus. C3/C5 — le focus est ensuite posé avec focus({ preventScroll: true })
+  // pour ne pas faire défiler le panneau (recapture C3, valeur transmise C5).
   const onAppsMenuMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    // C3 — horodatage AVANT la garde bouton : la fenêtre R2 est armée pour
+    // tous les boutons ; seule la suite (recapture) est réservée au bouton
+    // principal.
     internalPressAtRef.current = Date.now();
+    if (event.button !== 0) return;
     const target = event.target as Element | null;
     const targetInteractive = Boolean(target?.closest(MENU_INTERACTIVE_SELECTOR));
     if (targetInteractive) return;

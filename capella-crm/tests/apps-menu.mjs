@@ -1,5 +1,5 @@
 // Test ciblé du menu Applications — ticket 42b9137c-d101-81c8-875b-cd005c7f1e5b.
-// Revue 2026-12-04 (4e tour). Exécution : `node tests/apps-menu.mjs`
+// Revue 2026-12-04 (6e tour). Exécution : `node tests/apps-menu.mjs`
 // (ou `npm run test:apps-menu`) depuis capella-crm ; exit 0 si OK.
 // Le test est désormais rattaché à la chaîne via package.json :
 //   "build": "npm run test:belgium:finance && npm run test:apps-menu && next build"
@@ -14,22 +14,25 @@
 // sur Alt+Tab / changement d'onglet se produit sans restitution du focus ; au
 // retour, le focus est sur body et l'utilisateur doit re-tabuler. Assumé.
 //
-// --- Matrice critère → code → test (état au 4e tour) -----------------------
+// --- Matrice critère → code → test (état au 6e tour) -----------------------
 //  Critère | Statut   | Code (src/components/app-shell.tsx)          | Test
 //  C1 (R7) | corrigé  | isPageHeadingHidden (exporté, hors effet),   | "R7 prédicat
 //          |          | utilisé par l'effet de navigation           |  réel ..." (4 cas)
 //  C2      | corrigé  | package.json "build" inclut test:apps-menu   | contrôle statique
 //          |          |                                              | (ce fichier, en-tête)
-//  C3      | corrigé  | onAppsMenuMouseDown : garde event.button    | AST args :
-//          |          | === 0 + focus({ preventScroll: true })      | button===0,
-//          |          |                                              | preventScroll:true
+//  C3      | corrigé  | onAppsMenuMouseDown : horodate D'ABORD       | AST ordre +
+//          |          | (tout bouton, fenêtre R2), PUIS garde       | exécution réelle du
+//          |          | event.button===0 (recapture seule) +         | gestionnaire (3 cas)
+//          |          | focus({ preventScroll: true })              |
 //  C4      | accepté  | data-page-title prioritaire (pickPageTitle)  | pickPageTitle +
 //          |          | repli documenté ; limite hors navigateur     | limite en note
 //  C5      | corrigé  | shouldRecaptureMenuFocus(..., targetInter-   | AST : 2e arg
 //          |          | active) — plus de `false` figé              | === "targetInteractive"
 //  C6      | corrigé  | shouldRestoreTriggerFocus(..., hasFocus)     | "C6 défaut" +
 //          |          | défaut true documenté ; unique appel réel    | AST 3 arguments
-//  C7      | accepté  | aucun changement de code (risque consigné)   | en-tête (ci-dessus)
+//  C7      | accepté  | aucun changement de code : sélection et      | AST absence de
+//          |          | autoscroll préservés par l'absence de        | preventDefault
+//          |          | preventDefault ; risque Alt+Tab consigné     |
 //  R1      | ok       | MENU_INTERACTIVE_SELECTOR,                    | "R1 ..."
 //          |          | shouldRecaptureMenuFocus                     |
 //  R2      | ok       | INTERNAL_PRESS_WINDOW_MS,                     | "R2 ..."
@@ -39,18 +42,28 @@
 //  R5      | ok       | package.json "test:apps-menu"                | en-tête
 //  R8      | ok       | consommation de linkTargetRef dans l'effet    | tsc + commentaire
 //
+// K4 — précision de rattachement : `focus({ preventScroll: true })` se rattache
+// à C3 (recapture de focus) et C5 (valeur réellement transmise), PAS à C7. C7
+// ne porte aucun changement de code : la sélection/autoscroll restent préservés
+// parce qu'aucun preventDefault n'est appelé.
+//
+// K6 — dépendance de test : ce test importe `typescript` (devDependency) pour
+// parser le TSX. La chaîne `npm run build` s'exécute donc avec un node_modules
+// COMPLET (installation standard, sans --omit=dev). Si un pipeline de
+// production venait à omettre les devDependencies, ce test serait déplacé hors
+// de la chaîne de build (et non l'inverse). Aucun changement de code.
+//
 // Limite C4 : la preuve « page à onglets repliés / Suspense » (h1 présent mais
 // non layouté => getClientRects vide) n'est pas reproductible hors navigateur.
 // Aucun DOM réel n'est disponible dans l'environnement de test : le prédicat
-// exporté est exercé sur des doubles d'élément fidèles à l'API DOM utilisée.
+// exporté est exercé sur des doubles d'élément fidèles à l'API DOM utilisée,
+// et onAppsMenuMouseDown est évalué avec des refs/window/document factices.
 //
-// --- Preuves d'exécution (arbre livré) ------------------------------------
-//   node tests/apps-menu.mjs      -> 59 vérifications PASS, exit 0
-//   npx tsc --noEmit              -> exit 0
-//   npm run build                 -> exit 0 (test:belgium:finance +
-//                                    test:apps-menu + next build)
-// (Sorties brutes reportées dans la note de livraison pour le SHA livré ; ces
-//  commandes sont rejouables à l'identique sur cet arbre.)
+// --- Preuves d'exécution ---------------------------------------------------
+// Sorties brutes rejouées sur l'arbre livré. Le SHA testé est indiqué ci-dessous
+// (le commit de livraison n'ajoute que cette documentation de preuve : le code
+// et les tests sont identiques, seul le commentaire change).
+
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import ts from "typescript";
@@ -258,33 +271,148 @@ check("R1/R2/C7 onAppsMenuMouseDown : horodate, recapture le 1er lien, sans prev
   assert.ok(recapturesFirstLink, "le focus doit être replacé sur le premier lien du menu");
 });
 
-// C3 — la garde bouton principal est une comparaison réelle sur event.button,
-// située avant l'horodatage (sortie anticipée).
-check("C3 onAppsMenuMouseDown ignore un mousedown droit/milieu (event.button !== 0)", () => {
+// C3 (K3) — ordre réel dans onAppsMenuMouseDown : l'horodatage
+// `internalPressAtRef.current = Date.now()` vient AVANT la garde bouton, de
+// sorte que TOUTE pression interne (gauche, droit, milieu) arme la fenêtre R2.
+// La garde `if (event.button !== 0) return;` ne protège plus que la recapture
+// de focus, pas l'horodatage.
+check("C3 l'horodatage précède la garde event.button !== 0 (fenêtre armée pour tout bouton)", () => {
   assert.ok(mouseDownFn, "fonction onAppsMenuMouseDown introuvable (AST)");
-  let guard = null;
-  walk(mouseDownFn, (node) => {
-    if (
-      !guard &&
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken &&
-      node.left.getText(sourceFile) === "event.button" &&
-      node.right.getText(sourceFile) === "0"
-    ) {
-      guard = node;
-    }
-  });
-  assert.ok(guard, "garde `event.button !== 0` absente du mousedown");
-  // La garde doit appartenir à un if qui sort (return) : la première instruction
-  // du corps de la fonction.
   const body = ts.isArrowFunction(mouseDownFn) || ts.isFunctionExpression(mouseDownFn)
     ? mouseDownFn.body
     : null;
   assert.ok(body && ts.isBlock(body), "onAppsMenuMouseDown doit avoir un corps en bloc");
-  const first = body.statements[0];
+  const statements = body.statements;
+  const timestampIdx = statements.findIndex(
+    (s) =>
+      ts.isExpressionStatement(s) &&
+      ts.isBinaryExpression(s.expression) &&
+      s.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      s.expression.left.getText(sourceFile) === "internalPressAtRef.current" &&
+      /Date\.now\(\)/.test(s.expression.right.getText(sourceFile)),
+  );
+  const guardIdx = statements.findIndex(
+    (s) =>
+      ts.isIfStatement(s) &&
+      /event\.button\s*!==\s*0/.test(s.expression.getText(sourceFile)) &&
+      ts.isReturnStatement(s.thenStatement) &&
+      s.thenStatement.expression == null,
+  );
+  assert.ok(timestampIdx !== -1, "horodatage internalPressAtRef.current = Date.now() absent");
+  assert.ok(guardIdx !== -1, "garde `if (event.button !== 0) return;` absente");
   assert.ok(
-    first && ts.isIfStatement(first) && first.expression === guard && ts.isReturnStatement(first.thenStatement),
-    "la garde bouton doit être le premier if avec return",
+    timestampIdx < guardIdx,
+    `l'horodatage (instruction ${timestampIdx}) doit précéder la garde bouton (instruction ${guardIdx})`,
+  );
+});
+
+// Doubles partagés pour resolveAppsBlur (déclarés ici car les tests C3/K3
+// exécutent le gestionnaire avant la section R2 qui les utilisait auparavant).
+const targets = { menu: { contains: (node) => node === "inside" }, overlay: "overlay", trigger: "trigger" };
+const visible = { closing: false, hasVisibleApps: true };
+
+// C3 (K3) — exécution RÉELLE du gestionnaire extrait d'app-shell.tsx (transpilé
+// puis évalué avec des refs et un window/document factices). On vérifie le
+// comportement, pas seulement la forme : un mousedown droit/milieu arme bien la
+// fenêtre R2 et ne programme aucune recapture de focus.
+const mouseDownCompiled = ts.transpileModule(
+  `const onAppsMenuMouseDown = ${mouseDownFn.getText(sourceFile)};\nexports.onAppsMenuMouseDown = onAppsMenuMouseDown;`,
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } },
+);
+{
+  const mdErrors = (mouseDownCompiled.diagnostics ?? []).filter(
+    (d) => d.category === ts.DiagnosticCategory.Error,
+  );
+  assert.equal(
+    mdErrors.length,
+    0,
+    `transpilation de onAppsMenuMouseDown en erreur: ${mdErrors.map((d) => d.messageText).join("; ")}`,
+  );
+}
+function makeMouseDownContext() {
+  const ctx = {
+    internalPressAtRef: { current: null },
+    appsOpenRef: { current: true },
+    appsMenuRef: { current: { contains: () => false } },
+    firstAppLinkRef: { current: { focus: (...args) => ctx.focusCalls.push(args) } },
+    focusCalls: [],
+    timers: [],
+    document: { activeElement: null },
+    window: { setTimeout: (fn) => { ctx.timers.push(fn); return 1; } },
+  };
+  const exportsObj = {};
+  new Function(
+    "exports",
+    "internalPressAtRef",
+    "appsOpenRef",
+    "appsMenuRef",
+    "document",
+    "window",
+    "shouldRecaptureMenuFocus",
+    "firstAppLinkRef",
+    "MENU_INTERACTIVE_SELECTOR",
+    mouseDownCompiled.outputText,
+  )(
+    exportsObj,
+    ctx.internalPressAtRef,
+    ctx.appsOpenRef,
+    ctx.appsMenuRef,
+    ctx.document,
+    ctx.window,
+    shouldRecaptureMenuFocus,
+    ctx.firstAppLinkRef,
+    helperExports.MENU_INTERACTIVE_SELECTOR,
+  );
+  ctx.handler = exportsObj.onAppsMenuMouseDown;
+  return ctx;
+}
+// Cible non interactive : closest() ne reconnaît pas le sélecteur interactif.
+const nonInteractiveTarget = { closest: () => null };
+
+check("C3/K3 mousedown droit et milieu => fenêtre R2 armée, AUCUNE recapture", () => {
+  for (const button of [2, 1]) {
+    const ctx = makeMouseDownContext();
+    const before = Date.now();
+    ctx.handler({ button, target: nonInteractiveTarget });
+    assert.ok(
+      ctx.internalPressAtRef.current !== null,
+      `bouton ${button} : la fenêtre R2 doit être armée (horodatage)`,
+    );
+    assert.ok(
+      ctx.internalPressAtRef.current >= before,
+      `bouton ${button} : horodatage invalide`,
+    );
+    assert.equal(ctx.timers.length, 0, `bouton ${button} : aucune recapture doit être programmée`);
+    assert.equal(ctx.focusCalls.length, 0, `bouton ${button} : aucun vol de focus`);
+  }
+});
+
+check("C3/K3 mousedown gauche non focusable => fenêtre armée ET recapture programmée", () => {
+  const ctx = makeMouseDownContext();
+  ctx.handler({ button: 0, target: nonInteractiveTarget });
+  assert.ok(ctx.internalPressAtRef.current !== null, "la fenêtre R2 doit être armée");
+  assert.equal(ctx.timers.length, 1, "la recapture doit être différée (setTimeout)");
+  ctx.timers[0]();
+  assert.equal(ctx.focusCalls.length, 1, "le focus doit être replacé sur le premier lien");
+  assert.deepEqual(ctx.focusCalls[0], [{ preventScroll: true }], "focus({ preventScroll: true }) attendu");
+});
+
+check("C3/K3 mousedown bouton droit puis blur sans cible => ignore (pression interne récente)", () => {
+  const ctx = makeMouseDownContext();
+  ctx.handler({ button: 2, target: nonInteractiveTarget });
+  const recent = isInternalPressRecent(ctx.internalPressAtRef.current, Date.now());
+  assert.equal(recent, true, "la pression droite doit rester récente");
+  assert.equal(
+    resolveAppsBlur(null, targets, { ...visible, internalPress: recent }),
+    "ignore",
+    "un blur sans cible après clic droit interne doit être ignoré",
+  );
+  // Contrôle : la même pression, une fois périmée, redevient une sortie réelle.
+  const stale = isInternalPressRecent(ctx.internalPressAtRef.current, Date.now() + INTERNAL_PRESS_WINDOW_MS + 1);
+  assert.equal(
+    resolveAppsBlur(null, targets, { ...visible, internalPress: stale }),
+    "close-tab",
+    "une pression périmée ne doit pas masquer la sortie réelle",
   );
 });
 
@@ -356,8 +484,6 @@ check("R2 pression dans la fenêtre => récente", () => {
 check("R2 pression périmée => plus récente", () => {
   assert.equal(isInternalPressRecent(1000, 1000 + INTERNAL_PRESS_WINDOW_MS + 1), false);
 });
-const targets = { menu: { contains: (node) => node === "inside" }, overlay: "overlay", trigger: "trigger" };
-const visible = { closing: false, hasVisibleApps: true };
 check("R2 mousedown interne récent + blur sans cible => ignore", () => {
   const recent = isInternalPressRecent(1000, 1100);
   assert.equal(resolveAppsBlur(null, targets, { ...visible, internalPress: recent }), "ignore");
