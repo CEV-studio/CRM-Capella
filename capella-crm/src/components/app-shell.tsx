@@ -52,12 +52,19 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const appsButtonRef = useRef<HTMLButtonElement>(null);
   const firstAppLinkRef = useRef<HTMLAnchorElement>(null);
   const appsWasOpenRef = useRef(false);
-  const closeApps = () => setAppsOpen(false);
+  // C3 — la cause de fermeture distingue les cas : restitution du focus au
+  // déclencheur uniquement pour Escape et clic overlay (navigation et sortie Tab
+  // laissent le focus suivre son cours naturel).
+  const closeReasonRef = useRef<"escape" | "overlay" | "link" | "tab" | "toggle" | "auto" | null>(null);
+  const closeApps = (reason: "escape" | "overlay" | "link" | "tab" | "toggle" | "auto") => {
+    closeReasonRef.current = reason;
+    setAppsOpen(false);
+  };
   const collapsed = useSyncExternalStore(subscribeSidebar, readSidebarCollapsed, () => false);
   const visible = (i: NavItem) => canAccessPath(profile,i.href.split('?')[0]) && (!i.needs||i.needs(profile));
   const currentApp = CRM_APPS.find(app => app.routes.some(r => path === r || path.startsWith(r + "/")));
   const visibleApps = CRM_APPS.filter((app) => canSeeApp(profile, app));
-  const hasVisibleApps = visibleApps.length > 0;
+  const hasVisibleApps = Boolean(visibleApps.length);
   const launcherSection: NavSection = {
     titre: "Applications",
     href: "/",
@@ -74,8 +81,15 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
 
   useEffect(() => {
     if (appsOpen) { appsWasOpenRef.current = true; return; }
-    // C3 — restitution du focus au déclencheur à toute fermeture (Escape, overlay, lien).
-    if (appsWasOpenRef.current) { appsWasOpenRef.current = false; appsButtonRef.current?.focus(); }
+    // C3 — restitution du focus au déclencheur UNIQUEMENT pour Escape et clic overlay.
+    // Sur activation d'un lien, le focus suit la navigation ; sur sortie Tab, il est
+    // déjà allé à l'élément suivant (aucun refocus forcé).
+    const reason = closeReasonRef.current;
+    closeReasonRef.current = null;
+    if (appsWasOpenRef.current) {
+      appsWasOpenRef.current = false;
+      if (reason === "escape" || reason === "overlay") appsButtonRef.current?.focus();
+    }
   }, [appsOpen]);
 
   useEffect(() => {
@@ -88,14 +102,17 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     // Fermeture volontairement pilotée par un effet dédié (état dérivé d'un droit
     // qui peut changer en cours de session) ; le garde évite toute boucle.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!hasVisibleApps) setAppsOpen(false);
+    if (!hasVisibleApps) closeApps("auto");
   }, [hasVisibleApps]);
 
-  // C2 — clavier scopé au menu (disclosure non modal) : pas de piège global sur document.
+  // C2 — clavier scopé au menu (disclosure non modale, sans piège) : Escape referme,
+  // et Tab sort naturellement du menu (Tab sur le dernier lien → élément suivant ;
+  // Shift+Tab sur le premier lien → retour au déclencheur). Pas de preventDefault
+  // dans ces deux cas : le focus doit suivre son cours.
   const onAppsMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      setAppsOpen(false);
+      closeApps("escape");
       return;
     }
     if (event.key !== "Tab") return;
@@ -104,9 +121,11 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     const first = links[0];
     const last = links[links.length - 1];
     const active = document.activeElement;
-    if (event.shiftKey) {
-      if (active === first) { event.preventDefault(); last.focus(); }
-    } else if (active === last) { event.preventDefault(); first.focus(); }
+    const leaving = event.shiftKey ? active === first : active === last;
+    if (!leaving) return;
+    // Fermeture différée : le navigateur déplace d'abord le focus hors du menu,
+    // puis on démonte le panneau sans jamais voler le focus.
+    window.setTimeout(() => closeApps("tab"), 0);
   };
 
   return <div className="crm-shell flex min-h-screen bg-surface">
@@ -166,9 +185,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
         </div>
         <div className="flex items-center gap-2">
         <div className="relative">
-          <button ref={appsButtonRef} type="button" onClick={() => { if (hasVisibleApps) setAppsOpen((v) => !v); }} aria-expanded={appsOpen && hasVisibleApps} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
+          <button ref={appsButtonRef} type="button" onClick={() => { if (!hasVisibleApps) return; if (appsOpen) closeApps("toggle"); else setAppsOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
           {!hasVisibleApps && <span id="apps-empty-hint" className="sr-only">Aucune application accessible</span>}
-          {appsOpen && hasVisibleApps ? (<><button type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" className="fixed inset-0 z-30 cursor-default" onClick={closeApps} /><div id="apps-menu" onKeyDown={onAppsMenuKeyDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => setAppsOpen(false)} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+          {appsOpen && hasVisibleApps ? (<><button type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" onKeyDown={onAppsMenuKeyDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={() => closeApps("link")} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
         </div>
         <NotificationBell/></div></div>
       <nav aria-label="Navigation mobile" className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{
