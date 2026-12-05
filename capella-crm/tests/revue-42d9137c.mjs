@@ -30,6 +30,27 @@ function compile(path, mocks = {}) {
   return compiled.exports;
 }
 
+// Délimite PRÉCISÉMENT le corps d'une déclaration de fonction : de la première
+// accolade ouvrante après la signature jusqu'à l'accolade fermante équilibrée.
+// Évite de dépendre de la position de la fonction dans le fichier (ex. un
+// lastIndexOf('}') qui capturerait du code ajouté après la fonction).
+function extractFunctionBody(src, signature) {
+  const start = src.indexOf(signature);
+  assert.ok(start >= 0, `signature introuvable : ${signature}`);
+  const open = src.indexOf("{", start + signature.length);
+  assert.ok(open >= 0, `accolade ouvrante introuvable après : ${signature}`);
+  let depth = 0;
+  for (let i = open; i < src.length; i += 1) {
+    const ch = src[i];
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return src.slice(open + 1, i);
+    }
+  }
+  throw new Error(`accolade fermante non équilibrée pour : ${signature}`);
+}
+
 const origin = "https://crm.capellaenergy.fr";
 const profile = { id: "test", permissions: ["crm"], is_active: true };
 
@@ -119,6 +140,26 @@ assert.ok(
   "C13 : permissions.ts doit contenir la porte route /suivi-acd = hasAnyPermission(crm,apporteur,adv)",
 );
 
+// --- C19 · prémisse prouvée : branche /adv et précédence administration ------
+// La garde inline des wrappers /adv/apporteurs/* (C7) suppose que
+// canAccessPath('/adv/*') exige la permission 'adv' ET qu'administration passe
+// en tête. On prouve les deux sur le code source réel.
+assert.ok(
+  /match\('\/adv'\)[^\n]*return hasPermission\(profile,'adv'\)/.test(permissionsSrc),
+  "C19 : permissions.ts doit contenir la branche match('/adv') renvoyant hasPermission(profile,'adv')",
+);
+const canAccessBody = extractFunctionBody(permissionsSrc, "export function canAccessPath(");
+const adminHeadIdx = canAccessBody.indexOf("if(hasPermission(profile,'administration'))return true;");
+const advBranchIdx = canAccessBody.indexOf("match('/adv')");
+assert.ok(adminHeadIdx >= 0, "C19 : canAccessPath doit contenir hasPermission(profile,'administration') → true");
+assert.ok(
+  advBranchIdx > adminHeadIdx,
+  "C19 : le passage administration doit rester EN TÊTE de canAccessPath, avant la branche /adv",
+);
+// Preuve comportementale de la prémisse : admin passe /adv/*, adv seul passe
+// /adv/*, apporteur seul est refusé sur /adv/* (justifie l'exclusion d'apporteur).
+// Exécutée plus bas, une fois canAccessPath compilé (voir fin du fichier).
+
 // --- C13 · wrapper /partenaires/suivi-acd ---------------------------------
 const suiviWrapper = fs.readFileSync("src/app/(app)/partenaires/suivi-acd/page.tsx", "utf8");
 assert.ok(/export default async function Page\(\)/.test(suiviWrapper), "C13 : le wrapper doit être un composant async");
@@ -172,22 +213,34 @@ for (const wrapper of [
 // ces trois instructions — donc aucune initialisation n'est perdue en le
 // remplaçant par une garde inline dans les wrappers /adv/apporteurs/*.
 const partnerServerSrc = fs.readFileSync("src/lib/partners/server.ts", "utf8");
-const partnerBody = partnerServerSrc
-  .slice(partnerServerSrc.indexOf("export async function partnerContext()"), partnerServerSrc.lastIndexOf("}"))
-  .replace("export async function partnerContext(){", "")
+const partnerBody = extractFunctionBody(partnerServerSrc, "export async function partnerContext()");
+const partnerStatements = partnerBody
   .split("\n")
   .map((line) => line.trim())
   .filter((line) => line.length > 0 && !line.startsWith("//"));
-assert.deepEqual(
-  partnerBody,
-  [
-    "const profile=await requireProfile();",
-    "if(!hasAnyPermission(profile,['administration','adv','apporteur'])) notFound();",
-    "const supabase=await createClient();",
-    "return {profile,db:supabase};",
-  ],
+// (a) preuve « aucune autre initialisation » : la concaténation normalisée du
+// corps de partnerContext est EXACTEMENT les quatre instructions attendues.
+assert.equal(
+  partnerStatements.join("").replace(/\s+/g, ""),
+  "constprofile=awaitrequireProfile();" +
+    "if(!hasAnyPermission(profile,['administration','adv','apporteur']))notFound();" +
+    "constsupabase=awaitcreateClient();" +
+    "return{profile,db:supabase};",
   "C18 : partnerContext = requireProfile() + garde hasAnyPermission(administration,adv,apporteur) + createClient() (+ retour des deux) — aucune autre initialisation",
 );
+// (b) chaque instruction attendue est vérifiée une à une (sans deepEqual de blocs).
+const partnerJoined = partnerStatements.join(" ");
+for (const [fragment, message] of [
+  ["const profile=await requireProfile();", "C18 : partnerContext doit appeler requireProfile()"],
+  [
+    "if(!hasAnyPermission(profile,['administration','adv','apporteur'])) notFound();",
+    "C18 : partnerContext doit porter la garde hasAnyPermission(administration,adv,apporteur) → notFound()",
+  ],
+  ["const supabase=await createClient();", "C18 : partnerContext doit créer le client via createClient()"],
+  ["return {profile,db:supabase};", "C18 : partnerContext doit retourner {profile,db}"],
+]) {
+  assert.ok(partnerJoined.includes(fragment), message);
+}
 assert.ok(
   /import\s*\{\s*requireProfile\s*\}\s*from\s*["']@\/lib\/auth["']/.test(partnerServerSrc),
   "C18 : partnerContext importe requireProfile depuis @/lib/auth",
@@ -246,3 +299,10 @@ assert.equal(canAccessPath(active(["export"]), "/parametres"), true, "C6/C17 : e
 assert.equal(canAccessPath(active([]), "/parametres"), true, "C6/C17 : tout profil actif accède à /parametres (équivalent ancienne liste blanche)");
 assert.equal(canAccessPath({ id: "t", permissions: ["crm"], is_active: false }, "/parametres"), false, "C6 : compte inactif exclu de /parametres");
 console.log("PASS C6/C17 — /parametres ouvert à tout profil actif (aucune restriction par permission ; inactif exclu).");
+
+// --- C19 (comportemental) · précédence administration + branche /adv --------
+assert.equal(canAccessPath(active(["administration"]), "/adv/apporteurs/cotations"), true, "C19 : administration passe /adv/apporteurs/* (hasPermission administration en tête)");
+assert.equal(canAccessPath(active(["adv"]), "/adv/apporteurs/cotations"), true, "C19 : adv passe /adv/apporteurs/*");
+assert.equal(canAccessPath(active(["apporteur"]), "/adv/apporteurs/cotations"), false, "C19 : apporteur sans adv refusé sur /adv/apporteurs/* (apporteur n'atteint jamais /adv)");
+assert.equal(canAccessPath(active(["crm"]), "/adv/apporteurs/cotations"), false, "C19 : crm seul refusé sur /adv/apporteurs/* (la branche /adv exige la permission adv)");
+console.log("PASS C19 — prémisse prouvée : match('/adv') → hasPermission('adv'), administration passe en tête de canAccessPath (apporteur seul refusé sur /adv).");
