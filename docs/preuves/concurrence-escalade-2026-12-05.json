@@ -1,0 +1,143 @@
+{
+  "preuves": [
+    {
+      "ticket": "42d9137c-d101-8114-932c-efb74d234edc",
+      "categorie": "titre",
+      "tour": "changement",
+      "pr": 63,
+      "url": "https://github.com/CEV-studio/CRM-Capella/pull/63",
+      "sha": "e47991a8166e817ac7c68d50e7ef95fa45ab4a38",
+      "merge": "e2929c6c8d2fdf18f8e52c5c4d403f57d3ee6f6f",
+      "merge_a": "2026-12-05T14:59:36+01:00",
+      "production": "e2929c6c8d2fdf18f8e52c5c4d403f57d3ee6f6f",
+      "alias": "crm.capellaenergy.fr",
+      "confirme_avant": "2026-12-05T15:00:39+01:00",
+      "cloture_a": "2026-12-05T15:00:42+01:00",
+      "telegram": "626",
+      "etapes": {
+        "Publié détecté": "2026-12-05T14:50:23+01:00",
+        "Registre réel créé": "2026-12-05T14:50:35+01:00",
+        "Dev démarré": "2026-12-05T14:50:41+01:00",
+        "Dev livré": "2026-12-05T14:54:47+01:00",
+        "UX démarré": "2026-12-05T14:54:56+01:00",
+        "UX validé": "2026-12-05T14:57:35+01:00",
+        "Reviewer démarré": "2026-12-05T14:57:41+01:00",
+        "Reviewer prêt": "2026-12-05T14:57:55+01:00",
+        "PR GitHub ouverte": "2026-12-05T14:57:59+01:00",
+        "Rétablissement publié": "2026-12-05T15:01:00+01:00",
+        "Livraison terminée": "2026-12-05T15:01:08+01:00"
+      }
+    },
+    {
+      "ticket": "42d9137c-d101-81bb-9469-f4f45c885f6c",
+      "categorie": "titre",
+      "tour": "rétablissement",
+      "pr": 65,
+      "url": "https://github.com/CEV-studio/CRM-Capella/pull/65",
+      "sha": "af247a9036fbde2d6ef4cd9dc4e4bbbe4acb97f6",
+      "merge": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+      "merge_a": "2026-12-05T15:07:12+01:00",
+      "production": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+      "alias": "crm.capellaenergy.fr",
+      "confirme_avant": "2026-12-05T15:08:14+01:00",
+      "cloture_a": "2026-12-05T15:08:16+01:00",
+      "telegram": "628",
+      "etapes": {
+        "Publié détecté": "2026-12-05T15:01:10+01:00",
+        "Registre réel créé": "2026-12-05T15:01:25+01:00",
+        "Dev démarré": "2026-12-05T15:01:32+01:00",
+        "Dev livré": "2026-12-05T15:04:18+01:00",
+        "UX démarré": "2026-12-05T15:04:24+01:00",
+        "UX validé": "2026-12-05T15:05:50+01:00",
+        "Reviewer démarré": "2026-12-05T15:05:56+01:00",
+        "Reviewer prêt": "2026-12-05T15:06:14+01:00",
+        "PR GitHub ouverte": "2026-12-05T15:06:18+01:00",
+        "Livraison terminée": "2026-12-05T15:08:18+01:00"
+      }
+    },
+    {
+      "ticket": "42d9137c-d101-815f-a711-f413f865e2f4",
+      "categorie": "aide",
+      "tour": "changement",
+      "pr": 62,
+      "url": "https://github.com/CEV-studio/CRM-Capella/pull/62",
+      "sha": "b7d4c1b5ac1b19c4562c7a2c3dd888c16abc2f2d",
+      "merge": "d50bb5f81a95be0c8f4174cea2557ea6b048b992",
+      "merge_a": "2026-12-05T14:57:35+01:00",
+      "production": "d50bb5f81a95be0c8f4174cea2557ea6b048b992",
+      "alias": "crm.capellaenergy.fr",
+      "confirme_avant": "2026-12-05T14:58:36+01:00",
+      "cloture_a": "2026-12-05T14:58:38+01:00",
+      "telegram": "625",
+      "etapes": {
+        "Publié détecté": "2026-12-05T14:50:23+01:00",
+        "Registre réel créé": "2026-12-05T14:50:35+01:00",
+        "Dev démarré": "2026-12-05T14:50:42+01:00",
+        "Dev livré": "2026-12-05T14:53:38+01:00",
+        "UX démarré": "2026-12-05T14:53:45+01:00",
+        "UX validé": "2026-12-05T14:55:43+01:00",
+        "Reviewer démarré": "2026-12-05T14:55:50+01:00",
+        "Reviewer prêt": "2026-12-05T14:56:06+01:00",
+        "PR GitHub ouverte": "2026-12-05T14:56:11+01:00",
+        "Rétablissement publié": "2026-12-05T14:58:00+01:00",
+        "Livraison terminée": "2026-12-05T14:58:51+01:00"
+      }
+    },
+    {
+      "ticket": "42d9137c-d101-81de-b1e8-fef374f7e034",
+      "categorie": "aide",
+      "tour": "rétablissement",
+      "pr": 64,
+      "url": "https://github.com/CEV-studio/CRM-Capella/pull/64",
+      "sha": "b248a80ea138cae26364e1756452a59972dc649c",
+      "merge": "8ec0a8574d97bd15b018d08ffcb0840ad8280137",
+      "merge_a": "2026-12-05T15:05:11+01:00",
+      "production": "8ec0a8574d97bd15b018d08ffcb0840ad8280137",
+      "alias": "crm.capellaenergy.fr",
+      "confirme_avant": "2026-12-05T15:06:12+01:00",
+      "cloture_a": "2026-12-05T15:06:14+01:00",
+      "telegram": "627",
+      "etapes": {
+        "Publié détecté": "2026-12-05T14:58:54+01:00",
+        "Registre réel créé": "2026-12-05T14:59:05+01:00",
+        "Dev démarré": "2026-12-05T14:59:12+01:00",
+        "Dev livré": "2026-12-05T15:00:56+01:00",
+        "UX démarré": "2026-12-05T15:01:02+01:00",
+        "UX validé": "2026-12-05T15:03:21+01:00",
+        "Reviewer démarré": "2026-12-05T15:03:29+01:00",
+        "Reviewer prêt": "2026-12-05T15:03:45+01:00",
+        "PR GitHub ouverte": "2026-12-05T15:03:50+01:00",
+        "Livraison terminée": "2026-12-05T15:06:32+01:00"
+      }
+    }
+  ],
+  "main": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+  "arbre_retabli": "72436e3e7476ac0a20cf4a9d89757b183051b5fd",
+  "controle_independant_alias": {
+    "alias": "crm.capellaenergy.fr",
+    "sha": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+    "etat": "READY",
+    "correspond": true,
+    "source": "Vercel API alias -> deployment"
+  },
+  "escalade": {
+    "id": "b96d4f04692509047c9355c6b9abb99e544072b3bd90de7a11ba09571dadca6b",
+    "date": "2026-12-05T14:52:24.269513+01:00",
+    "destinataire": "Codex",
+    "demandeur": "capella-lead-dev",
+    "etat": "résolue",
+    "traitement": {
+      "etat": "résolue",
+      "session": "capella-pf-escalade@b96d4f04692509047c9355c6b9abb99e544072b3bd90de7a11ba09571dadca6b.service",
+      "debut": "2026-12-05T14:52:27.352338+01:00",
+      "résultat": "Cache de build archivé dans le dossier du même ticket.",
+      "sha": "beb21eac8d8d7b8fadaa23bbf8fe471114972477",
+      "fin": "2026-12-05T14:52:27.361872+01:00"
+    },
+    "ticket": "42c9137c-d101-815f-a926-f2997b9bd561",
+    "sha": "beb21eac8d8d7b8fadaa23bbf8fe471114972477",
+    "cause": "Le cache du premier build est encore hors de l’archive du ticket terminé.",
+    "besoin": "Ranger le cache de build du même ticket à l’intérieur de son archive privée.",
+    "operation": "archiver_cache"
+  }
+}

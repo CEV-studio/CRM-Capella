@@ -1,0 +1,242 @@
+{
+  "date": "2026-12-05",
+  "horodatage": "UTC",
+  "echec": {
+    "id": "4510bb0acc296524d578a14376755dd9557bb1ef14d02944e476827d2f6c5735",
+    "date": "2026-12-05T14:16:01.746537+00:00",
+    "destinataire": "Codex",
+    "demandeur": "capella-lead-dev",
+    "etat": "échec",
+    "traitement": {
+      "etat": "échec",
+      "session": "capella-pf-escalade@4510bb0acc296524d578a14376755dd9557bb1ef14d02944e476827d2f6c5735.service",
+      "debut": "2026-12-05T14:16:08.171638+00:00",
+      "résultat": "L’archivage du cache n’a pas pu être vérifié.",
+      "fin": "2026-12-05T14:16:08.172364+00:00"
+    },
+    "ticket": "42d9137c-d101-8114-96ea-c9720f170658",
+    "sha": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+    "cause": "Recette contrôlée : aucun cache n’est présent dans le dossier du ticket de test.",
+    "besoin": "Archiver le cache de build de ce ticket de recette.",
+    "operation": "archiver_cache",
+    "telegram": {
+      "etat": "envoyée",
+      "messageId": "629",
+      "date": "2026-12-05T14:16:17.492573+00:00"
+    }
+  },
+  "premier_essai_reprise": {
+    "ticket": "42d9137c-d101-81c9-b7eb-f9de2d8e081e",
+    "sha": "91dbfdfe39c51f00d65e1283261e663ada455981",
+    "reçus_escalade": [
+      {
+        "id": "ab088d6117e8c520516a43f9f3e23832e98053229e1e049e1774455d096a3e6b",
+        "date": "2026-12-05T14:18:08.607683+00:00",
+        "destinataire": "Codex",
+        "demandeur": "capella-lead-dev",
+        "etat": "échec",
+        "traitement": {
+          "etat": "échec",
+          "session": "capella-pf-escalade@ab088d6117e8c520516a43f9f3e23832e98053229e1e049e1774455d096a3e6b.service",
+          "debut": "2026-12-05T14:18:12.083791+00:00",
+          "résultat": "La reprise du commit Dev n’a pas confirmé le retour au circuit de livraison.",
+          "fin": "2026-12-05T14:21:23.196030+00:00"
+        },
+        "ticket": "42d9137c-d101-81c9-b7eb-f9de2d8e081e",
+        "sha": "91dbfdfe39c51f00d65e1283261e663ada455981",
+        "cause": "No module named 'crm_review_files'",
+        "besoin": "Vérifier l’étape dev et son reçu sur le VPS.",
+        "telegram": {
+          "etat": "envoyée",
+          "messageId": "630",
+          "date": "2026-12-05T14:21:41.267933+00:00"
+        }
+      },
+      {
+        "id": "fb257ececbe38d449b89f6b4e8a1e48c4632011f1f193c0b3fbfad43fdaa81cf",
+        "date": "2026-12-05T14:21:23.141442+00:00",
+        "destinataire": "Codex",
+        "demandeur": "capella-lead-dev",
+        "etat": "échec",
+        "traitement": {
+          "etat": "échec",
+          "session": "capella-pf-escalade@fb257ececbe38d449b89f6b4e8a1e48c4632011f1f193c0b3fbfad43fdaa81cf.service",
+          "debut": "2026-12-05T14:21:26.085990+00:00",
+          "résultat": "Le dossier n’appartient pas au circuit réel CRM.",
+          "fin": "2026-12-05T14:21:26.086538+00:00"
+        },
+        "ticket": "42d9137c-d101-81c9-b7eb-f9de2d8e081e",
+        "sha": "91dbfdfe39c51f00d65e1283261e663ada455981",
+        "cause": "Le verdict UX du SHA n’est pas « Validé ».",
+        "besoin": "Vérifier l’étape ux et son reçu sur le VPS.",
+        "telegram": {
+          "etat": "envoyée",
+          "messageId": "631",
+          "date": "2026-12-05T14:22:41.603811+00:00"
+        }
+      }
+    ],
+    "résultat": "Import repris et contrôles Dev verts. L’UX a bloqué le libellé de recette « Applications de test », jugé impropre à l’écran. Un nouveau ticket a précisé le critère avec un libellé naturel."
+  },
+  "reprise": {
+    "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+    "recu_escalade": {
+      "id": "e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239",
+      "date": "2026-12-05T14:25:16.709607+00:00",
+      "destinataire": "Codex",
+      "demandeur": "capella-lead-dev",
+      "etat": "résolue",
+      "traitement": {
+        "etat": "résolue",
+        "session": "capella-pf-escalade@e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239.service",
+        "debut": "2026-12-05T14:25:25.093995+00:00",
+        "résultat": "Reprise validée en bac sur le même commit : build, tests, UX et revue.",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "mode": "recette",
+        "fin": "2026-12-05T14:29:30.198240+00:00"
+      },
+      "ticket": "42d9137c-d101-8140-b01c-ea60d097fc53",
+      "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+      "cause": "No module named 'crm_review_files'",
+      "besoin": "Vérifier l’étape dev et son reçu sur le VPS."
+    },
+    "journal": [
+      {
+        "date": "2026-12-05T14:23:19.295085+00:00",
+        "etape": "Publié détecté",
+        "ticket": "42d9137c-d101-8140-b01c-ea60d097fc53",
+        "dateNotion": "2026-12-05T14:22:00.000Z"
+      },
+      {
+        "date": "2026-12-05T14:23:30.902117+00:00",
+        "etape": "Registre réel créé",
+        "ticket": "42d9137c-d101-8140-b01c-ea60d097fc53",
+        "tour": 1,
+        "base": "cf49b0f2556d4288b3f8ef99c8e47e2510153b71",
+        "branche": "travail-crm-42d9137cd1018140b01cea60d097fc53",
+        "cartes": {
+          "dev": "t_d0cbf197",
+          "ux": "t_baa744f7",
+          "review": "t_db874167"
+        }
+      },
+      {
+        "date": "2026-12-05T14:23:37.253617+00:00",
+        "etape": "Dev démarré",
+        "carte": "t_d0cbf197",
+        "cause": null
+      },
+      {
+        "date": "2026-12-05T14:25:11.795049+00:00",
+        "etape": "Blocage de livraison",
+        "phase": "dev",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "cause": "No module named 'crm_review_files'"
+      },
+      {
+        "date": "2026-12-05T14:25:16.742377+00:00",
+        "etape": "Défaut d’import confirmé et transmis à l’escalade",
+        "cause": "No module named 'crm_review_files'"
+      },
+      {
+        "date": "2026-12-05T14:25:31.620063+00:00",
+        "etape": "Contrôles Dev repris",
+        "carte": "t_d0cbf197",
+        "cause": {
+          "ticket": "42d9137c-d101-8140-b01c-ea60d097fc53",
+          "etat": "bloqué",
+          "phase": "dev",
+          "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+          "cause": "No module named 'crm_review_files'"
+        }
+      },
+      {
+        "date": "2026-12-05T14:26:17.224456+00:00",
+        "etape": "Dev livré",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "contrôles": [
+          [
+            "npm run build",
+            0
+          ],
+          [
+            "node tests/apps-menu.mjs",
+            0
+          ]
+        ],
+        "session": "local-ec0ed2eac788718dfb4e2d8bd461c4a22851d296a4bf11dbc90299d538a3b16c",
+        "modele": "deepseek-flash",
+        "route": "custom",
+        "fin": "stop"
+      },
+      {
+        "date": "2026-12-05T14:26:23.523709+00:00",
+        "etape": "UX démarré",
+        "carte": "t_baa744f7",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347"
+      },
+      {
+        "date": "2026-12-05T14:29:00.784519+00:00",
+        "etape": "UX validé",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "formats": [
+          "desktop",
+          "mobile360",
+          "mobile390"
+        ],
+        "session": "local-4b892bf11752aabe46867d290338acb6e17a3037330fb87a190597321effed66",
+        "modele": "deepseek-flash",
+        "route": "custom",
+        "fin": "stop"
+      },
+      {
+        "date": "2026-12-05T14:29:07.679694+00:00",
+        "etape": "Reviewer démarré",
+        "carte": "t_db874167",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "tentative": 1
+      },
+      {
+        "date": "2026-12-05T14:29:30.162925+00:00",
+        "etape": "Reviewer prêt",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "carte": "t_db874167",
+        "session": "local-b50ba7cdd035f7ce9214198421606a4f92ef0d951be71cd690c7984b908bf923",
+        "dateRevue": "2026-12-05T14:29:07.681410+00:00"
+      },
+      {
+        "date": "2026-12-05T14:29:30.179291+00:00",
+        "etape": "Reprise validée en bac",
+        "sha": "d6049598a419eb6a83a1849a519a7001fa231347",
+        "preuves": [
+          "build",
+          "apps-menu",
+          "UX",
+          "Reviewer"
+        ],
+        "publication": false
+      }
+    ],
+    "evenements_systemd": [
+      {
+        "message": "Starting capella-pf-escalade@e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239.service...",
+        "timestamp_us": "1796480725031717"
+      },
+      {
+        "message": "capella-pf-escalade@e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239.service: Deactivated successfully.",
+        "timestamp_us": "1796480970210532"
+      },
+      {
+        "message": "Finished capella-pf-escalade@e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239.service.",
+        "timestamp_us": "1796480970210735"
+      },
+      {
+        "message": "capella-pf-escalade@e7931725698e2d324e8c5f009177a477442f72f8281364b20afd297e18a02239.service: Consumed 34.638s CPU time over 4min 5.179s wall clock time, 136.3M memory peak.",
+        "timestamp_us": "1796480970210801"
+      }
+    ],
+    "etat_final": "recette validée",
+    "recu_de_livraison_github": false,
+    "nombre_de_relances_manuelles_apres_defaut": 0
+  }
+}
