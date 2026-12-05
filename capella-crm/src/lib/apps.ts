@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
-  Search, Hourglass, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
+  Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
 import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
@@ -58,8 +58,8 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("Vente", "/journee", Target, [
         { href: "/journee", label: "Ma journée", icon: Target },
-        // STAND-BY : section Échéances masquée (retour prévu). Code conservé, needs:false la rend invisible.
-        { href: "/echeances", label: "Échéances", icon: Hourglass, needs: () => false },
+        // STAND-BY : entrée Échéances retirée de la nav (retour prévu), même
+        // traitement qu’Agenda — retirée, pas masquée par needs:false.
         { href: "/prospection", label: "Prospection", icon: Search },
         { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
         { href: "/conversion", label: "Demande de cotation", icon: FileCheck2 },
