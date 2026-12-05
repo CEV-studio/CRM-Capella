@@ -54,7 +54,7 @@ export const CRM_APPS: CrmApp[] = [
     href: "/journee",
     icon: Target,
     iconClass: "bg-star-50 text-star-600",
-    routes: ["/journee", "/echeances", "/clients", "/mes-clients", "/conversion", "/suivi-acd", "/prospection", "/parametres"],
+    routes: ["/journee", "/echeances", "/mes-clients", "/conversion", "/suivi-acd", "/prospection", "/parametres"],
     nav: [
       section("Vente", "/journee", Target, [
         { href: "/journee", label: "Ma journée", icon: Target },
@@ -63,7 +63,6 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/prospection", label: "Prospection", icon: Search },
         { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
         { href: "/conversion", label: "Demande de cotation", icon: FileCheck2 },
-        { href: "/clients", label: "Dossiers en cours", icon: BriefcaseBusiness },
         { href: "/mes-clients", label: "Mes clients", icon: Building2 },
         { href: "/parametres", label: "Paramètres", icon: Settings },
       ]),
