@@ -136,6 +136,29 @@ for (const wrapper of [
   assert.ok(/await partnerContext\(\)/.test(src), `C7 : ${wrapper} doit appeler await partnerContext() avant de rendre la page`);
 }
 
+// --- C1 · chaîne « demander cotation » (bouton → action serveur) ------------
+const cotationButton = fs.readFileSync("src/components/demander-cotation-button.tsx", "utf8");
+assert.ok(
+  /useActionState<[^>]*>\(\s*convertirProspect\s*,\s*null\s*\)/.test(cotationButton),
+  "C1 : DemanderCotationButton doit lier useActionState à convertirProspect",
+);
+assert.ok(
+  /result\s*&&\s*!result\.ok/.test(cotationButton) && /result\.message/.test(cotationButton),
+  "C1 : le bouton doit rendre result.message quand !ok",
+);
+const conversionActions = fs.readFileSync("src/app/(app)/conversion/actions.ts", "utf8");
+assert.ok(
+  /export async function convertirProspect\(\s*_prev\s*:\s*ActionResult\s*\|\s*null\s*,\s*formData\s*:\s*FormData\s*\)/.test(
+    conversionActions,
+  ),
+  "C1 : convertirProspect doit convertir (_prev, formData) (signature useActionState)",
+);
+assert.ok(
+  /redirect\(\s*`\/conversion\/\$\{affaireId\}`\s*\)/.test(conversionActions),
+  "C1 : convertirProspect doit rediriger vers /conversion/<id> en cas de succès",
+);
+console.log("PASS C1 — bouton « demander cotation » : useActionState(convertirProspect), result.message si !ok, redirection /conversion/<id> en succès.");
+
 console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
 console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base /partenaires.");
 console.log("PASS C12 — ADV en lecture seule sur le dossier (aucun OpportunityForm pour adv).");
