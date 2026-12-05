@@ -112,6 +112,13 @@ assert.ok(
   "C14 : « Ouvrir le dossier ADV » doit pointer /adv/${affaire_id} si base=/adv/apporteurs, sinon /conversion/${affaire_id}",
 );
 
+// --- C13 · équivalence prouvée dans permissions.ts ------------------------
+const permissionsSrc = fs.readFileSync("src/lib/permissions.ts", "utf8");
+assert.ok(
+  /if\(match\('\/suivi-acd'\)\)return hasAnyPermission\(profile,\['crm','apporteur','adv'\]\)/.test(permissionsSrc),
+  "C13 : permissions.ts doit contenir la porte route /suivi-acd = hasAnyPermission(crm,apporteur,adv)",
+);
+
 // --- C13 · wrapper /partenaires/suivi-acd ---------------------------------
 const suiviWrapper = fs.readFileSync("src/app/(app)/partenaires/suivi-acd/page.tsx", "utf8");
 assert.ok(/export default async function Page\(\)/.test(suiviWrapper), "C13 : le wrapper doit être un composant async");
@@ -124,16 +131,32 @@ assert.ok(
   "C13 : garde explicite hasAnyPermission(crm,apporteur,adv) → notFound() (transposition de canAccessPath('/suivi-acd'))",
 );
 
-// --- C7 · trois wrappers /adv/apporteurs/* appellent partnerContext() -------
+// --- C16 · faux positif « perte de searchParams » fermé -------------------
+const suiviPageSrc = fs.readFileSync("src/app/(app)/suivi-acd/page.tsx", "utf8");
+assert.ok(
+  /export default async function SuiviAcdPage\(\)\s*\{/.test(suiviPageSrc),
+  "C16 : la page d'origine SuiviAcdPage déclare une signature SANS paramètres (aucun searchParams)",
+);
+assert.ok(
+  !/SuiviAcdPage\(\s*\{\s*searchParams/.test(suiviPageSrc),
+  "C16 : SuiviAcdPage ne déclare aucun searchParams — le wrapper ne peut donc perdre aucun filtre",
+);
+
+// --- C7 · trois wrappers /adv/apporteurs/* : garde inline ------------------
 for (const wrapper of [
   "src/app/(app)/adv/apporteurs/cotations/page.tsx",
   "src/app/(app)/adv/apporteurs/portefeuille/page.tsx",
   "src/app/(app)/adv/apporteurs/dossiers/[id]/page.tsx",
 ]) {
   const src = fs.readFileSync(wrapper, "utf8");
-  assert.ok(/import\s*\{\s*partnerContext\s*\}\s*from\s*["']@\/lib\/partners\/server["']/.test(src), `C7 : ${wrapper} doit importer partnerContext`);
-  assert.ok(/export default async function Page/.test(src), `C7 : ${wrapper} doit être async`);
-  assert.ok(/await partnerContext\(\)/.test(src), `C7 : ${wrapper} doit appeler await partnerContext() avant de rendre la page`);
+  assert.ok(/import\s*\{\s*requireProfile\s*\}\s*from\s*["']@\/lib\/auth["']/.test(src), `C7 : ${wrapper} doit importer requireProfile`);
+  assert.ok(/import\s*\{\s*hasAnyPermission\s*\}\s*from\s*["']@\/lib\/permissions["']/.test(src), `C7 : ${wrapper} doit importer hasAnyPermission`);
+  assert.ok(/import\s*\{\s*notFound\s*\}\s*from\s*["']next\/navigation["']/.test(src), `C7 : ${wrapper} doit importer notFound`);
+  assert.ok(
+    /const profile = await requireProfile\(\);[\s\S]*?if\s*\(!hasAnyPermission\(profile,\s*\["administration",\s*"adv",\s*"apporteur"\]\)\)\s*notFound\(\)/.test(src),
+    `C7 : ${wrapper} doit appliquer la garde inline hasAnyPermission(administration,adv,apporteur) → notFound()`,
+  );
+  assert.ok(!/partnerContext\(/.test(src), `C7 : ${wrapper} ne doit plus dépendre de partnerContext()`);
 }
 
 // --- C1 · chaîne « demander cotation » (bouton → action serveur) ------------
@@ -164,8 +187,9 @@ console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base
 console.log("PASS C12 — ADV en lecture seule sur le dossier (aucun OpportunityForm pour adv).");
 console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (soumission admin restaurée).");
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
-console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound().");
-console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appellent await partnerContext() avant rendu.");
+console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound(), et porte identique dans permissions.ts.");
+console.log("PASS C16 — SuiviAcdPage déclare une signature sans paramètres : aucune perte de filtre (faux positif fermé).");
+console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appliquent une garde inline hasAnyPermission(administration,adv,apporteur) → notFound() avant rendu.");
 
 // --- C6 · /parametres : règle dédiée (décision Lead / cadrage Jeremy) --------
 const permissionsMod = compile("src/lib/permissions.ts");
@@ -174,7 +198,8 @@ const active = (permissions) => ({ id: "t", permissions, is_active: true });
 assert.equal(canAccessPath(active(["crm"]), "/parametres"), true, "C6 : commercial crm accède à /parametres (connexion agenda)");
 assert.equal(canAccessPath(active(["email"]), "/parametres"), true, "C6 : email seul accède à /parametres");
 assert.equal(canAccessPath(active(["administration"]), "/parametres"), true, "C6 : administration accède à /parametres");
-assert.equal(canAccessPath(active(["crm_gestion"]), "/parametres"), false, "C6 : crm_gestion seul n'ouvre pas /parametres (hors liste applicative)");
-assert.equal(canAccessPath(active([]), "/parametres"), false, "C6 : compte sans accès métier exclu de /parametres");
+assert.equal(canAccessPath(active(["crm_gestion"]), "/parametres"), true, "C6/C17 : crm_gestion seul accède à /parametres (profil actif, pas de liste de permissions)");
+assert.equal(canAccessPath(active(["export"]), "/parametres"), true, "C6/C17 : export seul accède à /parametres (profil actif)");
+assert.equal(canAccessPath(active([]), "/parametres"), true, "C6/C17 : tout profil actif accède à /parametres (équivalent ancienne liste blanche)");
 assert.equal(canAccessPath({ id: "t", permissions: ["crm"], is_active: false }, "/parametres"), false, "C6 : compte inactif exclu de /parametres");
-console.log("PASS C6 — /parametres hors liste blanche générique : règle dédiée pour tout profil actif ayant une permission applicative.");
+console.log("PASS C6/C17 — /parametres ouvert à tout profil actif (aucune restriction par permission ; inactif exclu).");

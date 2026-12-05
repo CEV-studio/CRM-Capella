@@ -4,11 +4,15 @@
  * `base="/adv/apporteurs"` garde les liens internes dans l'application ADV.
  */
 import { PartnerDossierPage } from "@/app/(app)/partenaires/dossiers/[id]/page";
-import { partnerContext } from "@/lib/partners/server";
+import { requireProfile } from "@/lib/auth";
+import { hasAnyPermission } from "@/lib/permissions";
+import { notFound } from "next/navigation";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ onglet?: string; compteur?: string; alerte?: string }> }) {
-  // C7 : garde hasAnyPermission(administration, adv, apporteur) visible dans le diff.
-  await partnerContext();
+  // C7 : garde inline hasAnyPermission(administration, adv, apporteur) → notFound(),
+  // visible dans le diff (remplace l'ancien appel de contexte partenaire).
+  const profile = await requireProfile();
+  if (!hasAnyPermission(profile, ["administration", "adv", "apporteur"])) notFound();
   return <PartnerDossierPage params={params} searchParams={searchParams} base="/adv/apporteurs" />;
 }
 
