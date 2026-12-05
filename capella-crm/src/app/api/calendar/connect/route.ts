@@ -5,7 +5,7 @@ import { requireProfile } from "@/lib/auth";
 import { buildCalendarAuthorizationUrl } from "@/lib/calendar";
 
 function safeReturnTo(value: string | null): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/agenda";
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/parametres";
   return value;
 }
 
