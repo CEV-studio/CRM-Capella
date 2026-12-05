@@ -97,15 +97,15 @@ assert.ok(
   "C11 : l'affichage du bouton doit exiger base==='/partenaires' (jamais /opportunites/nouvelle hors /partenaires)",
 );
 
-// --- C12 / C14 · dossier partenaire ---------------------------------------
+// --- C12 / C14 / C15 · dossier partenaire --------------------------------
 const dossierPage = fs.readFileSync("src/app/(app)/partenaires/dossiers/[id]/page.tsx", "utf8");
 assert.ok(
-  /\{hasPermission\(profile,'apporteur'\)&&d\.acd_status==='brouillon'/.test(dossierPage),
-  "C12 : OpportunityForm doit dépendre de hasPermission(profile,'apporteur'), pas hasAnyPermission",
+  /\{hasAnyPermission\(profile,\['apporteur','administration'\]\)&&d\.acd_status==='brouillon'/.test(dossierPage),
+  "C15 : OpportunityForm ouvert à apporteur + administration (l'admin conserve la création/soumission)",
 );
 assert.ok(
   !/hasAnyPermission\(profile,\['apporteur','adv','administration'\]\)&&d\.acd_status==='brouillon'/.test(dossierPage),
-  "C12 : l'ancienne condition hasAnyPermission pour OpportunityForm ne doit plus être présente",
+  "C12/C15 : l'ADV ne doit pas obtenir OpportunityForm (lecture seule) — ancienne condition à trois rôles retirée",
 );
 assert.ok(
   /base==='\/adv\/apporteurs'\?`\/adv\/\$\{q\.affaire_id\}`:`\/conversion\/\$\{q\.affaire_id\}`/.test(dossierPage),
@@ -122,6 +122,7 @@ assert.ok(
 
 console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
 console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base /partenaires.");
-console.log("PASS C12 — OpportunityForm réservé à hasPermission(apporteur) (ADV en lecture seule).");
+console.log("PASS C12 — ADV en lecture seule sur le dossier (aucun OpportunityForm pour adv).");
+console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (soumission admin restaurée).");
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
 console.log("PASS C13 — wrapper /partenaires/suivi-acd appelle requireProfile() en tête de page.");
