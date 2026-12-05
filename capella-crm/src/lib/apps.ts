@@ -58,7 +58,8 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("Vente", "/journee", Target, [
         { href: "/journee", label: "Ma journée", icon: Target },
-        { href: "/echeances", label: "Échéances", icon: Hourglass },
+        // STAND-BY : section Échéances masquée (retour prévu). Code conservé, needs:false la rend invisible.
+        { href: "/echeances", label: "Échéances", icon: Hourglass, needs: () => false },
         { href: "/prospection", label: "Prospection", icon: Search },
         { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
         { href: "/conversion", label: "Demande de cotation", icon: FileCheck2 },
