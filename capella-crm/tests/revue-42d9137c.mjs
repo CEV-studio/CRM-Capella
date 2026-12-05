@@ -1,0 +1,93 @@
+// Garde de régression — ticket 42d9137c-d101-8101-9e8d-cf4087aa28ad.
+// C10 (open redirect) : safeReturnTo des routes calendar/connect et
+// calendar/disconnect doit rejeter tout antislash ET vérifier que la valeur,
+// une fois résolue contre l'origine, reste sur la même origine. Sinon /parametres.
+//
+// Test COMPORTEMENTAL : compile les route.ts avec des mocks (auth, cookies,
+// admin, calendar) et vérifie la redirection réelle produite par NextResponse.
+// Exécution : `node tests/revue-42d9137c.mjs` depuis capella-crm.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import ts from "typescript";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { NextResponse } = require("next/server");
+const nodeCrypto = require("node:crypto");
+
+function compile(path, mocks = {}) {
+  const js = ts
+    .transpileModule(fs.readFileSync(path, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    })
+    .outputText;
+  const compiled = { exports: {} };
+  new Function("require", "module", "exports", js)(
+    (name) => (name in mocks ? mocks[name] : require(name)),
+    compiled,
+    compiled.exports,
+  );
+  return compiled.exports;
+}
+
+const origin = "https://crm.capellaenergy.fr";
+const profile = { id: "test", permissions: ["crm"], is_active: true };
+
+// --- C10 · calendar/connect ------------------------------------------------
+function makeConnect() {
+  const cookies = {};
+  return {
+    cookies,
+    mod: compile("src/app/api/calendar/connect/route.ts", {
+      "next/headers": { cookies: async () => ({ set: (n, v) => (cookies[n] = v) }) },
+      "node:crypto": { default: nodeCrypto },
+      "@/lib/auth": { requireProfile: async () => profile },
+      "@/lib/calendar": { buildCalendarAuthorizationUrl: (o, s) => `https://accounts.google.com/o/oauth2/auth?state=${s}` },
+    }),
+  };
+}
+for (const value of ["/agenda", "/parametres"]) {
+  const { cookies, mod } = makeConnect();
+  const req = { url: `${origin}/api/calendar/connect?returnTo=${encodeURIComponent(value)}` };
+  const res = await mod.GET(req);
+  assert.equal(res.status, 307);
+  assert.equal(cookies.calendar_oauth_return, value, `connect: ${value} doit être conservé`);
+}
+for (const value of ["https://evil.example", "//evil.example", "/\\evil.example", "\\\\evil.example", "/ok\\@evil.example"]) {
+  const { cookies, mod } = makeConnect();
+  const req = { url: `${origin}/api/calendar/connect?returnTo=${encodeURIComponent(value)}` };
+  await mod.GET(req);
+  assert.equal(cookies.calendar_oauth_return, "/parametres", `connect: ${value} doit retomber sur /parametres`);
+}
+
+// --- C10 · calendar/disconnect --------------------------------------------
+function makeDisconnect() {
+  return compile("src/app/api/calendar/disconnect/route.ts", {
+    "@/lib/auth": { requireProfile: async () => profile },
+    "@/lib/supabase/admin": {
+      createAdminClient: () => ({ from: () => ({ update: () => ({ eq: async () => ({}) }) }) }),
+    },
+  });
+}
+async function disconnect(value) {
+  const mod = makeDisconnect();
+  const form = new FormData();
+  form.set("returnTo", value);
+  const req = { url: `${origin}/api/calendar/disconnect`, formData: async () => form };
+  const res = await mod.POST(req);
+  assert.equal(res.status, 303);
+  return new URL(res.headers.get("location"));
+}
+for (const value of ["/agenda", "/parametres"]) {
+  const loc = await disconnect(value);
+  assert.equal(loc.origin, origin, `disconnect: ${value} doit rester sur l'origine`);
+  assert.equal(loc.pathname, value);
+  assert.equal(loc.searchParams.get("calendar"), "deconnecte");
+}
+for (const value of ["https://evil.example", "//evil.example", "/\\evil.example", "\\\\evil.example", "/ok\\@evil.example"]) {
+  const loc = await disconnect(value);
+  assert.equal(loc.origin, origin, `disconnect: ${value} ne doit pas sortir de l'origine`);
+  assert.equal(loc.pathname, "/parametres", `disconnect: ${value} doit retomber sur /parametres`);
+}
+
+console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
