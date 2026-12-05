@@ -50,7 +50,7 @@ export function ProspectTopbar() {
       </form>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Link href="/journee" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-navy-200 bg-white text-navy-700 shadow-sm hover:bg-sky-capella-50" aria-label="Ouvrir l’agenda" title="Agenda">
+        <Link href="/journee" className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-navy-200 bg-white text-navy-700 shadow-sm hover:bg-sky-capella-50" aria-label="Voir Ma journée" title="Voir Ma journée">
           <CalendarDays size={18} />
         </Link>
         <Link href="/prospection/nouveau" className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-star-500 text-white shadow-sm hover:bg-star-600" aria-label="Créer un prospect" title="Créer un prospect">
