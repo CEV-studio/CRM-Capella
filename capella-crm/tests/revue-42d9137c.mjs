@@ -206,6 +206,38 @@ for (const wrapper of [
   assert.ok(/C18\s*:/.test(src), `C18 : ${wrapper} doit documenter le rôle de partnerContext (aucune initialisation perdue)`);
 }
 
+// --- C21 · conséquence de C7 : /adv/apporteurs/* appartient à l'app ADV ------
+// (a) apps.ts : l'application id 'adv' déclare bien les préfixes de routes
+//     "/adv" ET "/admin/acd" (la zone /adv/apporteurs/* est donc couverte par
+//     le préfixe "/adv").
+const appsSrc = fs.readFileSync("src/lib/apps.ts", "utf8");
+const advAppMatch = appsSrc.match(/id:\s*["']adv["'][\s\S]*?routes:\s*\[([^\]]*)\]/);
+assert.ok(advAppMatch, "C21 : apps.ts doit déclarer une application id 'adv' avec une liste routes");
+const advRoutes = advAppMatch[1];
+assert.ok(
+  /["']\/adv["']/.test(advRoutes),
+  "C21 : l'application adv doit déclarer le préfixe de route \"/adv\"",
+);
+assert.ok(
+  /["']\/admin\/acd["']/.test(advRoutes),
+  "C21 : l'application adv doit déclarer le préfixe de route \"/admin/acd\"",
+);
+// (b) app-shell.tsx : le shell global calcule currentApp par correspondance de
+//     préfixe des routes sur le pathname. Sous /adv/apporteurs/* comme sous
+//     /adv, currentApp = app ADV ; la sidebar est donc rendue par le shell
+//     global à partir du pathname, et il n'existe AUCUNE sidebar propre aux
+//     pages /partenaires/* pour ces routes.
+// LIMITE (assumée par le Lead) : la vérification runtime (rendu réel des routes
+// /adv/apporteurs/* par profil) reste à faire à la recette prod, le circuit
+// n'ayant pas de navigateur.
+const appShellSrc = fs.readFileSync("src/components/app-shell.tsx", "utf8");
+assert.ok(
+  /CRM_APPS\.find\(\s*app\s*=>\s*app\.routes\.some\(\s*r\s*=>\s*path\s*===\s*r\s*\|\|\s*path\.startsWith\(\s*r\s*\+\s*["']\/["']\s*\)\s*\)\s*\)/.test(
+    appShellSrc,
+  ),
+  "C21 : app-shell.tsx doit calculer currentApp par préfixe de routes sur le pathname (path === r || path.startsWith(r + '/'))",
+);
+
 // --- C18 · preuve du rôle de partnerContext --------------------------------
 // partnerContext ne fait QUE : requireProfile() + garde
 // hasAnyPermission(administration, adv, apporteur) + createClient().
@@ -281,6 +313,7 @@ console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le co
 console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound(), et porte identique dans permissions.ts.");
 console.log("PASS C16 — SuiviAcdPage déclare une signature sans paramètres : aucune perte de filtre (faux positif fermé).");
 console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appliquent une garde inline hasAnyPermission(administration,adv) → notFound() (transposition exacte de canAccessPath('/adv')), sans 'apporteur'.");
+console.log("PASS C21 — app ADV = routes ['/adv','/admin/acd'] ; app-shell.tsx calcule currentApp par préfixe de routes sur le pathname : sous /adv/apporteurs/* la sidebar vient du shell global, aucune sidebar propre aux pages /partenaires/*.");
 console.log("PASS C18 — partnerContext = requireProfile() + garde hasAnyPermission(administration,adv,apporteur) + createClient() uniquement : aucune initialisation perdue par la garde inline.");
 
 // --- C6 · /parametres : règle dédiée (décision Lead / cadrage Jeremy) --------
