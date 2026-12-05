@@ -1,3 +1,14 @@
 import {PartnerList,type PartnerSearch} from '@/components/partner-list';
 export const dynamic='force-dynamic';
-export default async function Page({searchParams}:{searchParams:Promise<PartnerSearch>}){return <PartnerList mode="portefeuille" search={await searchParams}/>;}
+
+/**
+ * Composant serveur partagé. `base` permet au wrapper /adv/apporteurs de garder
+ * les liens internes dans l'application ADV (défaut : /partenaires).
+ */
+export async function PartnerPortefeuillePage({searchParams,base='/partenaires'}:{searchParams:Promise<PartnerSearch>;base?:string}){
+  return <PartnerList mode="portefeuille" base={base} search={await searchParams}/>;
+}
+
+export default function Page({searchParams}:{searchParams:Promise<PartnerSearch>}){
+  return <PartnerPortefeuillePage searchParams={searchParams}/>;
+}

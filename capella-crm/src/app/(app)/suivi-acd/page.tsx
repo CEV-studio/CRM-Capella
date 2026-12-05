@@ -32,12 +32,13 @@ export default async function SuiviAcdPage() {
   const rows = (data ?? []) as RequestRow[];
   const peutTransferer = hasPermission(profile, "crm") || hasPermission(profile, "administration");
 
-  // Étape actuelle des prospects concernés, pour ne proposer l'envoi que tant que le dossier est encore en « Demande ACD ».
+  // Après signature (ACD « terminee »), on propose la création de l'affaire de cotation
+  // dès qu'aucune affaire n'existe déjà pour le prospect (le RPC reste idempotent).
   const termineeIds = rows.filter((r) => r.status === "terminee").map((r) => r.prospect_id);
-  const { data: prospectStages } = termineeIds.length
-    ? await (supabase as any).from("prospects").select("id, stage").in("id", termineeIds).is("deleted_at", null)
+  const { data: affairesLiees } = termineeIds.length
+    ? await (supabase as any).from("affaires").select("prospect_id").in("prospect_id", termineeIds).is("deleted_at", null)
     : { data: [] };
-  const stageMap = new Map<string, string>((prospectStages ?? []).map((p: { id: string; stage: string }) => [p.id, p.stage]));
+  const prospectsAvecAffaire = new Set<string>((affairesLiees ?? []).map((a: { prospect_id: string }) => a.prospect_id));
 
   return <main className="mx-auto w-full max-w-6xl px-6 py-8">
     <header className="mb-6">
@@ -55,7 +56,7 @@ export default async function SuiviAcdPage() {
             <div className="min-w-0"><h2 className="truncate text-sm font-semibold text-navy-900">{row.raison_sociale}</h2><p className="mt-1 text-xs text-grey-brand">Demande transmise le {fmtDateHeure(row.submitted_at)}</p></div>
             <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyle[row.status] ?? "bg-navy-100 text-navy-700"}`}>{statusLabel[row.status] ?? "Statut inconnu"}</span>
             <time className="text-xs text-grey-brand">{fmtDateHeure(row.processed_at ?? row.submitted_at)}</time>
-            {row.status === "terminee" && peutTransferer && stageMap.get(row.prospect_id) === "Demande ACD" ? <div className="flex items-center justify-end gap-2 border-t border-navy-100 pt-3 sm:col-span-3"><DemanderCotationButton prospectId={row.prospect_id} /></div> : null}
+            {row.status === "terminee" && peutTransferer && !prospectsAvecAffaire.has(row.prospect_id) ? <div className="flex items-center justify-end gap-2 border-t border-navy-100 pt-3 sm:col-span-3"><DemanderCotationButton prospectId={row.prospect_id} /></div> : null}
           </article>)}
         </div>
       </div>}

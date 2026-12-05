@@ -48,7 +48,8 @@ export function ProspectToolsModal({ prospectId, prospectLabel }: { prospectId: 
 
   return <>
     <div className="contents">
-      {(Object.keys(CONFIG) as Array<Exclude<Tool, null>>).map((key) => {
+      {/* STAND-BY : entrée « Comparatif » de la Prospection masquée (retour prévu). Config conservée plus haut. */}
+      {(Object.keys(CONFIG) as Array<Exclude<Tool, null>>).filter((key) => key !== "comparatif").map((key) => {
         const item = CONFIG[key];
         return <button key={key} type="button" onClick={() => setTool(key)} className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold shadow-sm transition ${item.className}`}>
           <item.Icon size={16} strokeWidth={2}/>{item.label}

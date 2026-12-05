@@ -7,6 +7,7 @@ import { enregistrerAdv } from "./actions";
 import type { ActionResult } from "@/lib/action-result";
 import { AFFAIRE_STAGES } from "@/lib/domain/stages";
 import { fmtEuros, fmtDate } from "@/lib/format";
+import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
 
 type RdvComparatif={start_at:string;html_link:string|null;title:string};
 type AdvData={verificationAvailable?:boolean;verificationCalls?:boolean;partnerDossierId?:string;id:string;ref:string|null;raison_sociale:string;stage:string;commercial:string;taux:number;commission:number;date_signature:string|null;date_relance:string|null;ko_reason:string|null;prospectId:string|null;rdvComparatif:RdvComparatif|null;aujourdhui:string};
@@ -29,7 +30,7 @@ export function AdvRow({a}:{a:AdvData}){
 
   {a.rdvComparatif?<div className={`mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 ${rdvPasse?"border-navy-100 bg-navy-50":"border-sky-capella-200 bg-sky-capella-50"}`}>
    <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sky-capella-700 shadow-sm"><CalendarDays size={16}/></span><div className="min-w-0"><div className="text-[10px] font-bold uppercase tracking-wide text-navy-400">RDV comparatif{rdvPasse?" · passé":""}</div><div className="mt-0.5 text-xs font-bold text-navy-800">{fmtRdv(a.rdvComparatif.start_at)}</div></div></div>
-   {a.prospectId?<Link href={`/prospection/${a.prospectId}`} className="shrink-0 text-[10px] font-bold text-sky-capella-700 hover:text-star-600">Voir fiche</Link>:null}
+   {a.prospectId?<ProspectFichePopup prospectId={a.prospectId} prospectLabel={a.raison_sociale} className="shrink-0 text-[10px] font-bold text-sky-capella-700 hover:text-star-600">Voir fiche</ProspectFichePopup>:null}
   </div>:null}
 
   {a.date_relance&&a.stage!=="Signé"&&a.stage!=="KO"?<p className={`mt-3 rounded-lg px-3 py-2 text-xs ${a.date_relance<a.aujourdhui?"bg-red-50 font-semibold text-red-800":"bg-navy-50 text-navy-700"}`}>Relance {a.date_relance<a.aujourdhui?"en retard · ":"prévue le "}{fmtDate(a.date_relance)}</p>:null}
@@ -44,8 +45,8 @@ export function AdvRow({a}:{a:AdvData}){
    {valide&&a.date_signature?<div className="mt-3 text-xs text-green-700">Comptabilisé le {fmtDate(a.date_signature)}</div>:a.commission>0?<div className="mt-3 text-xs text-amber-700">Commission renseignée · validation finale à faire</div>:<div className="mt-3 text-xs text-grey-brand">Commission à renseigner</div>}
   </>:null}
 
-  <Link href={`/conversion/${a.id}`} className="mt-3 block text-sm underline">Informations et documents</Link>
-  {a.partnerDossierId?<Link href={`/partenaires/dossiers/${a.partnerDossierId}?onglet=cotations`} className="mt-3 inline-block text-sm text-sky-capella-700 underline">Dossier apporteur · dates, compteurs, documents et messages</Link>:null}
+  <Link href={`/adv/${a.id}`} className="mt-3 block text-sm underline">Informations et documents</Link>
+  {a.partnerDossierId?<Link href={`/adv/apporteurs/dossiers/${a.partnerDossierId}?onglet=cotations`} className="mt-3 inline-block text-sm text-sky-capella-700 underline">Dossier apporteur · dates, compteurs, documents et messages</Link>:null}
   {!ko?<details className="mt-4 border-t border-navy-100 pt-3">
    <summary className="cursor-pointer select-none text-xs font-semibold text-navy-700">Modifier le dossier</summary>
    <form action={action} className="mt-3 space-y-3">
