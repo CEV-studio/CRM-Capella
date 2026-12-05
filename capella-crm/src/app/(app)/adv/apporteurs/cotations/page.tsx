@@ -5,8 +5,11 @@
  */
 import { PartnerCotationsPage } from "@/app/(app)/partenaires/cotations/page";
 import type { PartnerSearch } from "@/components/partner-list";
+import { partnerContext } from "@/lib/partners/server";
 
-export default function Page({ searchParams }: { searchParams: Promise<PartnerSearch> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<PartnerSearch> }) {
+  // C7 : garde hasAnyPermission(administration, adv, apporteur) visible dans le diff.
+  await partnerContext();
   return <PartnerCotationsPage searchParams={searchParams} base="/adv/apporteurs" />;
 }
 

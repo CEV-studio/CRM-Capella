@@ -119,10 +119,27 @@ assert.ok(
   /await requireProfile\(\)/.test(suiviWrapper),
   "C13 : requireProfile() explicite en tête du wrapper /partenaires/suivi-acd",
 );
+assert.ok(
+  /if\s*\(!hasAnyPermission\(profile,\s*\["crm",\s*"apporteur",\s*"adv"\]\)\)\s*notFound\(\)/.test(suiviWrapper),
+  "C13 : garde explicite hasAnyPermission(crm,apporteur,adv) → notFound() (transposition de canAccessPath('/suivi-acd'))",
+);
+
+// --- C7 · trois wrappers /adv/apporteurs/* appellent partnerContext() -------
+for (const wrapper of [
+  "src/app/(app)/adv/apporteurs/cotations/page.tsx",
+  "src/app/(app)/adv/apporteurs/portefeuille/page.tsx",
+  "src/app/(app)/adv/apporteurs/dossiers/[id]/page.tsx",
+]) {
+  const src = fs.readFileSync(wrapper, "utf8");
+  assert.ok(/import\s*\{\s*partnerContext\s*\}\s*from\s*["']@\/lib\/partners\/server["']/.test(src), `C7 : ${wrapper} doit importer partnerContext`);
+  assert.ok(/export default async function Page/.test(src), `C7 : ${wrapper} doit être async`);
+  assert.ok(/await partnerContext\(\)/.test(src), `C7 : ${wrapper} doit appeler await partnerContext() avant de rendre la page`);
+}
 
 console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
 console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base /partenaires.");
 console.log("PASS C12 — ADV en lecture seule sur le dossier (aucun OpportunityForm pour adv).");
 console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (soumission admin restaurée).");
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
-console.log("PASS C13 — wrapper /partenaires/suivi-acd appelle requireProfile() en tête de page.");
+console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound().");
+console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appellent await partnerContext() avant rendu.");

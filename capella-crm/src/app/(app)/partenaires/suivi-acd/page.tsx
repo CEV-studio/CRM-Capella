@@ -9,11 +9,16 @@
  * apporteur+adv ; la page d'origine n'a pas de garde restrictive supplémentaire).
  */
 import { requireProfile } from "@/lib/auth";
+import { hasAnyPermission } from "@/lib/permissions";
+import { notFound } from "next/navigation";
 import SuiviAcdPage from "@/app/(app)/suivi-acd/page";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  await requireProfile();
+  const profile = await requireProfile();
+  // C13 : transposition exacte de canAccessPath('/suivi-acd') — la preuve de
+  // permission est explicite dans ce wrapper (crm + apporteur + adv).
+  if (!hasAnyPermission(profile, ["crm", "apporteur", "adv"])) notFound();
   return <SuiviAcdPage />;
 }
