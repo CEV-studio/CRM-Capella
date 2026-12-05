@@ -82,6 +82,7 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/partenaires", label: "Tableau de bord", icon: BarChart3 },
         { href: "/partenaires/opportunites", label: "Opportunités", icon: Target },
         { href: "/partenaires/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
+        { href: "/partenaires/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
         { href: "/partenaires/portefeuille", label: "Portefeuille", icon: Building2 },
       ]),
     ],
