@@ -48,7 +48,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
 
       <section aria-labelledby="apps-title">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="apps-title" className="font-display text-lg font-semibold text-navy-900">Applications CRM</h2>
+          <h2 id="apps-title" className="font-display text-lg font-semibold text-navy-900">Applications</h2>
           <span className="text-xs font-medium text-grey-brand">
             {apps.length} {apps.length > 1 ? "pôles accessibles" : "pôle accessible"}
           </span>
