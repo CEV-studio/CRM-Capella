@@ -153,11 +153,49 @@ for (const wrapper of [
   assert.ok(/import\s*\{\s*hasAnyPermission\s*\}\s*from\s*["']@\/lib\/permissions["']/.test(src), `C7 : ${wrapper} doit importer hasAnyPermission`);
   assert.ok(/import\s*\{\s*notFound\s*\}\s*from\s*["']next\/navigation["']/.test(src), `C7 : ${wrapper} doit importer notFound`);
   assert.ok(
-    /const profile = await requireProfile\(\);[\s\S]*?if\s*\(!hasAnyPermission\(profile,\s*\["administration",\s*"adv",\s*"apporteur"\]\)\)\s*notFound\(\)/.test(src),
-    `C7 : ${wrapper} doit appliquer la garde inline hasAnyPermission(administration,adv,apporteur) → notFound()`,
+    /const profile = await requireProfile\(\);\s*(?:\/\/[^\n]*\s*)*if\s*\(!hasAnyPermission\(profile,\s*\[\s*"administration",\s*"adv"\s*\]\)\)\s*notFound\(\)/.test(src),
+    `C7 : ${wrapper} doit appliquer la garde inline hasAnyPermission(administration,adv) → notFound() (transposition exacte de canAccessPath('/adv'))`,
   );
-  assert.ok(!/partnerContext\(/.test(src), `C7 : ${wrapper} ne doit plus dépendre de partnerContext()`);
+  assert.ok(
+    !/hasAnyPermission\(profile,\s*\[\s*"administration",\s*"adv",\s*"apporteur"\s*\]\)/.test(src),
+    `C7 : ${wrapper} ne doit plus inclure 'apporteur' dans la garde /adv (un apporteur sans adv n'atteint jamais /adv)`,
+  );
+  const codeOnly = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  assert.ok(!/partnerContext\(/.test(codeOnly), `C7 : ${wrapper} ne doit plus appeler partnerContext() dans le code (la documentation C18 peut le mentionner)`);
+  assert.ok(/C18\s*:/.test(src), `C18 : ${wrapper} doit documenter le rôle de partnerContext (aucune initialisation perdue)`);
 }
+
+// --- C18 · preuve du rôle de partnerContext --------------------------------
+// partnerContext ne fait QUE : requireProfile() + garde
+// hasAnyPermission(administration, adv, apporteur) + createClient().
+// On isole le corps de la fonction et on vérifie qu'il ne contient EXACTEMENT
+// ces trois instructions — donc aucune initialisation n'est perdue en le
+// remplaçant par une garde inline dans les wrappers /adv/apporteurs/*.
+const partnerServerSrc = fs.readFileSync("src/lib/partners/server.ts", "utf8");
+const partnerBody = partnerServerSrc
+  .slice(partnerServerSrc.indexOf("export async function partnerContext()"), partnerServerSrc.lastIndexOf("}"))
+  .replace("export async function partnerContext(){", "")
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line.length > 0 && !line.startsWith("//"));
+assert.deepEqual(
+  partnerBody,
+  [
+    "const profile=await requireProfile();",
+    "if(!hasAnyPermission(profile,['administration','adv','apporteur'])) notFound();",
+    "const supabase=await createClient();",
+    "return {profile,db:supabase};",
+  ],
+  "C18 : partnerContext = requireProfile() + garde hasAnyPermission(administration,adv,apporteur) + createClient() (+ retour des deux) — aucune autre initialisation",
+);
+assert.ok(
+  /import\s*\{\s*requireProfile\s*\}\s*from\s*["']@\/lib\/auth["']/.test(partnerServerSrc),
+  "C18 : partnerContext importe requireProfile depuis @/lib/auth",
+);
+assert.ok(
+  /import\s*\{\s*createClient\s*\}\s*from\s*["']@\/lib\/supabase\/server["']/.test(partnerServerSrc),
+  "C18 : partnerContext importe createClient depuis @/lib/supabase/server",
+);
 
 // --- C1 · chaîne « demander cotation » (bouton → action serveur) ------------
 const cotationButton = fs.readFileSync("src/components/demander-cotation-button.tsx", "utf8");
@@ -189,9 +227,14 @@ console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
 console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound(), et porte identique dans permissions.ts.");
 console.log("PASS C16 — SuiviAcdPage déclare une signature sans paramètres : aucune perte de filtre (faux positif fermé).");
-console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appliquent une garde inline hasAnyPermission(administration,adv,apporteur) → notFound() avant rendu.");
+console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appliquent une garde inline hasAnyPermission(administration,adv) → notFound() (transposition exacte de canAccessPath('/adv')), sans 'apporteur'.");
+console.log("PASS C18 — partnerContext = requireProfile() + garde hasAnyPermission(administration,adv,apporteur) + createClient() uniquement : aucune initialisation perdue par la garde inline.");
 
 // --- C6 · /parametres : règle dédiée (décision Lead / cadrage Jeremy) --------
+// C17 (réserve documentée, décision Lead / cadrage Jeremy) : /parametres reste
+// ouvert à tout profil actif. Les routes API calendar (connect/disconnect)
+// exigent requireProfile() ; la connexion agenda reste donc une feature
+// personnelle par profil, cohérente avec ce choix d'accès.
 const permissionsMod = compile("src/lib/permissions.ts");
 const { canAccessPath } = permissionsMod;
 const active = (permissions) => ({ id: "t", permissions, is_active: true });
