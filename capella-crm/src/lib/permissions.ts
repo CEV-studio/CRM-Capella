@@ -42,7 +42,7 @@ export function homePath(profile:PermissionProfile):string{
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
  if(profile.is_active===false)return false;
  if(hasPermission(profile,'administration'))return true;
- if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion'].includes(path))return true;
+ if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/parametres'].includes(path))return true;
  const match=(prefix:string)=>path===prefix||path.startsWith(prefix+'/');
  if(match('/admin/acd')||match('/adv')||/^\/api\/acd\/demandes\//.test(path))return hasPermission(profile,'adv');
  if(match('/admin/export'))return hasPermission(profile,'export');
