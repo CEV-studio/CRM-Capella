@@ -108,8 +108,9 @@ export default async function JourneePage() {
     .select("prospect_id, kind, title, start_at, end_at")
     .eq("status", "confirmed")
     .eq("kind", "rappel")
-    // Rappels passés (non traités) + rappels du jour : on borne à la fin de la
-    // journée en cours, le classement se fait ensuite par date (Paris).
+    // Rappels passés (non traités) + rappels du jour : on borne à now + 24 h
+    // (pas à la fin de la journée civile), le classement se fait ensuite par
+    // date (Paris). Un rappel échu aujourd’hui reste « passé non traité ».
     .lt("start_at", new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString())
     .order("start_at", { ascending: false });
   let comparisonEventsQuery = (supabase as any)
@@ -160,11 +161,13 @@ export default async function JourneePage() {
     const jour = dateKeyParis(event.start_at);
     const passe = new Date(event.start_at).getTime() < now.getTime();
     if (event.kind === "rappel") {
-      if (jour === today) {
-        return { key: `rappeljour-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 2, bucket: "rappelsJour", reason: "Rappel du jour", detail: event.title, urgent: false, anomaly: false };
-      }
+      // Un rappel échu est « passé non traité » même s’il est daté d’aujourd’hui :
+      // on teste donc overdue avant le jour courant.
       if (passe) {
         return { key: `retard-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 3, bucket: "retards", reason: "Rappel en retard", detail: event.title, urgent: true, anomaly: true };
+      }
+      if (jour === today) {
+        return { key: `rappeljour-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 2, bucket: "rappelsJour", reason: "Rappel du jour", detail: event.title, urgent: false, anomaly: false };
       }
       return null;
     }
@@ -180,8 +183,9 @@ export default async function JourneePage() {
     const isReminder=prospect.stage==="Rappels";
     const isComparatif=prospect.stage==="RDV comparatif";
     if(!isReminder&&!isComparatif)return null;
+    // Même priorité : overdue d’abord, puis « du jour » seulement si non overdue.
     const overdue=Boolean(isReminder&&prospect.next_action_date&&prospect.next_action_date<today);
-    const rappelAujourdhui=Boolean(isReminder&&prospect.next_action_date===today);
+    const rappelAujourdhui=Boolean(isReminder&&!overdue&&prospect.next_action_date===today);
     const comparatifAujourdhui=Boolean(isComparatif&&prospect.next_action_date===today);
     if(!overdue&&!rappelAujourdhui&&!comparatifAujourdhui)return null;
     const bucket:WorkItem["bucket"]=overdue?"retards":rappelAujourdhui?"rappelsJour":"comparatifs";
