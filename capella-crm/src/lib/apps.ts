@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
-  Search, Hourglass, CalendarDays, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
+  Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
 import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
@@ -49,24 +49,22 @@ const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]
 export const CRM_APPS: CrmApp[] = [
   {
     id: "ventes",
-    label: "Ventes",
+    label: "Vente",
     description: "Suivi commercial et prospection : journée, échéances, clients, leads.",
     href: "/journee",
     icon: Target,
     iconClass: "bg-star-50 text-star-600",
-    routes: ["/journee", "/echeances", "/agenda", "/clients", "/mes-clients", "/conversion", "/suivi-acd", "/prospection"],
+    routes: ["/journee", "/echeances", "/mes-clients", "/conversion", "/suivi-acd", "/prospection", "/parametres"],
     nav: [
-      section("Suivi commercial", "/clients", Target, [
+      section("Vente", "/journee", Target, [
         { href: "/journee", label: "Ma journée", icon: Target },
-        { href: "/echeances", label: "Échéances", icon: Hourglass },
-        { href: "/agenda", label: "Agenda", icon: CalendarDays },
-        { href: "/clients", label: "Dossiers en cours", icon: BriefcaseBusiness },
-        { href: "/mes-clients", label: "Mes clients", icon: Building2 },
-        { href: "/conversion", label: "Demandes de cotation", icon: FileCheck2 },
-        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
-      ]),
-      section("Prospection", "/prospection", Search, [
+        // STAND-BY : entrée Échéances retirée de la nav (retour prévu), même
+        // traitement qu’Agenda — retirée, pas masquée par needs:false.
         { href: "/prospection", label: "Prospection", icon: Search },
+        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
+        { href: "/conversion", label: "Demande de cotation", icon: FileCheck2 },
+        { href: "/mes-clients", label: "Mes clients", icon: Building2 },
+        { href: "/parametres", label: "Paramètres", icon: Settings },
       ]),
     ],
     needs: (p) => hasAnyPermission(p, ["crm", "administration"]),
@@ -84,8 +82,8 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/partenaires", label: "Tableau de bord", icon: BarChart3 },
         { href: "/partenaires/opportunites", label: "Opportunités", icon: Target },
         { href: "/partenaires/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
+        { href: "/partenaires/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
         { href: "/partenaires/portefeuille", label: "Portefeuille", icon: Building2 },
-        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
       ]),
     ],
     needs: (p) => hasAnyPermission(p, ["apporteur", "adv", "administration"]),
@@ -101,9 +99,9 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("ADV", "/adv", FileCheck2, [
         { href: "/adv", label: "Dossiers ADV", icon: FileCheck2 },
+        { href: "/adv/apporteurs/portefeuille", label: "Portefeuille", icon: Building2 },
+        { href: "/adv/apporteurs/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
         { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
-        { href: "/partenaires/portefeuille", label: "Dossiers apporteurs à traiter", icon: Building2 },
-        { href: "/partenaires/cotations", label: "Cotations à traiter", icon: BriefcaseBusiness },
       ]),
     ],
     needs: (p) => hasAnyPermission(p, ["adv", "administration"]),

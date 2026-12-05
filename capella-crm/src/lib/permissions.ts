@@ -42,6 +42,12 @@ export function homePath(profile:PermissionProfile):string{
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
  if(profile.is_active===false)return false;
  if(hasPermission(profile,'administration'))return true;
+ // Décision Lead (cadrage Jeremy) : /parametres reste accessible à TOUT profil
+ // actif, sans restriction par permission — équivalent exact de l'ancienne liste
+ // blanche générique (le commercial y gère sa connexion agenda). Ne PAS réduire
+ // à une liste de permissions : des profils crm_gestion/export existent et
+ // doivent y accéder. Le compte inactif est déjà exclu en tête de fonction.
+ if(path==='/parametres')return true;
  if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion'].includes(path))return true;
  const match=(prefix:string)=>path===prefix||path.startsWith(prefix+'/');
  if(match('/admin/acd')||match('/adv')||/^\/api\/acd\/demandes\//.test(path))return hasPermission(profile,'adv');

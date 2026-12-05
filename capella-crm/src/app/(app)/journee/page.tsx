@@ -15,7 +15,7 @@ type WorkItem = {
   prospect: Row;
   event: DisciplineEvent | null;
   priority: number;
-  bucket: "comparatifs" | "retards";
+  bucket: "comparatifs" | "retards" | "rappelsJour";
   reason: string;
   detail: string | null;
   urgent: boolean;
@@ -108,7 +108,10 @@ export default async function JourneePage() {
     .select("prospect_id, kind, title, start_at, end_at")
     .eq("status", "confirmed")
     .eq("kind", "rappel")
-    .lt("start_at", now.toISOString())
+    // Rappels passés (non traités) + rappels du jour : on borne à now + 24 h
+    // (pas à la fin de la journée civile), le classement se fait ensuite par
+    // date (Paris). Un rappel échu aujourd’hui reste « passé non traité ».
+    .lt("start_at", new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString())
     .order("start_at", { ascending: false });
   let comparisonEventsQuery = (supabase as any)
     .from("calendar_events")
@@ -155,12 +158,23 @@ export default async function JourneePage() {
   const eventItems = events.map((event): WorkItem | null => {
     const prospect = prospectsIndex.get(event.prospect_id);
     if (!prospect) return null;
-    const overdue = new Date(event.start_at).getTime() < now.getTime();
-    const comparatifAujourdhui = event.kind === "rdv" && dateKeyParis(event.start_at) === today;
-    const rappelEnRetard = event.kind === "rappel" && overdue;
-    if (!comparatifAujourdhui && !rappelEnRetard) return null;
-    const bucket = rappelEnRetard ? "retards" : "comparatifs";
-    return { key: `${bucket}-${event.prospect_id}-${event.start_at}`, prospect, event, priority: rappelEnRetard ? 3 : 2, bucket, reason: rappelEnRetard ? "Rappel en retard" : "Comparatif prévu aujourd’hui", detail: event.title, urgent: rappelEnRetard, anomaly: rappelEnRetard };
+    const jour = dateKeyParis(event.start_at);
+    const passe = new Date(event.start_at).getTime() < now.getTime();
+    if (event.kind === "rappel") {
+      // Un rappel échu est « passé non traité » même s’il est daté d’aujourd’hui :
+      // on teste donc overdue avant le jour courant.
+      if (passe) {
+        return { key: `retard-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 3, bucket: "retards", reason: "Rappel en retard", detail: event.title, urgent: true, anomaly: true };
+      }
+      if (jour === today) {
+        return { key: `rappeljour-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 2, bucket: "rappelsJour", reason: "Rappel du jour", detail: event.title, urgent: false, anomaly: false };
+      }
+      return null;
+    }
+    if (event.kind === "rdv" && jour === today) {
+      return { key: `comparatif-${event.prospect_id}-${event.start_at}`, prospect, event, priority: 2, bucket: "comparatifs", reason: "Comparatif prévu aujourd’hui", detail: event.title, urgent: false, anomaly: false };
+    }
+    return null;
   }).filter((item): item is WorkItem => Boolean(item))
     .sort((a, b) => b.priority - a.priority || (a.event?.start_at ?? "").localeCompare(b.event?.start_at ?? "") || label(a.prospect).localeCompare(label(b.prospect), "fr"));
   const eventProspectIds=new Set(eventItems.map(item=>item.prospect.id));
@@ -169,17 +183,21 @@ export default async function JourneePage() {
     const isReminder=prospect.stage==="Rappels";
     const isComparatif=prospect.stage==="RDV comparatif";
     if(!isReminder&&!isComparatif)return null;
+    // Même priorité : overdue d’abord, puis « du jour » seulement si non overdue.
     const overdue=Boolean(isReminder&&prospect.next_action_date&&prospect.next_action_date<today);
+    const rappelAujourdhui=Boolean(isReminder&&!overdue&&prospect.next_action_date===today);
     const comparatifAujourdhui=Boolean(isComparatif&&prospect.next_action_date===today);
-    if(!overdue&&!comparatifAujourdhui)return null;
-    const bucket=overdue?"retards":"comparatifs";
+    if(!overdue&&!rappelAujourdhui&&!comparatifAujourdhui)return null;
+    const bucket:WorkItem["bucket"]=overdue?"retards":rappelAujourdhui?"rappelsJour":"comparatifs";
+    const reason=overdue?"Rappel en retard":rappelAujourdhui?"Rappel du jour":"Comparatif prévu aujourd’hui";
     const scheduled=prospect.next_action_date?`Prévu le ${formatDate(prospect.next_action_date)}`:null;
-    return {key:`crm-${bucket}-${prospect.id}`,prospect,event:null,priority:overdue?3:2,bucket,reason:overdue?"Rappel en retard":"Comparatif prévu aujourd’hui",detail:[prospect.next_action,scheduled].filter(Boolean).join(" · ")||null,urgent:overdue,anomaly:overdue};
+    return {key:`crm-${bucket}-${prospect.id}`,prospect,event:null,priority:overdue?3:2,bucket,reason,detail:[prospect.next_action,scheduled].filter(Boolean).join(" · ")||null,urgent:overdue,anomaly:overdue};
   }).filter((item):item is WorkItem=>Boolean(item));
   const items=[...eventItems,...crmItems].sort((a,b)=>b.priority-a.priority||label(a.prospect).localeCompare(label(b.prospect),"fr"));
   const comparatifs = items.filter((x) => x.bucket === "comparatifs");
   const retards = items.filter((x) => x.bucket === "retards");
-  const top = retards[0] ?? comparatifs[0] ?? null;
+  const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
+  const top = retards[0] ?? rappelsJour[0] ?? comparatifs[0] ?? null;
 
   return (
     <main className="mx-auto w-full max-w-[1580px] px-4 py-6 lg:px-7 lg:py-8">
@@ -194,6 +212,7 @@ export default async function JourneePage() {
 
       {error || meterError ? <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Lecture impossible : {(error ?? meterError)?.message}</div> : null}
 
+      {/* STAND-BY : section « Échéances à anticiper » et lien /echeances masqués (retour prévu). Code conservé ci-dessous, non rendu.
       <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div><h2 className="font-display text-lg font-bold text-navy-900">Échéances à anticiper</h2></div>
@@ -206,15 +225,23 @@ export default async function JourneePage() {
         </article>)}</div> : <div className="rounded-xl border border-dashed border-amber-200 bg-white/70 p-5 text-center text-sm text-grey-brand">Aucune échéance à anticiper dans les 18 prochains mois.</div>}
         <Link href="/echeances" className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-sky-capella-700 hover:text-sky-capella-900">Voir toutes les échéances <ArrowRight size={13}/></Link>
       </section>
+      */}
 
-      <section className="mb-6 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-red-200 bg-white p-4 shadow-sm"><span className="text-xs font-bold uppercase tracking-wide text-red-700">Rappels en retard</span><div className="mt-2 font-display text-3xl font-black text-navy-900">{retards.length}</div></div>
-        <div className="rounded-2xl border border-sky-capella-200 bg-white p-4 shadow-sm"><span className="text-xs font-bold uppercase tracking-wide text-sky-capella-700">Comparatifs aujourd’hui</span><div className="mt-2 font-display text-3xl font-black text-navy-900">{comparatifs.length}</div></div>
-      </section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {([["Rappels en retard", retards], ["Comparatifs aujourd’hui", comparatifs]] as const).map(([title, list]) => <section key={title}><div className="mb-3 flex items-center justify-between"><h2 className="font-display text-lg font-bold text-navy-900">{title}</h2><span className="rounded-full bg-navy-50 px-2.5 py-1 text-xs font-bold text-navy-700">{list.length}</span></div>{list.length ? <div className="space-y-3">{list.slice(0, 40).map((item, i) => <WorkCard key={item.key} item={item} rank={title === "Rappels en retard" ? i + 1 : undefined}/>)}</div> : <div className="rounded-2xl border border-dashed border-navy-200 bg-white p-6 text-center text-sm text-grey-brand">Aucun élément.</div>}</section>)}
-      </div>
+      {([
+        ["Rappels passés non traités", retards],
+        ["Rappels du jour", rappelsJour],
+        ["RDV comparatif du jour", comparatifs],
+      ] as const).map(([title, list]) => (
+        <section key={title} className="mb-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-navy-900">{title}</h2>
+            <span className="rounded-full bg-navy-50 px-2.5 py-1 text-xs font-bold text-navy-700">{list.length}</span>
+          </div>
+          {list.length
+            ? <div className="space-y-3">{list.slice(0, 40).map((item, i) => <WorkCard key={item.key} item={item} rank={title === "Rappels passés non traités" ? i + 1 : undefined}/>)}</div>
+            : <div className="rounded-2xl border border-dashed border-navy-200 bg-white p-6 text-center text-sm text-grey-brand">Aucun élément.</div>}
+        </section>
+      ))}
     </main>
   );
 }
