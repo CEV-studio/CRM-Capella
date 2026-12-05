@@ -42,7 +42,12 @@ export function homePath(profile:PermissionProfile):string{
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
  if(profile.is_active===false)return false;
  if(hasPermission(profile,'administration'))return true;
- if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/parametres'].includes(path))return true;
+ // Décision Lead (cadrage Jeremy) : le commercial gère sa connexion agenda dans
+ // Paramètres. /parametres n'est plus dans la liste blanche générique : il reste
+ // accessible à tout profil actif ayant au moins une permission applicative ;
+ // les comptes sans aucun accès métier sont exclus.
+ if(path==='/parametres')return hasAnyPermission(profile,['crm','adv','apporteur','qualite','equipe','belgique_lecture','belgique_centre','belgique_encodage','email','administration']);
+ if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion'].includes(path))return true;
  const match=(prefix:string)=>path===prefix||path.startsWith(prefix+'/');
  if(match('/admin/acd')||match('/adv')||/^\/api\/acd\/demandes\//.test(path))return hasPermission(profile,'adv');
  if(match('/admin/export'))return hasPermission(profile,'export');

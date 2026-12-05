@@ -143,3 +143,15 @@ console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
 console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound().");
 console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appellent await partnerContext() avant rendu.");
+
+// --- C6 · /parametres : règle dédiée (décision Lead / cadrage Jeremy) --------
+const permissionsMod = compile("src/lib/permissions.ts");
+const { canAccessPath } = permissionsMod;
+const active = (permissions) => ({ id: "t", permissions, is_active: true });
+assert.equal(canAccessPath(active(["crm"]), "/parametres"), true, "C6 : commercial crm accède à /parametres (connexion agenda)");
+assert.equal(canAccessPath(active(["email"]), "/parametres"), true, "C6 : email seul accède à /parametres");
+assert.equal(canAccessPath(active(["administration"]), "/parametres"), true, "C6 : administration accède à /parametres");
+assert.equal(canAccessPath(active(["crm_gestion"]), "/parametres"), false, "C6 : crm_gestion seul n'ouvre pas /parametres (hors liste applicative)");
+assert.equal(canAccessPath(active([]), "/parametres"), false, "C6 : compte sans accès métier exclu de /parametres");
+assert.equal(canAccessPath({ id: "t", permissions: ["crm"], is_active: false }, "/parametres"), false, "C6 : compte inactif exclu de /parametres");
+console.log("PASS C6 — /parametres hors liste blanche générique : règle dédiée pour tout profil actif ayant une permission applicative.");
