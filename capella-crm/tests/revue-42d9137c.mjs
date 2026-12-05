@@ -112,7 +112,16 @@ assert.ok(
   "C14 : « Ouvrir le dossier ADV » doit pointer /adv/${affaire_id} si base=/adv/apporteurs, sinon /conversion/${affaire_id}",
 );
 
+// --- C13 · wrapper /partenaires/suivi-acd ---------------------------------
+const suiviWrapper = fs.readFileSync("src/app/(app)/partenaires/suivi-acd/page.tsx", "utf8");
+assert.ok(/export default async function Page\(\)/.test(suiviWrapper), "C13 : le wrapper doit être un composant async");
+assert.ok(
+  /await requireProfile\(\)/.test(suiviWrapper),
+  "C13 : requireProfile() explicite en tête du wrapper /partenaires/suivi-acd",
+);
+
 console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
 console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base /partenaires.");
 console.log("PASS C12 — OpportunityForm réservé à hasPermission(apporteur) (ADV en lecture seule).");
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
+console.log("PASS C13 — wrapper /partenaires/suivi-acd appelle requireProfile() en tête de page.");
