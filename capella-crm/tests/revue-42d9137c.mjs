@@ -90,4 +90,29 @@ for (const value of ["https://evil.example", "//evil.example", "/\\evil.example"
   assert.equal(loc.pathname, "/parametres", `disconnect: ${value} doit retomber sur /parametres`);
 }
 
+// --- C11 · partner-list : bouton « + Nouvelle opportunité » -----------------
+const partnerList = fs.readFileSync("src/components/partner-list.tsx", "utf8");
+assert.ok(
+  /hasPermission\(profile,'apporteur'\)&&base==='\/partenaires'/.test(partnerList),
+  "C11 : l'affichage du bouton doit exiger base==='/partenaires' (jamais /opportunites/nouvelle hors /partenaires)",
+);
+
+// --- C12 / C14 · dossier partenaire ---------------------------------------
+const dossierPage = fs.readFileSync("src/app/(app)/partenaires/dossiers/[id]/page.tsx", "utf8");
+assert.ok(
+  /\{hasPermission\(profile,'apporteur'\)&&d\.acd_status==='brouillon'/.test(dossierPage),
+  "C12 : OpportunityForm doit dépendre de hasPermission(profile,'apporteur'), pas hasAnyPermission",
+);
+assert.ok(
+  !/hasAnyPermission\(profile,\['apporteur','adv','administration'\]\)&&d\.acd_status==='brouillon'/.test(dossierPage),
+  "C12 : l'ancienne condition hasAnyPermission pour OpportunityForm ne doit plus être présente",
+);
+assert.ok(
+  /base==='\/adv\/apporteurs'\?`\/adv\/\$\{q\.affaire_id\}`:`\/conversion\/\$\{q\.affaire_id\}`/.test(dossierPage),
+  "C14 : « Ouvrir le dossier ADV » doit pointer /adv/${affaire_id} si base=/adv/apporteurs, sinon /conversion/${affaire_id}",
+);
+
 console.log("PASS C10 — connect et disconnect rejettent antislash / même-origine hors périmètre → /parametres.");
+console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base /partenaires.");
+console.log("PASS C12 — OpportunityForm réservé à hasPermission(apporteur) (ADV en lecture seule).");
+console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
