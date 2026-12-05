@@ -7,6 +7,11 @@
  * d'origine, pour prouver l'accès avant tout rendu (canAccessPath('/suivi-acd')
  * autorise crm+apporteur+adv ; la garde de route /partenaires autorise
  * apporteur+adv ; la page d'origine n'a pas de garde restrictive supplémentaire).
+ *
+ * C16 : la page d'origine SuiviAcdPage déclare une signature SANS paramètres
+ * (`export default async function SuiviAcdPage()`), donc aucun searchParams.
+ * Ce wrapper ne transmet donc aucun filtre : pas de perte de filtre (faux
+ * positif fermé).
  */
 import { requireProfile } from "@/lib/auth";
 import { hasAnyPermission } from "@/lib/permissions";
