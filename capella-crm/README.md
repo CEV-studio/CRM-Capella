@@ -1,6 +1,6 @@
 # Capella CRM
 
-CRM de Capella Energy — prospection et conversion, pour un admin et
+CRM de Capella Energy — prospection et accompagnement commercial, pour un admin et
 un nombre illimité de commerciaux.
 
 **Si tu es Jeremy : lis [GUIDE-JEREMY.md](./GUIDE-JEREMY.md), pas ce fichier.**
