@@ -37,17 +37,16 @@ export function OpportunityForm({dossier,base='/partenaires'}:{dossier?:Dossier;
  const [created,setCreated]=useState<Dossier|undefined>(dossier);const [uploaded,setUploaded]=useState(false);
  const set=(name:string,value:string)=>setValues(v=>({...v,[name]:value}));
  async function search(){setLookup(true);setStatus('');try{const r=await fetch(`/api/partenaires/entreprise?siret=${values.siret??''}`);const data=await r.json();if(!r.ok)throw new Error(data.error);setValues(v=>({...v,...data}));}catch(e){setStatus((e as Error).message);}finally{setLookup(false);}}
- async function submit(e:React.FormEvent<HTMLFormElement>){
+ async function submit(e:React.FormEvent<HTMLFormElement>,acd=false){
   e.preventDefault();const form=e.currentTarget;setBusy(true);setStatus('');
   try{
    const files=(new FormData(form).getAll('factures') as File[]).filter(f=>f.size>0);
-   if(!created&&!files.length)throw new Error('Ajoutez au moins une facture.');
+   if(acd&&!created&&!files.length)throw new Error('Ajoutez au moins une facture.');
    const data={...values,signatory_capacity:values.signatory_capacity||'representant_legal',meters};
    let current=created;
    if(!current){await command('draft',id,data);const db=createClient();const result=await db.from('partner_dossiers').select('*').eq('id',id).single();if(result.error)throw result.error;current=result.data;setCreated(current);}
-   if(!uploaded&&files.length){await uploadFiles(current.prospect_id,files,'Facture');setUploaded(true);}
-   const result=await command('submit',id,data);
-   router.push(`${base}/dossiers/${id}${result.email?.failed?'?alerte=email':''}`);router.refresh();
+   if(acd&&!uploaded&&files.length){await uploadFiles(current.prospect_id,files,'Facture');setUploaded(true);}
+   if(acd){const result=await command('submit',id,data);router.push(`${base}/dossiers/${id}${result.email?.failed?'?alerte=email':''}`);router.refresh();}else{router.push(`${base}/dossiers/${id}`);router.refresh();}
   }catch(e){setStatus((e as Error).message);}finally{setBusy(false);}
  }
  const fields=[['raison_sociale','Raison sociale *'],['company_address','Adresse du siège *'],['company_postal_code','Code postal *'],['company_city','Ville *'],['signatory_first_name','Prénom du signataire *'],['signatory_last_name','Nom du signataire *'],['signatory_email','Email du signataire *'],['signatory_phone','Téléphone *'],['signatory_role','Fonction du signataire *']];
