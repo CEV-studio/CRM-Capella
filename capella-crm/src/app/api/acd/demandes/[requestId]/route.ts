@@ -1,11 +1,13 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { deliverNotifications } from "@/lib/partners/notifications";
-import { requireAdv } from "@/lib/auth";
+import { requireProfile } from "@/lib/auth";
+import { hasAnyPermission } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 
 export async function PATCH(request:Request,{params}:{params:Promise<{requestId:string}>}) {
-  const profile=await requireAdv();
+  const profile=await requireProfile();
+if(!hasAnyPermission(profile,['administration','adv'])) return NextResponse.json({error:'Accès réservé à l’ADV.'},{status:403});
   const {requestId}=await params;
   const body=await request.json().catch(()=>({})) as {status?:string};
   if (!["a_traiter","en_cours","envoyee","terminee","annulee"].includes(body.status||"")) return NextResponse.json({error:"Statut invalide."},{status:400});
