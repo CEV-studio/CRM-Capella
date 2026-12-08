@@ -22,7 +22,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
             Bonjour {prenom}<span className="text-star-500">.</span>
           </h1>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-grey-brand">
-            Choisissez une application pour ouvrir le pôle concerné. Chaque espace regroupe les dossiers, les outils et les droits de votre profil.
+            Sélectionne une application pour accéder aux outils de ton profil.
           </p>
         </div>
 
