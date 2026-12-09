@@ -44,7 +44,9 @@ export function parseRows(rows:unknown[][],kind:'report'|'statement',reportDate:
  const status=text(get('Statut Mega actuel','Statut','Statut Mega'));
  const product=text(get('Produit Inscription'));
  const clientType=text(get('individual','Type de client'));
- if(clientType&&norm(clientType)!=='residentiel')throw new Error(`Barème non configuré pour le type de client : ${clientType}`);
+ const status_class=classify(status);
+ const cancelledProfessional=kind==='report'&&norm(clientType)==='professionnel'&&status_class==='Annulé';
+ if(clientType&&norm(clientType)!=='residentiel'&&!cancelledProfessional)throw new Error(`Barème non configuré pour le type de client : ${clientType}`);
  const energy=text(get('Énergie','contract_type'))||(product.startsWith('NG_')?'Gaz':product.startsWith('EL_')?'Elec':'');
  if(!['elec','electricite','gaz'].includes(norm(energy)))throw new Error(`Énergie absente ou inconnue : ${id}`);
  const pending=!ean&&norm(status)==='incomplete'&&['elec','electricite','gaz'].includes(norm(energy));
@@ -63,7 +65,7 @@ export function parseRows(rows:unknown[][],kind:'report'|'statement',reportDate:
  const explicitCentre=text(get('Centre'));
  const centre=norm(agent)==='houssamterazi'?'Cimsourse':norm(agent)==='ayoubelguebais'?'SG Contact':explicitCentre||'TILIRA';
  if(!['TILIRA','Cimsourse','SG Contact'].includes(centre))throw new Error(`Centre inconnu : ${centre}`);
- const status_class=classify(status);if(!status)throw new Error(`Statut absent pour ${key}`);
+ if(!status)throw new Error(`Statut absent pour ${key}`);
  const registered_date=dateValue(get('Inscription','DateInscription','Date d’inscription'));
  const observed=dateValue(get('Date de contrat effectif','Effet observé (provisoire)'));
  const effect_date=observed||(status_class==='Effectif'?reportDate:null);
