@@ -5,6 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { formatParisDateTime, type DisciplineEvent } from "@/lib/domain/discipline";
 import type { Prospect } from "@/lib/domain/database.types";
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
+import { KpiTile } from "@/components/ui";
+import { hasPermission } from "@/lib/permissions";
+import { fmtNombre, fmtPourcent } from "@/lib/format";
 
 export const metadata = { title: "Ma journée — Capella CRM" };
 export const dynamic = "force-dynamic";
@@ -197,6 +200,18 @@ export default async function JourneePage() {
   const comparatifs = items.filter((x) => x.bucket === "comparatifs");
   const retards = items.filter((x) => x.bucket === "retards");
   const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
+  const afficheIndicateursVente = hasPermission(profile, "crm");
+  const { data: dossiersVente, error: erreurIndicateursVente } = afficheIndicateursVente
+    ? await supabase.from("affaires").select("stage,date_signature,date_relance")
+        .eq("commercial_id", profile.id).is("deleted_at", null)
+    : { data: null, error: null };
+  const dossiers = dossiersVente ?? [];
+  const dossiersValides = dossiers.filter((dossier) => dossier.stage === "Signé");
+  const moisVente = today.slice(0, 7);
+  const dossiersSignesCeMois = dossiersValides.filter((dossier) => dossier.date_signature?.slice(0, 7) === moisVente).length;
+  const dossiersEnCours = dossiers.filter((dossier) => !["Signé", "KO"].includes(dossier.stage)).length;
+  const tauxValidation = dossiers.length ? dossiersValides.length / dossiers.length : 0;
+  const relancesAVenir = dossiers.filter((dossier) => dossier.date_relance && dossier.date_relance >= today).length;
   const top = retards[0] ?? rappelsJour[0] ?? comparatifs[0] ?? null;
 
   return (
@@ -209,6 +224,18 @@ export default async function JourneePage() {
         </div>
         {top ? <Link href={`/prospection/${top.prospect.id}`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-star-500 px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(14,159,110,.25)] hover:bg-star-600"><Flame size={17}/>Traiter le prospect prioritaire<ArrowRight size={16}/></Link> : null}
       </header>
+
+    {afficheIndicateursVente && <section aria-labelledby="indicateurs-vente" className="mb-6">
+      <h2 id="indicateurs-vente" className="mb-3 font-display text-lg font-bold text-navy-900">Indicateurs Vente</h2>
+      {erreurIndicateursVente ? <p role="alert" className="text-sm text-red-700">Indicateurs indisponibles. Réessaie dans quelques instants.</p> :
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <KpiTile label="Dossiers Vente signés ce mois" value={fmtNombre(dossiersSignesCeMois)} hint="Mois courant" />
+          <KpiTile label="Dossiers validés ADV" value={fmtNombre(dossiersValides.length)} hint="Sur tous mes dossiers suivis" />
+          <KpiTile label="Dossiers Vente en cours" value={fmtNombre(dossiersEnCours)} hint="Hors signés et perdus" />
+          <KpiTile label="Taux de validation Vente" value={fmtPourcent(tauxValidation)} hint="Validés ADV sur mes dossiers suivis" />
+          <KpiTile label="Relances à venir Vente" value={fmtNombre(relancesAVenir)} hint="Aujourd’hui et après" />
+        </div>}
+    </section>}
 
       {error || meterError ? <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Lecture impossible : {(error ?? meterError)?.message}</div> : null}
 
