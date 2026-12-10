@@ -79,6 +79,12 @@ function Indicateur({ label, value, note, icon: Icon }: { label: string; value: 
 }
 
 export function AdminHome(props: AdminHomeProps) {
+  const kpisParApplication: { label: string; value: string; note: string; icon: typeof Euro }[] = [
+    { label: `CA global généré en ${props.annee}`, value: fmtEuros(props.caGlobalAnnuel), note: "France pro signé + MEGA énergie Belgique", icon: Euro },
+    { label: "Contrats MEGA effectifs ce mois", value: fmtNombre(props.megaEffectifsMois), note: "Contrats inscrits ce mois, actuellement effectifs", icon: CheckCircle2 },
+    { label: "Dossiers courtage énergie pro en cours", value: fmtNombre(props.dossiersFranceEnCours), note: "France · hors dossiers signés et perdus", icon: BriefcaseBusiness },
+    { label: "CA courtage pro France ce mois", value: fmtEuros(props.caFranceMois), note: MOIS[props.moisCourant - 1] + " · dossiers signés", icon: Wallet },
+  ];
   return <main data-crm-main className="crm-pilotage mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
     <header className="mb-6 rounded-3xl bg-navy-900 px-6 py-7 text-white sm:px-8 sm:py-9">
       <div className="flex flex-wrap items-end justify-between gap-6">
@@ -97,10 +103,9 @@ export function AdminHome(props: AdminHomeProps) {
         <span className="text-xs font-medium text-grey-brand">Exercice {props.annee}</span>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Indicateur label={`CA global généré en ${props.annee}`} value={fmtEuros(props.caGlobalAnnuel)} note="France pro signé + MEGA énergie Belgique" icon={Euro} />
-        <Indicateur label="Contrats MEGA effectifs ce mois" value={fmtNombre(props.megaEffectifsMois)} note="Contrats inscrits ce mois, actuellement effectifs" icon={CheckCircle2} />
-        <Indicateur label="Dossiers courtage énergie pro en cours" value={fmtNombre(props.dossiersFranceEnCours)} note="France · hors dossiers signés et perdus" icon={BriefcaseBusiness} />
-        <Indicateur label="CA courtage pro France ce mois" value={fmtEuros(props.caFranceMois)} note={MOIS[props.moisCourant - 1] + " · dossiers signés"} icon={Wallet} />
+        {kpisParApplication.map(({ label, value, note, icon: Icon }) => (
+          <Indicateur key={label} label={label} value={value} note={note} icon={Icon} />
+        ))}
       </div>
     </section>
 
