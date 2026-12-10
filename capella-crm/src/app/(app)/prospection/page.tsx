@@ -1,11 +1,12 @@
 import { hasPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { ChevronLeft, ChevronRight, Columns3, List, Plus } from "lucide-react";
 import { peutGerer, peutSupprimer, requireProfile, voitTout } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Card } from "@/components/ui";
+import { Card, WorkspaceHeader } from "@/components/ui";
 import { PROSPECTION_STAGES } from "@/lib/domain/stages";
-import { normalizeDigits } from "@/lib/format";
+import { fmtNombre, normalizeDigits } from "@/lib/format";
 import { Filtres } from "./filtres";
 import { type LigneProspect } from "./ligne";
 import { ListeProspects } from "./liste-prospects";
@@ -54,8 +55,45 @@ export default async function ProspectionPage({searchParams}:{searchParams:Promi
   const lignes:LigneProspect[]=((data??[]) as Prospect[]).map(p=>({...p,commercial:p.assigned_to?(nomParCommercial.get(p.assigned_to)??"—"):null,source:p.source_id?(nomParSource.get(p.source_id)??null):null}));
   const total=count??0; const nbPages=Math.max(1,Math.ceil(total/PAR_PAGE)); const vuePreferee=(await cookies()).get("prospection_vue")?.value; const kanban=filtres.vue!==undefined?filtres.vue==="kanban":vuePreferee==="kanban";
   function lienVue(vue:"liste"|"kanban"){const p=new URLSearchParams(Object.entries(filtres).filter(([,v])=>v) as [string,string][]);p.set("vue",vue);p.delete("page");return `/prospection?${p.toString()}`;} function lienTri(cle:CleTri){const p=new URLSearchParams(Object.entries(filtres).filter(([,v])=>v) as [string,string][]);p.set("tri",cle);p.delete("page");return `/prospection?${p.toString()}`;} function lienPage(n:number){const p=new URLSearchParams(Object.entries(filtres).filter(([,v])=>v) as [string,string][]);p.set("page",String(n));return `/prospection?${p.toString()}`;}
-  return <main className="w-full px-6 py-8"><MemoVue vue={kanban?"kanban":"liste"}/><header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-navy-200 pb-5"><div><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-navy-500">Espace commercial</div><h1 className="font-display text-2xl font-bold text-navy-900">Prospection</h1></div><div className="flex items-center gap-2"><div className="inline-flex rounded-lg border border-navy-200 p-0.5"><Link prefetch={false} href={lienVue("liste")} className={!kanban?"rounded-md bg-navy-800 px-3 py-1.5 text-sm font-semibold text-white":"rounded-md px-3 py-1.5 text-sm font-semibold text-navy-700 hover:bg-navy-50"}>Liste</Link><Link prefetch={false} href={lienVue("kanban")} className={kanban?"rounded-md bg-navy-800 px-3 py-1.5 text-sm font-semibold text-white":"rounded-md px-3 py-1.5 text-sm font-semibold text-navy-700 hover:bg-navy-50"}>Kanban</Link></div><Link prefetch={false} href="/prospection/nouveau" className="inline-flex h-10 items-center rounded-lg bg-star-500 px-4 text-sm font-semibold text-white hover:bg-star-600">Nouveau prospect</Link></div></header>
-  <div className="mb-4"><Filtres commerciaux={(profils??[]).map(p=>({value:p.id,label:p.full_name}))} sources={sources.filter(s=>s.is_active).map(s=>({value:s.id,label:s.name}))} total={total} vuesRapides={vuesRapides} peutPersonnaliser={peutGerer(profil)}/></div>
-  {kanban?<KanbanProspection lignes={lignes} afficherCommercial={estAdmin} etapes={PROSPECTION_STAGES}/>:<Card className="overflow-hidden"><ListeProspects lignes={lignes} afficherCommercial={estAdmin} peutSupprimer={peutSupprimer(profil)} etapes={PROSPECTION_STAGES} triLiens={{societe:lienTri("societe"),etape:lienTri("etape"),relance:lienTri("relance"),action:lienTri("action")}} messageErreur={error?.message}/>{nbPages>1?<div className="flex items-center justify-between border-t border-navy-100 px-4 py-3 text-sm"><span className="tabular text-grey-brand">Page {page} sur {nbPages}</span><div className="flex gap-2">{page>1?<Link prefetch={false} href={lienPage(page-1)} className="rounded-lg border border-navy-200 px-3 py-1.5 hover:bg-navy-50">Précédent</Link>:null}{page<nbPages?<Link prefetch={false} href={lienPage(page+1)} className="rounded-lg border border-navy-200 px-3 py-1.5 hover:bg-navy-50">Suivant</Link>:null}</div></div>:null}</Card>}
-  </main>;
+  return (
+    <main className="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-6 lg:px-7 lg:py-8">
+      <MemoVue vue={kanban ? "kanban" : "liste"} />
+      <WorkspaceHeader title="Prospection" description="Suivez vos prospects et organisez vos prochaines actions."
+        actions={<Link prefetch={false} href="/prospection/nouveau" className="crm-action crm-action-primary"><Plus size={17} aria-hidden />Nouveau prospect</Link>}
+      />
+
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-200 px-4 py-3">
+          <h2 className="font-display text-[15px] font-semibold text-navy-900">
+            {error ? "Prospects" : <><span className="tabular">{fmtNombre(total)}</span> prospect{total === 1 ? "" : "s"}</>}
+          </h2>
+          <nav aria-label="Affichage des prospects" className="crm-view-switch inline-flex gap-0.5 rounded-lg p-0.5">
+            <Link prefetch={false} href={lienVue("liste")} aria-current={!kanban ? "true" : undefined} className="crm-view-option"><List size={15} aria-hidden />Liste</Link>
+            <Link prefetch={false} href={lienVue("kanban")} aria-current={kanban ? "true" : undefined} className="crm-view-option"><Columns3 size={15} aria-hidden />Kanban</Link>
+          </nav>
+        </div>
+        <Filtres commerciaux={(profils ?? []).map((p) => ({ value: p.id, label: p.full_name }))}
+          sources={sources.filter((s) => s.is_active).map((s) => ({ value: s.id, label: s.name }))}
+          vuesRapides={vuesRapides} peutPersonnaliser={peutGerer(profil)}
+        />
+        {kanban && !error ? (
+          <div className="border-t border-navy-200 p-3 sm:p-4"><KanbanProspection lignes={lignes} afficherCommercial={estAdmin} etapes={PROSPECTION_STAGES} /></div>
+        ) : (
+          <ListeProspects key={JSON.stringify(filtres)} lignes={lignes} afficherCommercial={estAdmin} peutSupprimer={peutSupprimer(profil)}
+            etapes={PROSPECTION_STAGES} triLiens={{ societe: lienTri("societe"), etape: lienTri("etape"), relance: lienTri("relance"), action: lienTri("action") }}
+            triActif={cleTri} triCroissant={tri.croissant} messageErreur={error?.message}
+          />
+        )}
+        {!error && nbPages > 1 && (
+          <nav aria-label="Pagination des prospects" className="flex flex-wrap items-center justify-between gap-2 border-t border-navy-200 px-4 py-3 text-sm">
+            <span className="tabular text-grey-brand">Page {fmtNombre(page)} sur {fmtNombre(nbPages)}</span>
+            <div className="flex gap-1">
+              {page > 1 && <Link prefetch={false} href={lienPage(page - 1)} className="crm-action crm-action-secondary"><ChevronLeft size={16} aria-hidden />Précédent</Link>}
+              {page < nbPages && <Link prefetch={false} href={lienPage(page + 1)} className="crm-action crm-action-secondary">Suivant<ChevronRight size={16} aria-hidden /></Link>}
+            </div>
+          </nav>
+        )}
+      </Card>
+    </main>
+  );
 }

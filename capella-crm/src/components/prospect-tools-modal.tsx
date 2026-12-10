@@ -7,9 +7,9 @@ import { BarChart3, FileText, Mail, X } from "lucide-react";
 type Tool = "email" | "comparatif" | "resiliation" | null;
 
 const CONFIG = {
-  email: { label: "E-mail", Icon: Mail, title: "E-mail", className: "border-sky-capella-600 bg-sky-capella-600 text-white hover:border-sky-capella-700 hover:bg-sky-capella-700" },
-  comparatif: { label: "Comparatif", Icon: BarChart3, title: "Comparatif", className: "border-sky-capella-600 bg-sky-capella-600 text-white hover:border-sky-capella-700 hover:bg-sky-capella-700" },
-  resiliation: { label: "Résiliation", Icon: FileText, title: "Résiliation", className: "border-star-500 bg-star-500 text-white hover:border-star-600 hover:bg-star-600" },
+  email: { label: "E-mail", Icon: Mail, title: "E-mail" },
+  comparatif: { label: "Comparatif", Icon: BarChart3, title: "Comparatif" },
+  resiliation: { label: "Résiliation", Icon: FileText, title: "Résiliation" },
 } as const;
 
 export function ProspectToolsModal({ prospectId, prospectLabel }: { prospectId: string; prospectLabel: string }) {
@@ -51,8 +51,8 @@ export function ProspectToolsModal({ prospectId, prospectLabel }: { prospectId: 
       {/* STAND-BY : entrée « Comparatif » de la Prospection masquée (retour prévu). Config conservée plus haut. */}
       {(Object.keys(CONFIG) as Array<Exclude<Tool, null>>).filter((key) => key !== "comparatif").map((key) => {
         const item = CONFIG[key];
-        return <button key={key} type="button" onClick={() => setTool(key)} className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-bold shadow-sm transition ${item.className}`}>
-          <item.Icon size={16} strokeWidth={2}/>{item.label}
+        return <button key={key} type="button" onClick={() => setTool(key)} className="crm-action crm-action-secondary">
+          <item.Icon size={15} aria-hidden />{item.label}
         </button>;
       })}
     </div>

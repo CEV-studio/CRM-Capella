@@ -2,14 +2,10 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 
-/**
- * Formulaire de connexion.
- * Le changement de mot de passe obligatoire à la première connexion
- * sera branché à l'étape 2, une fois les comptes commerciaux créés.
- */
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -18,9 +14,10 @@ export function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [erreur, setErreur] = useState<string | null>(
     motif === "compte-desactive"
-      ? "Ton compte a été désactivé. Contacte Jeremy."
+      ? "Votre compte a été désactivé. Contactez Jeremy."
       : null,
   );
   const [enCours, setEnCours] = useState(false);
@@ -51,9 +48,12 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <Field label="Email">
+    <form onSubmit={onSubmit} className="space-y-4" aria-busy={enCours}>
+      <div>
+        <label htmlFor="connexion-email" className="mb-1.5 block text-sm font-medium text-navy-800">Adresse e-mail</label>
         <Input
+          id="connexion-email"
+          className="h-11"
           type="email"
           name="email"
           autoComplete="username"
@@ -62,31 +62,42 @@ export function LoginForm() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="prenom@capellaenergy.fr"
         />
-      </Field>
+      </div>
 
-      <Field label="Mot de passe">
-        <Input
-          type="password"
-          name="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </Field>
+      <div>
+        <label htmlFor="connexion-password" className="mb-1.5 block text-sm font-medium text-navy-800">Mot de passe</label>
+        <div className="relative">
+          <Input
+            id="connexion-password"
+            className="h-11 pr-12"
+            type={passwordVisible ? "text" : "password"}
+            name="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button type="button" onClick={() => setPasswordVisible((visible) => !visible)}
+            aria-label={passwordVisible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+            className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-navy-500 hover:bg-navy-50 hover:text-navy-900">
+            {passwordVisible ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
+          </button>
+        </div>
+      </div>
 
       {erreur ? (
         <p
           role="alert"
-          className="rounded-lg px-3 py-2 text-sm text-navy-800"
-          style={{ backgroundColor: "var(--color-status-perdu)" }}
+          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800"
         >
+          <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
           {erreur}
         </p>
       ) : null}
 
-      <Button type="submit" className="w-full" disabled={enCours}>
+      <Button type="submit" className="mt-1 w-full" disabled={enCours}>
         {enCours ? "Connexion…" : "Se connecter"}
+        {enCours ? <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden /> : <ArrowRight size={16} aria-hidden />}
       </Button>
     </form>
   );

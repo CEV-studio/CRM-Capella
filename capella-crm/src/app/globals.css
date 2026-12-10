@@ -54,7 +54,7 @@
 
   /* AA — gris secondaire assombri pour ≥4,5:1 sur blanc */
   --color-grey-brand: #64748B;
-  --color-surface: #FAFBFC;
+  --color-surface: #F7F9F8;
   --color-surface-raised: #FFFFFF;
 
   /* Statuts métier (conservés) */
@@ -75,8 +75,8 @@
   --crm-border: #E2E8F0;
   --crm-border-strong: #CBD5E1;
   --crm-shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
-  --crm-shadow-card: 0 1px 3px rgba(15, 23, 42, .07), 0 8px 24px rgba(15, 23, 42, .06);
-  --crm-shadow-hover: 0 12px 32px rgba(15, 23, 42, .12);
+  --crm-shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 12px rgba(15, 23, 42, .035);
+  --crm-shadow-hover: 0 14px 36px rgba(15, 23, 42, .12);
   --crm-gradient-navy: #0F172A;
   --crm-gradient-accent: #0E9F6E;
 }
@@ -95,22 +95,10 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 ::selection { background: var(--color-star-500); color: #fff; }
 :focus-visible { outline: 2px solid var(--color-star-500); outline-offset: 2px; }
 
-/* --- Coquille --- */
+/* Coquille et navigation */
 .crm-shell { background: var(--color-surface); color: var(--color-navy-800); }
-
-/* --- Sidebar claire --- */
-.crm-sidebar { background: #FFFFFF; border-right: 1px solid var(--crm-border); }
-.crm-sidebar-brand { background: #FFFFFF; border-bottom: 1px solid var(--crm-border); }
-.crm-sidebar nav a,
-.crm-sidebar nav button { color: var(--color-navy-600); }
-.crm-sidebar nav a:hover,
-.crm-sidebar nav button:hover { background: var(--color-sky-capella-50); color: var(--color-navy-900); }
-.crm-sidebar nav a[aria-current="page"] { background: var(--color-sky-capella-50); color: var(--color-sky-capella-600); font-weight: 600; }
-.crm-sidebar-user { background: var(--color-surface); border: 1px solid var(--crm-border); }
-.crm-sidebar-footer { border-top: 1px solid var(--crm-border); }
-
-/* --- Barre de contexte --- */
-.crm-workspace-bar { background: #FFFFFF; border-bottom: 1px solid var(--crm-border); }
+.crm-skip-link { position: fixed; top: .75rem; left: .75rem; z-index: 60; transform: translateY(-200%); padding: .5rem .75rem; border-radius: .5rem; background: white; color: var(--color-navy-900); }
+.crm-skip-link:focus { transform: none; }
 
 /* --- Panneaux, tableaux, en-têtes de page --- */
 .crm-panel,
@@ -126,6 +114,16 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 /* --- Boutons --- */
 .crm-button { border-radius: 0.625rem; font-weight: 600; transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease; }
 .crm-button:active { transform: scale(.98); }
+.crm-action {
+  display: inline-flex; min-height: 2.5rem; align-items: center; justify-content: center;
+  gap: .45rem; border: 1px solid transparent; border-radius: .55rem; padding: .5rem .85rem;
+  font-size: .8125rem; font-weight: 600; line-height: 1.25rem;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.crm-action-primary { background: var(--color-star-700); color: #fff; }
+.crm-action-primary:hover { background: var(--color-star-800); }
+.crm-action-secondary { background: #fff; border-color: var(--crm-border); color: var(--color-navy-700); }
+.crm-action-secondary:hover { background: var(--color-navy-50); border-color: var(--crm-border-strong); }
 .cv-auto { content-visibility: auto; contain-intrinsic-size: auto 720px; }
 
 /* --- Tableaux --- */
@@ -133,6 +131,23 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 .crm-shell main table thead { background: var(--color-navy-50); }
 .crm-shell main table thead th { color: var(--color-navy-600); font-weight: 600; border-bottom: 1px solid var(--crm-border); }
 .crm-shell main tbody tr:hover { background: var(--color-sky-capella-50); }
+
+.crm-view-switch { background: var(--color-navy-50); border: 1px solid var(--crm-border); }
+.crm-view-option {
+  display: flex; min-height: 2rem; align-items: center; gap: .375rem;
+  border: 1px solid transparent; border-radius: .375rem; padding: 0 .65rem;
+  color: var(--color-navy-600); font-size: .8125rem; font-weight: 500;
+}
+.crm-view-option:hover, .crm-view-option[aria-current="true"] { color: var(--color-navy-900); }
+.crm-view-option[aria-current="true"] { border-color: var(--crm-border); background: #fff; box-shadow: var(--crm-shadow-sm); font-weight: 600; }
+.crm-filter-chip { border: 1px solid var(--crm-border); border-radius: .45rem; padding: .3rem .6rem; color: var(--color-navy-700); font-size: .75rem; }
+.crm-filter-chip:hover, .crm-filter-chip[aria-pressed="true"] { background: var(--color-star-50); border-color: var(--color-star-200); color: var(--color-star-800); }
+.crm-filter-chip[aria-pressed="true"] { font-weight: 600; }
+.crm-prospect-table:focus-visible { outline-offset: -2px; }
+.crm-prospect-table tbody tr:last-child { border-bottom: 0; }
+.crm-shell .crm-prospect-table input.crm-table-input { border-color: var(--crm-border); border-radius: .375rem; }
+.crm-shell .crm-prospect-table input.crm-table-input:hover { border-color: var(--crm-border-strong); }
+.crm-shell .crm-prospect-table input.crm-table-input:focus { border-color: var(--color-star-500); }
 
 /* --- Champs de saisie --- */
 .crm-shell main input:not([type="checkbox"]):not([type="radio"]),
@@ -167,9 +182,20 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 .crm-shell dialog { border: 1px solid var(--crm-border); border-radius: var(--radius-card); box-shadow: var(--crm-shadow-hover); }
 .crm-modal-header { border-bottom: 1px solid var(--crm-border); }
 
-/* --- Connexion --- */
-.crm-login { background: var(--color-surface); }
-.crm-login-card { background: #FFFFFF; border: 1px solid var(--crm-border); border-radius: var(--radius-card); box-shadow: var(--crm-shadow-card); }
+/* Connexion */
+.crm-login { background: #fff; }
+.crm-login-visual {
+  position: relative;
+  isolation: isolate;
+  background: #102b27 url("/capella-connexion.webp") center center / cover no-repeat;
+}
+.crm-login-visual::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, rgba(5, 23, 21, .85), transparent 58%);
+}
 
 /* --- Alignement des utilitaires neutres historiques --- */
 .crm-shell .text-neutral-900 { color: var(--color-navy-900); }
@@ -184,67 +210,70 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 .crm-shell .bg-neutral-200 { background-color: var(--color-sky-capella-100); }
 
 @media (prefers-reduced-motion: reduce) {
-  .crm-shell *, .crm-shell *::before, .crm-shell *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+  :is(.crm-shell, .crm-login) *, .crm-shell *::before, .crm-shell *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
-
-/* ================================================================
-   REFONTE INCRÉMENT 1 — direction « Éditorial »
-   Périmètre : launcher, coquille/navigation, pilotage, fiche prospect.
-   Statique : aucune animation, aucune ombre décorative, contrastes
-   encre/accent. Les règles ci-dessous sont volontairement hors
-   couche Tailwind pour surcharger les utilitaires existants sans
-   toucher aux composants hors périmètre.
-   ================================================================ */
 
 :root {
   --crm-ink: #0F172A;
-  --crm-ink-line: rgba(255, 255, 255, .1);
-  --crm-hairline: #E2E8F0;
+  --crm-ink-line: rgba(224, 245, 239, .13);
+  --crm-hairline: var(--crm-border);
   --crm-accent: #0E9F6E;
 }
 
-/* --- Coquille : barre latérale encre --- */
+/* Navigation : les modules et leurs pages ont des repères distincts. */
 .crm-sidebar {
-  background: var(--crm-ink);
-  border-right: 1px solid var(--crm-ink-line);
-  color: var(--color-navy-300);
+  background: #102524;
+  border-right: 1px solid #223c39;
+  color: #d3e2df;
 }
-.crm-sidebar-brand { background: var(--crm-ink); border-bottom: 1px solid var(--crm-ink-line); }
-.crm-brand-plate {
-  display: inline-flex; align-items: center; justify-content: center;
-  padding: .4rem .7rem; background: #fff; border-radius: .7rem;
-}
+.crm-sidebar-brand { border-bottom: 1px solid var(--crm-ink-line); }
 .crm-brand-mark {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 2.4rem; height: 2.4rem; background: #fff; border-radius: .6rem;
+  width: 2rem; height: 2rem; background: #fff; border-radius: .55rem;
 }
-.crm-sidebar-toggle { color: var(--color-navy-300); }
-.crm-sidebar-toggle:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-.crm-sidebar nav a,
-.crm-sidebar nav button { color: var(--color-navy-300); box-shadow: none; }
-.crm-sidebar nav a:hover,
-.crm-sidebar nav button:hover { background: rgba(255, 255, 255, .07); color: #fff; }
-.crm-sidebar nav a[aria-current="page"] { background: rgba(255, 255, 255, .1); color: #fff; }
-.crm-sidebar nav svg { color: rgba(255, 255, 255, .5); }
-.crm-sidebar nav a:hover svg,
-.crm-sidebar nav button:hover svg,
-.crm-sidebar nav a[aria-current="page"] svg { color: #fff; }
-.crm-sidebar nav ul { border-left-color: rgba(255, 255, 255, .14); }
-.crm-sidebar-user { background: rgba(255, 255, 255, .05); border: 1px solid var(--crm-ink-line); }
+.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-label { color: #a8c1bc; }
+.crm-sidebar-context { border: 1px solid var(--crm-ink-line); background: rgba(255, 255, 255, .035); }
+.crm-sidebar-context-icon, .crm-sidebar-avatar { background: #2a473f; color: #d3f5e7; }
+.crm-nav-link { color: #d3e2df; }
+.crm-nav-link svg { color: #9ab5ad; }
+:is(.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-link):hover { background: #1c3733; color: #fff; }
+.crm-nav-link[aria-current="page"] { background: #244b3e; color: #fff; font-weight: 600; }
+.crm-nav-link[aria-current="page"] svg { color: #9fe3c7; }
 .crm-sidebar-footer { border-top: 1px solid var(--crm-ink-line); }
-.crm-sidebar-footer a:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.crm-sidebar .scroll-slim::-webkit-scrollbar-thumb { background: #35534b; }
 
-/* --- Barre de contexte --- */
-.crm-workspace-bar { position: relative; background: #fff; border-bottom: 1px solid var(--crm-hairline); }
-.crm-workspace-bar::after {
-  content: ""; position: absolute; left: 0; bottom: -1px;
-  width: 96px; height: 2px; background: var(--crm-accent);
+.crm-workspace-bar { position: relative; background: #fff; border-bottom: 1px solid var(--crm-border); }
+.crm-workspace-menu { border: 1px solid var(--crm-border); box-shadow: var(--crm-shadow-hover); max-height: calc(100dvh - 5rem); overflow-y: auto; }
+.crm-top-control { color: var(--color-navy-700); }
+.crm-top-control:hover, .crm-top-control[aria-expanded="true"] { background: var(--color-navy-50); color: var(--color-navy-900); }
+.crm-top-control[aria-disabled="true"] { color: var(--color-navy-500); }
+.crm-mobile-nav summary { list-style: none; }
+.crm-mobile-nav summary::-webkit-details-marker { display: none; }
+.crm-mobile-nav[open] .crm-mobile-chevron { transform: rotate(180deg); }
+.crm-mobile-link:hover, .crm-mobile-link[aria-current="page"] { background: var(--color-star-50); color: var(--color-star-800); }
+
+@media (width < 40rem) {
+  .crm-workspace-menu { right: -5.75rem; }
 }
-.crm-workspace-menu { border: 1px solid var(--crm-hairline); box-shadow: none; }
 
-/* --- Launcher --- */
-.crm-launch-tile { outline-offset: -3px; }
-.crm-launch-tile:focus-visible { outline: 2px solid var(--color-star-500); }
+/* Accueil des applications */
+.crm-launch-welcome { background: linear-gradient(105deg, #112e2a, #174b3e); }
+.crm-launch-pattern {
+  position: absolute;
+  inset: 0 0 0 42%;
+  z-index: -1;
+  background: repeating-radial-gradient(ellipse at 86% 130%, transparent 0 18px, rgba(161, 229, 200, .19) 19px 20px);
+  mask-image: linear-gradient(90deg, transparent, #000 65%);
+  pointer-events: none;
+}
+.crm-launch-tile {
+  border: 1px solid var(--crm-border);
+  border-radius: .85rem;
+  background: #fff;
+  box-shadow: var(--crm-shadow-sm);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.crm-launch-tile:hover, .crm-launch-tile:focus-visible { border-color: #9acbb9; box-shadow: var(--crm-shadow-card); }
 
 /* --- Pilotage (vue non-administrateur) --- */
 .crm-pilotage .crm-page-header {
@@ -269,11 +298,6 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 /* --- Fiche prospect --- */
 .crm-fiche .crm-panel { box-shadow: none; }
 .crm-fiche section { box-shadow: none; border-color: var(--crm-hairline); }
-.crm-fiche .crm-fiche-hero { position: relative; overflow: hidden; }
-.crm-fiche .crm-fiche-hero::before {
-  content: ""; position: absolute; top: 0; left: 0;
-  width: 120px; height: 3px; background: var(--crm-accent);
-}
 /* Contraste des textes secondaires de la fiche (labels, dates, aides). */
 .crm-fiche .text-navy-400 { color: var(--color-navy-600); }
 .crm-fiche .text-grey-brand { color: var(--color-navy-500); }
