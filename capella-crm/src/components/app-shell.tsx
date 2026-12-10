@@ -5,8 +5,8 @@ import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { usePathname,useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut } from "lucide-react";
-import { CapellaStar, Logotype } from "@/components/brand";
+import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, LayoutGrid, LogOut, Menu } from "lucide-react";
+import { CapellaStar } from "@/components/brand";
 import { CRM_APPS, canSeeApp, type NavItem, type NavSection } from "@/lib/apps";
 import type { Profile } from "@/lib/domain/database.types";
 
@@ -192,6 +192,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
 
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
   const [appsOpen, setAppsOpen] = useState(false);
+  const mobileNavRef = useRef<HTMLDetailsElement>(null);
   const appsButtonRef = useRef<HTMLButtonElement>(null);
   const appsMenuRef = useRef<HTMLDivElement>(null);
   const appsOverlayRef = useRef<HTMLButtonElement>(null);
@@ -251,8 +252,11 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   const seen=new Set<string>();
   const navigation=candidates.map(s=>({...s,items:s.items.filter(i=>{if(seen.has(i.href)||!visible(i))return false;seen.add(i.href);return true;})}));
   const sections = navigation.filter(s => s.items.some(visible));
-  const currentSection = sections.find(s => sectionActive(pathname, s));
-  const currentItem = currentSection?.items.filter(visible).find(item => actif(pathname, item.href));
+  const currentItem = sections.flatMap((section) => section.items)
+    .filter((item) => actif(pathname, item.href))
+    .sort((a, b) => b.href.length - a.href.length)[0];
+  const initials = profile.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
+  const CurrentAppIcon = currentApp?.icon ?? LayoutGrid;
   const toggle = (title: string, defaultOpen: boolean) => setOpenSections(current => ({ ...current, [title]: !(current[title] ?? defaultOpen) }));
 
   useEffect(() => {
@@ -355,7 +359,6 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     // C5 — le menu ne peut pas rester ouvert sans application visible.
     // Fermeture volontairement pilotée par un effet dédié (état dérivé d'un droit
     // qui peut changer en cours de session) ; le garde évite toute boucle.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!hasVisibleApps) closeApps("auto");
   }, [hasVisibleApps]);
 
@@ -425,72 +428,119 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
   };
 
   return <div className="crm-shell flex min-h-screen bg-surface">
-    <aside className={`crm-sidebar sticky top-0 hidden h-screen shrink-0 flex-col md:flex ${collapsed ? "w-[76px]" : "w-[264px]"}`}>
-      <div className={`crm-sidebar-brand flex min-h-[84px] items-center ${collapsed ? "flex-col justify-center gap-2 py-3" : "justify-between gap-2 px-3 py-4"}`}>
-        <Link prefetch={false} href={homePath(profile)} className="flex min-w-0 justify-center rounded-lg" aria-label="Accueil Capella Energy">
-          {collapsed ? <CapellaStarWrap /> : <span className="crm-brand-plate"><Logotype className="w-[150px]" /></span>}
+    <a href="#crm-content" className="crm-skip-link">Aller au contenu</a>
+    <aside className={`crm-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col md:flex ${collapsed ? "w-[68px]" : "w-[234px]"}`}>
+      <div className={`crm-sidebar-brand flex min-h-16 items-center ${collapsed ? "flex-col justify-center gap-2 py-3" : "justify-between gap-2 px-4"}`}>
+        <Link prefetch={false} href={homePath(profile)} className="flex min-w-0 items-center gap-2.5 rounded-lg text-white" aria-label="Accueil Capella CRM">
+          <CapellaStarWrap />
+          {!collapsed && <span className="font-display text-[15px] font-semibold tracking-tight">Capella <span className="text-emerald-100/70">CRM</span></span>}
         </Link>
         <button type="button" onClick={() => setSidebarCollapsed(!collapsed)} aria-label={collapsed ? "Agrandir le menu" : "Réduire le menu"} title={collapsed ? "Agrandir le menu" : "Réduire le menu"} aria-expanded={!collapsed} className="crm-sidebar-toggle rounded-lg p-2 focus-visible:outline-2 focus-visible:outline-star-400">
           {collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
         </button>
       </div>
-      <nav aria-label="Navigation principale" className={`scroll-slim flex-1 space-y-1 overflow-y-auto py-4 ${collapsed ? "px-2" : "px-3"}`}>
+      <nav aria-label="Navigation principale" className={`scroll-slim flex-1 overflow-y-auto py-4 ${collapsed ? "space-y-1 px-2.5" : "space-y-4 px-3"}`}>
+        {!collapsed && currentApp && (
+          <div className="crm-sidebar-context flex items-center gap-2.5 rounded-lg p-2.5">
+            <span className="crm-sidebar-context-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><CurrentAppIcon size={15} aria-hidden /></span>
+            <span className="truncate text-sm font-semibold text-white">{currentApp.label}</span>
+          </div>
+        )}
         {sections.map(s => {
-          const items=s.items.filter(visible);
-          const grouped=items.length>1;
-          const isActive=sectionActive(pathname,s);
-          const isOpen=openSections[s.titre] ?? (currentApp ? isActive : true);
-          const Icon=s.icon;
+          const items = s.items;
+          const isActive = currentItem ? items.includes(currentItem) : sectionActive(pathname, s);
+          const Icon = s.icon;
           if (collapsed) {
-            const iconClass=`flex h-11 w-full items-center justify-center rounded-lg ${isActive ? "bg-white/10 text-white" : "text-navy-300 hover:bg-white/10 hover:text-white"}`;
-            return <div key={s.titre}>{grouped ? <button type="button" title={s.titre} aria-label={`Ouvrir ${s.titre}`} onClick={() => { setOpenSections(current => ({...current, [s.titre]: true})); setSidebarCollapsed(false); }} className={iconClass}><Icon size={19} aria-hidden/></button> : <Link prefetch={false} href={items[0].href} title={s.titre} aria-label={s.titre} aria-current={actif(pathname,items[0].href) ? "page" : undefined} className={iconClass}><Icon size={19} aria-hidden/></Link>}</div>;
+            return <div key={s.titre} className="space-y-1">
+              {items.map((item) => (
+                <Link prefetch={false} key={item.href} href={item.href} title={item.label} aria-label={item.label} aria-current={currentItem === item ? "page" : undefined} className="crm-nav-link flex h-10 w-full items-center justify-center rounded-lg">
+                  <item.icon size={18} aria-hidden />
+                </Link>
+              ))}
+            </div>;
           }
-          const heading=<><Icon size={17} strokeWidth={1.8} className="shrink-0" aria-hidden/><span className="min-w-0 flex-1 text-left leading-5">{s.titre}</span>{isActive&&<span className="h-1.5 w-1.5 shrink-0 rounded-full bg-star-400" aria-label="Section actuelle"/>}</>;
+          const canCollapse = sections.length > 1 && items.length > 1;
+          const isOpen = !canCollapse || (openSections[s.titre] ?? true);
           return <div key={s.titre}>
-            {grouped?<button type="button" onClick={()=>toggle(s.titre,isActive)} aria-expanded={isOpen} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${isActive?'bg-white/10 text-white':'text-navy-300 hover:bg-white/10 hover:text-white'}`}>{heading}<ChevronDown size={15} className={`shrink-0 ${isOpen?'rotate-180':''}`}/></button>:<Link prefetch={false} href={items[0].href} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${isActive?'bg-white/10 text-white':'text-navy-300 hover:bg-white/10 hover:text-white'}`}>{heading}</Link>}
-            {grouped&&isOpen&&<ul className="mb-2 ml-5 mt-1 space-y-0.5 border-l pl-3">
-              {items.map(item=>{
-                const itemActive=actif(pathname,item.href),ItemIcon=item.icon;
-                return <li key={item.href}><Link prefetch={false} href={item.href} aria-current={itemActive?'page':undefined} className={`flex items-start gap-2 rounded-md px-2.5 py-2 text-[13px] ${itemActive?'bg-white/10 font-semibold text-white':'text-navy-300 hover:bg-white/10 hover:text-white'}`}><ItemIcon size={14} className="mt-0.5 shrink-0"/><span className="min-w-0 flex-1 whitespace-normal leading-5">{item.label}</span>{itemActive&&<ChevronRight size={13} className="mt-1 shrink-0 text-white"/>}</Link></li>;
-              })}
+            {canCollapse ? (
+              <button type="button" onClick={() => toggle(s.titre, true)} aria-expanded={isOpen} className="crm-nav-heading flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-semibold">
+                <Icon size={14} aria-hidden /><span className="flex-1">{s.titre}</span>
+                <ChevronDown size={13} className={isOpen ? "rotate-180" : undefined} aria-hidden />
+                {isActive && !isOpen && <span className="sr-only">Section actuelle</span>}
+              </button>
+            ) : !currentApp && <p className="crm-nav-label px-2.5 pb-2 text-xs font-semibold">{s.titre}</p>}
+            {isOpen && <ul className="space-y-0.5">
+              {items.map((item) => (
+                <li key={item.href}>
+                  <Link prefetch={false} href={item.href} aria-current={currentItem === item ? "page" : undefined} className="crm-nav-link flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] leading-5">
+                    <item.icon size={16} className="shrink-0" aria-hidden />
+                    <span className="min-w-0">{item.label}</span>
+                  </Link>
+                </li>
+              ))}
             </ul>}
           </div>;
         })}
       </nav>
-      {collapsed ? <div className="crm-sidebar-footer flex flex-col items-center gap-2 py-4"><div title={profile.full_name} aria-label={profile.full_name} className="flex h-9 w-9 items-center justify-center rounded-full bg-star-700 text-sm font-semibold text-white">{profile.full_name.slice(0,1).toUpperCase()}</div><Link prefetch={false} href="/deconnexion" className="rounded-lg p-2 text-navy-300 hover:bg-white/10 hover:text-white" aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} aria-hidden/></Link></div> :       <div className="crm-sidebar-footer px-3 py-4">
-        <div className="crm-sidebar-user flex items-center gap-3 rounded-xl p-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-star-700 font-display text-sm font-semibold text-white">{profile.full_name.slice(0, 1).toUpperCase()}</div>
-          <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold text-white">{profile.full_name}</div><div className="truncate text-[11px] text-navy-400">{permissionLabels(profile)}</div></div>
-          <Link prefetch={false} href="/deconnexion" className="rounded-lg p-1.5 text-navy-300 hover:bg-white/10 hover:text-white" aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} aria-hidden /></Link>
-        </div>
+      <div className={`crm-sidebar-footer flex items-center gap-2.5 px-3.5 py-3 ${collapsed ? "flex-col" : ""}`}>
+        <div title={profile.full_name} aria-label={collapsed ? profile.full_name : undefined} aria-hidden={collapsed ? undefined : true} className="crm-sidebar-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">{initials}</div>
+        {!collapsed && <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold text-white">{profile.full_name}</div>
+          <div className="crm-nav-label truncate text-[11px]" title={permissionLabels(profile)}>{permissionLabels(profile)}</div>
+        </div>}
+        <Link prefetch={false} href="/deconnexion" className="crm-sidebar-toggle rounded-lg p-2" aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} aria-hidden /></Link>
       </div>
-}
     </aside>
 
-    <header className="fixed inset-x-0 top-0 z-30 flex items-center justify-between border-b border-white/10 bg-navy-900 px-4 py-2.5 text-white md:hidden">
-      <Link prefetch={false} href={homePath(profile)} className="rounded-lg bg-white px-2 py-1" aria-label="Accueil Capella Energy"><Logotype className="w-32" /></Link>
-      <Link prefetch={false} href="/deconnexion" className="inline-flex items-center gap-1.5 text-xs font-medium text-navy-200"><LogOut size={14} /> Quitter</Link>
-    </header>
-    <div className="min-w-0 flex-1 pt-14 md:pt-0">
-      <div className="crm-workspace-bar flex min-h-14 flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <Link prefetch={false} href={homePath(profile)} className="hidden font-semibold uppercase tracking-[.12em] text-navy-400 hover:text-navy-900 sm:inline">Capella CRM</Link>
-          <span className="hidden text-navy-300 sm:inline" aria-hidden>/</span>
-          <span className="truncate font-semibold text-navy-900">{currentApp?.label ?? "Accueil"}</span>
-          {currentItem && currentItem.label !== currentSection?.titre && <><span className="text-navy-300" aria-hidden>/</span><span className="truncate text-navy-500">{currentItem.label}</span></>}
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="min-w-0 flex-1">
+      <header className="crm-workspace-bar flex min-h-16 items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-7">
+        <nav aria-label="Fil d’Ariane" className="flex min-w-0 items-center gap-2 text-[13px]">
+          <Link prefetch={false} href={homePath(profile)} className="flex shrink-0 items-center gap-2 rounded-md text-navy-600 hover:text-star-700" aria-label="Accueil Capella CRM">
+            <span className="md:hidden"><CapellaStarWrap /></span>
+            <span className="hidden font-medium md:inline">Accueil</span>
+          </Link>
+          {currentApp && <>
+            <ChevronRight size={14} className="hidden shrink-0 text-navy-400 md:block" aria-hidden />
+            <span className="truncate font-semibold text-navy-900">{currentApp.label}</span>
+          </>}
+          {currentItem && currentItem.label !== currentApp?.label && <><ChevronRight size={14} className="hidden shrink-0 text-navy-400 sm:block" aria-hidden /><span className="hidden truncate text-navy-600 sm:inline">{currentItem.label}</span></>}
+        </nav>
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <div className="relative">
-          <button ref={appsButtonRef} type="button" onClick={() => { if (!hasVisibleApps) return; if (appsOpenRef.current) closeApps("toggle"); else { appsOpenRef.current = true; setAppsOpen(true); } }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="inline-flex items-center gap-2 rounded-lg border border-navy-200 bg-white px-3 py-1.5 text-sm font-medium text-navy-700 hover:border-navy-900 hover:text-navy-900 aria-disabled:cursor-not-allowed aria-disabled:text-navy-400 aria-disabled:hover:border-navy-200"><LayoutGrid size={16} aria-hidden /> Applications</button>
+          <button ref={appsButtonRef} type="button" onClick={() => { if (!hasVisibleApps) return; if (appsOpenRef.current) closeApps("toggle"); else { appsOpenRef.current = true; setAppsOpen(true); } }} onKeyDown={(event) => { if (event.key === "Escape" && appsOpen) { event.preventDefault(); closeApps("escape"); } }} aria-label="Applications" aria-expanded={Boolean(appsOpen && hasVisibleApps)} {...(hasVisibleApps ? { "aria-haspopup": "true" as const, "aria-controls": "apps-menu" } : { "aria-disabled": true as const, "aria-describedby": "apps-empty-hint" })} title={hasVisibleApps ? undefined : "Aucune application accessible"} className="crm-top-control inline-flex h-10 items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium aria-disabled:cursor-not-allowed"><LayoutGrid size={16} aria-hidden /><span className="hidden sm:inline">Applications</span><ChevronDown size={13} className="hidden sm:block" aria-hidden /></button>
           {!hasVisibleApps && <span id="apps-empty-hint" className="sr-only">Aucune application accessible</span>}
-          {appsOpen && hasVisibleApps ? (<><button ref={appsOverlayRef} type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" ref={appsMenuRef} onFocus={() => { menuHostedFocusRef.current = true; }} onKeyDown={onAppsMenuKeyDown} onBlur={onAppsMenuBlur} onMouseDown={onAppsMenuMouseDown} className="crm-workspace-menu absolute right-0 z-40 mt-2 w-72 rounded-xl bg-white p-2">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={(event) => { if (shouldArmLinkFocus(event)) { if (linkPurgeRef.current) clearTimeout(linkPurgeRef.current); const target = app.href.split("?")[0]; const armedAt = Date.now(); linkTargetRef.current = target; linkPurgeRef.current = setTimeout(() => { const navigated = linkTargetRef.current !== target; if (shouldPurgeLinkTarget(armedAt, Date.now(), navigated)) linkTargetRef.current = null; linkPurgeRef.current = null; }, LINK_FOCUS_PURGE_MS); } closeApps("link"); }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
+          {appsOpen && hasVisibleApps ? (<><button ref={appsOverlayRef} type="button" aria-label="Fermer le menu applications" tabIndex={-1} aria-hidden="true" onMouseDown={(event) => event.preventDefault()} className="fixed inset-0 z-30 cursor-default" onClick={() => closeApps("overlay")} /><div id="apps-menu" ref={appsMenuRef} onFocus={() => { menuHostedFocusRef.current = true; }} onKeyDown={onAppsMenuKeyDown} onBlur={onAppsMenuBlur} onMouseDown={onAppsMenuMouseDown} className="crm-workspace-menu absolute z-40 mt-2 w-64 rounded-xl bg-white p-2 sm:right-0">{visibleApps.map((app, index) => { const Icon = app.icon; return (<Link key={app.id} ref={index === 0 ? firstAppLinkRef : undefined} href={app.href} prefetch={false} onClick={(event) => { if (shouldArmLinkFocus(event)) { if (linkPurgeRef.current) clearTimeout(linkPurgeRef.current); const target = app.href.split("?")[0]; const armedAt = Date.now(); linkTargetRef.current = target; linkPurgeRef.current = setTimeout(() => { const navigated = linkTargetRef.current !== target; if (shouldPurgeLinkTarget(armedAt, Date.now(), navigated)) linkTargetRef.current = null; linkPurgeRef.current = null; }, LINK_FOCUS_PURGE_MS); } closeApps("link"); }} className="flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] text-navy-700 hover:bg-navy-50 hover:text-navy-900"><span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${app.iconClass}`}><Icon size={16} strokeWidth={1.8} aria-hidden /></span><span className="font-medium">{app.label}</span></Link>); })}</div></>) : null}
         </div>
-        <NotificationBell/></div></div>
-      <nav aria-label="Navigation mobile" className="flex items-start gap-2 overflow-x-auto border-b border-navy-100 bg-white p-3 md:hidden">{sections.map(s=>{
-        const items=s.items.filter(visible),active=sectionActive(pathname,s);
-        return items.length>1?<details key={s.titre} className="shrink-0 rounded-lg border border-navy-200 bg-white"><summary className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold ${active?'bg-navy-900 text-white':'text-navy-700'}`}>{s.titre}</summary><ul className="w-60 space-y-1 p-2">{items.map(item=><li key={item.href}><Link prefetch={false} href={item.href} aria-current={actif(pathname,item.href)?'page':undefined} className={`block rounded-md px-3 py-2 text-xs leading-5 ${actif(pathname,item.href)?'bg-navy-900 font-semibold text-white':'text-navy-600 hover:bg-navy-50'}`}>{item.label}</Link></li>)}</ul></details>:<Link prefetch={false} key={s.titre} href={items[0].href} className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold ${active?'border-navy-900 bg-navy-900 text-white':'border-navy-200 bg-white text-navy-700'}`}>{s.titre}</Link>;
-      })}</nav>
-      {children}
+          <NotificationBell />
+          <Link prefetch={false} href="/deconnexion" className="crm-top-control inline-flex h-10 w-10 items-center justify-center rounded-lg md:hidden" aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} aria-hidden /></Link>
+        </div>
+      </header>
+      {currentApp && sections.length > 0 && (
+        <details ref={mobileNavRef} key={pathname} className="crm-mobile-nav border-b border-navy-200 bg-white md:hidden">
+          <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-4 py-2 text-[13px] font-semibold text-navy-700">
+            <Menu size={16} aria-hidden />
+            <span className="flex-1">{currentItem?.label ?? `Menu ${currentApp.label}`}</span>
+            <ChevronDown size={15} className="crm-mobile-chevron" aria-hidden />
+          </summary>
+          <nav aria-label="Navigation mobile" className="space-y-3 px-3 pb-3">
+            {sections.map((section) => (
+              <div key={section.titre}>
+                {sections.length > 1 && <p className="px-2 pb-1 text-xs font-semibold text-navy-500">{section.titre}</p>}
+                <ul>
+                  {section.items.map((item) => (
+                    <li key={item.href}>
+                      <Link prefetch={false} href={item.href} aria-current={currentItem === item ? "page" : undefined} onClick={() => { if (mobileNavRef.current) mobileNavRef.current.open = false; }} className="crm-mobile-link flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-2 text-sm">
+                        <item.icon size={16} aria-hidden />{item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </details>
+      )}
+      <div id="crm-content" tabIndex={-1}>{children}</div>
     </div>
   </div>;
 }

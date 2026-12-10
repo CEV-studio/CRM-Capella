@@ -31,7 +31,10 @@ export function RelationContractHistory({ prospectId, entreprise, contacts, comp
   compteurs:ProspectCompteur[];
   contrats:ContratEnergie[];
 }) {
-  if (!entreprise) return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-800">La structure relationnelle de cette fiche sera disponible après la migration de la base.</section>;
+  if (!entreprise) return <section className="rounded-xl border border-navy-200 bg-white px-4 py-4 sm:px-5">
+    <h2 className="text-sm font-semibold text-navy-900">Relations et contrats</h2>
+    <p className="mt-1 text-sm text-grey-brand">Aucune entreprise liée à cette fiche.</p>
+  </section>;
   const actifs = contrats.filter((c) => temporalStatus(c).label === "Actif").length;
   const futurs = contrats.filter((c) => temporalStatus(c).label === "À venir").length;
 

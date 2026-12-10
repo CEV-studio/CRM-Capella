@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { AlarmClock, ArrowRight, CalendarDays, CircleAlert, Flame, Target, Zap } from "lucide-react";
+import { AlarmClock, ArrowRight, CalendarDays, CircleAlert, Flame, Zap } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatParisDateTime, type DisciplineEvent } from "@/lib/domain/discipline";
 import type { Prospect } from "@/lib/domain/database.types";
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
+import { WorkspaceHeader } from "@/components/ui";
 
 export const metadata = { title: "Ma journée — Capella CRM" };
 export const dynamic = "force-dynamic";
@@ -201,14 +202,9 @@ export default async function JourneePage() {
 
   return (
     <main className="mx-auto w-full max-w-[1580px] px-4 py-6 lg:px-7 lg:py-8">
-      <header className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-star-50 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-star-700"><Target size={13}/>Cockpit commercial</div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-navy-900">Ma journée</h1>
-          
-        </div>
-        {top ? <Link href={`/prospection/${top.prospect.id}`} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-star-500 px-5 text-sm font-bold text-white shadow-[0_8px_20px_rgba(14,159,110,.25)] hover:bg-star-600"><Flame size={17}/>Traiter le prospect prioritaire<ArrowRight size={16}/></Link> : null}
-      </header>
+      <WorkspaceHeader title="Ma journée" description="Vos rappels et rendez-vous commerciaux."
+        actions={top && <Link href={`/prospection/${top.prospect.id}`} className="crm-action crm-action-primary"><Flame size={16} aria-hidden />Traiter le prospect prioritaire<ArrowRight size={15} aria-hidden /></Link>}
+      />
 
       {error || meterError ? <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Lecture impossible : {(error ?? meterError)?.message}</div> : null}
 

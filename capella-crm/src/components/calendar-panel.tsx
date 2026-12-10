@@ -151,7 +151,7 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
   ) : null;
 
   return <>
-    {connected ? <button type="button" onClick={() => { setOpen(true); setStatus(null); }} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-navy-200 bg-white px-4 text-sm font-bold text-navy-700 shadow-sm transition hover:border-star-300 hover:bg-star-50 hover:text-star-700"><AlarmClock size={16}/>Rappels & RDV{sortedEvents.length ? <span className="rounded-full bg-star-500 px-1.5 py-0.5 text-[10px] text-white">{sortedEvents.length}</span> : null}</button> : <a href={`/api/calendar/connect?returnTo=${encodeURIComponent(`/prospection/${prospectId}`)}`} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-navy-200 bg-white px-4 text-sm font-bold text-navy-700 shadow-sm transition hover:border-sky-capella-300 hover:bg-sky-capella-50"><CalendarDays size={16}/>Connecter l’agenda</a>}
+    {connected ? <button type="button" onClick={() => { setOpen(true); setStatus(null); }} className="crm-action crm-action-secondary"><AlarmClock size={15} aria-hidden />Rappels & RDV{sortedEvents.length ? <span className="rounded-full bg-star-100 px-1.5 text-[11px] text-star-800">{sortedEvents.length}</span> : null}</button> : <a href={`/api/calendar/connect?returnTo=${encodeURIComponent(`/prospection/${prospectId}`)}`} className="crm-action crm-action-secondary"><CalendarDays size={15} aria-hidden />Connecter l’agenda</a>}
     {mounted && modal ? createPortal(modal, document.body) : null}
   </>;
 }

@@ -6,9 +6,7 @@ import { notFound } from "next/navigation";
 import {
   AlarmClock,
   CalendarDays,
-  ChevronLeft,
   ChevronRight,
-  Clock3,
   Flame,
   Phone,
 } from "lucide-react";
@@ -165,78 +163,75 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const acdStatut = (activeAcdRequest as { status?: string } | null)?.status ?? null;
   const acdSignee = acdStatut === "terminee";
   const acdEnvoyee = acdStatut === "envoyee";
+  const actionProgrammee = Boolean(prochaineAction || prochaineActionManuelle || p.next_action_date);
 
   return (
-    <main className="crm-fiche mx-auto w-full max-w-[1760px] px-4 py-4 lg:px-6 2xl:px-8">
-      {!isPopup ? <ProspectTopbar /> : null}
+    <main className="crm-fiche mx-auto w-full max-w-[1760px] px-4 py-5 sm:px-6 lg:px-7">
+      {!isPopup && <ProspectTopbar previousId={fichePrecedente?.id} nextId={ficheSuivante?.id} />}
 
       {query.acd === "transmise" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Demande ACD transmise à l’administrateur.</div> : null}
       {query.calendar === "connecte" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Google Calendar connecté à ton compte CRM.</div> : null}
       {query.calendar === "erreur" ? <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">Connexion Google Calendar impossible : {query.message || "erreur inconnue"}</div> : null}
 
-      <div className="flex flex-col gap-4 xl:grid xl:items-start xl:grid-cols-[minmax(0,1fr)_370px] 2xl:grid-cols-[minmax(0,1fr)_390px]">
-        <div className="contents xl:block xl:min-w-0 xl:space-y-4">
-          <section className="crm-fiche-hero rounded-2xl border border-navy-100 bg-white p-5 shadow-[var(--crm-shadow-sm)] lg:p-6">
-            <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4">
+          <section className="crm-fiche-hero rounded-xl border border-navy-200 bg-white p-4 sm:p-5 lg:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-4">
-                <div className="flex h-[74px] w-[74px] shrink-0 items-center justify-center rounded-2xl bg-sky-capella-600 font-display text-2xl font-bold text-white shadow-sm">{initials}</div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-star-100 font-display text-base font-semibold text-star-800 sm:h-14 sm:w-14 sm:text-lg" aria-hidden>{initials}</div>
                 <div className="min-w-0 flex-1">
+                  {p.ref && <div className="mb-1 tabular text-xs font-medium text-grey-brand">{p.ref}</div>}
+                  <h1 data-page-title tabIndex={-1} className="mb-2 break-words font-display text-2xl font-semibold leading-tight text-navy-900 sm:text-[1.875rem]">{prospectLabel}</h1>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="font-display text-2xl font-bold leading-tight text-navy-900 lg:text-[30px]">{prospectLabel}</h1>
                     <ProspectStageEditor prospectId={p.id} stage={p.stage} />{p.stage!=="Demande ACD"?<AcdRequestForm prospect={acdProspect} hiddenTrigger/>:null}
                     {p.segment ? <span className="rounded-full bg-navy-50 px-2.5 py-1 text-[11px] font-semibold text-navy-600">{p.segment}</span> : null}
-                    {p.ref ? <span className="text-[11px] font-semibold tabular text-grey-brand">{p.ref}</span> : null}
                   </div>
-                  <div className="mt-1 text-[11px] font-medium text-grey-brand">Créé le {formatCreated(p.created_at)}</div>
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-grey-brand">
+                    <span>Créé le {formatCreated(p.created_at)}</span>
+                    {p.last_action_at && <span>Dernière action le {fmtDateHeure(p.last_action_at)}</span>}
+                  </div>
                   <ProspectContactHeader prospectId={p.id} prenom={p.prenom} nom={p.nom} mail={p.mail} mobile={p.tel_mobile || p.tel_fixe} />
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-3 xl:flex-col xl:items-end">
-                {p.score == null ? <div className="rounded-xl border border-dashed border-navy-200 bg-navy-50 px-3 py-2 text-right"><div className="text-[10px] font-bold uppercase tracking-[0.12em] text-navy-400">Score</div><div className="mt-1 text-xs font-semibold text-navy-500">Non renseigné</div></div> : <><div className="flex h-[74px] w-[74px] items-center justify-center rounded-full border-[6px] border-star-100 bg-white font-display text-xl font-bold text-star-600 shadow-sm">{p.score}/5</div><div className="text-right"><div className="text-[10px] font-bold uppercase tracking-[0.12em] text-grey-brand">Score</div>{qualif ? <div className={`mt-1 inline-flex items-center gap-1 text-xs font-bold ${qualif.className}`}>{qualif.label}{qualif.label === "Chaud" ? <Flame size={13}/> : null}</div> : null}</div></>}
-              </div>
+              <dl className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-navy-200 bg-navy-50 px-3 py-2 text-xs">
+                <dt className="font-medium text-grey-brand">Score</dt>
+                <dd className="inline-flex items-center gap-2 font-semibold text-navy-900">
+                  {p.score == null ? "Non renseigné" : <><span className="tabular">{p.score}/5</span>{qualif && <span className={`inline-flex items-center gap-0.5 ${qualif.className}`}>{qualif.label}{qualif.label === "Chaud" && <Flame size={13} aria-hidden />}</span>}</>}
+                </dd>
+              </dl>
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-2 border-t border-navy-100 pt-5">
-              {phone ? <a href={phone.href} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-sm font-bold text-white shadow-sm hover:bg-navy-700"><Phone size={16}/>Appeler</a> : null}
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-navy-100 pt-4">
+              {phone && <a href={phone.href} className="crm-action crm-action-primary"><Phone size={15} aria-hidden />Appeler</a>}
               <ProspectToolsModal prospectId={p.id} prospectLabel={prospectLabel} />
               <CalendarPanel prospectId={p.id} prospectEmail={p.mail} prospectLabel={prospectLabel} connected={Boolean(calendarAccount)} accountEmail={calendarAccount?.email || null} events={calendarEvents} />
             </div>
           </section>
 
-          <section className={`flex flex-col gap-4 rounded-2xl border px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between ${(prochaineAction || prochaineActionManuelle || p.next_action_date) ? (relanceEnRetard ? "border-star-300 bg-star-50" : "border-star-200 bg-[#FFF9F5]") : "border-navy-100 bg-white"}`}>
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-navy-200 bg-white px-4 py-3.5 sm:px-5">
             <div className="flex min-w-0 items-center gap-4">
-              <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${(prochaineAction || prochaineActionManuelle || p.next_action_date) ? "bg-star-100 text-star-600" : "bg-navy-50 text-navy-400"}`}>{prochaineAction?.kind === "rdv" ? <CalendarDays size={20}/> : <AlarmClock size={20}/>}</div>
+              <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${relanceEnRetard ? "bg-amber-100 text-amber-800" : "bg-star-50 text-star-700"}`}>{prochaineAction?.kind === "rdv" ? <CalendarDays size={18} aria-hidden /> : <AlarmClock size={18} aria-hidden />}</div>
               <div className="min-w-0">
-                <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-navy-500">Prochaine action</div>
-                {(prochaineAction || prochaineActionManuelle || p.next_action_date) ? <><div className="mt-1 text-sm font-bold text-navy-900">{prochaineAction ? calendarLabel(prochaineAction) : prochaineActionManuelle || "Relance à effectuer"}</div>{!prochaineAction && p.next_action_date ? <div className="mt-0.5 text-xs font-medium text-star-700">RDV comparatif : {p.next_action_date}{relanceEnRetard ? " · en retard" : ""}</div> : null}</> : <div className="mt-1 text-sm font-semibold text-navy-500">Aucune action programmée</div>}
+                <h2 className="text-xs font-medium text-grey-brand">Prochaine action</h2>
+                <div className="mt-0.5 text-sm font-semibold text-navy-900">{prochaineAction ? calendarLabel(prochaineAction) : prochaineActionManuelle || (actionProgrammee ? "Relance à effectuer" : "Aucune action programmée")}</div>
+                {!prochaineAction && p.next_action_date && <div className="mt-0.5 text-xs text-grey-brand">RDV comparatif le {formatCreated(p.next_action_date)}</div>}
+                {relanceEnRetard && <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">En retard</span>}
               </div>
             </div>
-            <Link href="/journee" className={`inline-flex h-9 shrink-0 items-center justify-center rounded-xl px-4 text-xs font-bold ${(prochaineAction || prochaineActionManuelle || p.next_action_date) ? "bg-star-500 text-white hover:bg-star-600" : "border border-navy-200 bg-white text-navy-700 hover:bg-navy-50"}`}>Voir Ma journée</Link>
+            <Link href="/journee" className="crm-action crm-action-secondary">Voir Ma journée<ChevronRight size={14} aria-hidden /></Link>
           </section>
 
           {affaireLiee ? <Link href={`/conversion/${affaireLiee.id}`} className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900 hover:bg-green-100"><span><strong>Demande de cotation transmise</strong><span className="ml-2 text-xs">{affaireLiee.ref}</span></span><ChevronRight size={17}/></Link> : pretATransferer ? <section className="flex flex-col gap-3 rounded-xl border border-sky-capella-200 bg-sky-capella-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><strong className="text-sm text-navy-900">Prêt pour une demande de cotation</strong></div><Link href={`/conversion/nouvelle?prospect=${p.id}`} className="inline-flex h-9 items-center justify-center rounded-xl bg-navy-900 px-4 text-xs font-bold text-white hover:bg-navy-700">Demander une cotation</Link></section> : null}
 
-          <RelationContractHistory prospectId={p.id} entreprise={(entrepriseData as Entreprise|null) ?? null} contacts={contactsLies} compteurs={(compteursData ?? []) as ProspectCompteur[]} contrats={(contratsData ?? []) as ContratEnergie[]} />
-
           {p.stage === "Demande ACD" ? <section className="rounded-xl border border-star-200 bg-star-50 px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><div className="text-sm font-bold text-navy-900">Demande d&apos;ACD</div><div className="mt-0.5 text-xs text-navy-500">{acdSignee ? "ACD signée — prête pour la cotation." : acdEnvoyee ? "ACD envoyée — en attente de signature." : acdStatut === "annulee" ? "Demande annulée." : activeAcdRequest ? `Demande transmise · ${activeAcdRequest.status === "en_cours" ? "en cours de traitement" : "à traiter"}` : "Transmets à l’administrateur toutes les informations nécessaires pour Volto et YouSign."}</div></div>{acdSignee ? <DemanderCotationButton prospectId={p.id} /> : acdStatut === "annulee" ? <AcdRequestForm prospect={acdProspect}/> : activeAcdRequest ? <span className="rounded-full bg-green-100 px-3 py-1.5 text-xs font-bold text-green-800">✓ Transmise</span> : <AcdRequestForm prospect={acdProspect}/>}</div></section> : null}
 
-          <div className="order-10 space-y-4 xl:order-none">
-            <ProspectActivity prospectId={p.id} emails={activityEmails} events={calendarEvents} pieces={piecesVisibles} />
-
-            {peutGerer(profil) ? <div className="px-1"><BoutonSupprimer cible="prospect" id={p.id} libelle={prospectLabel} retour="/prospection" /></div> : null}
-          </div>
+          <RelationContractHistory prospectId={p.id} entreprise={(entrepriseData as Entreprise|null) ?? null} contacts={contactsLies} compteurs={(compteursData ?? []) as ProspectCompteur[]} contrats={(contratsData ?? []) as ContratEnergie[]} />
+          <ProspectActivity prospectId={p.id} emails={activityEmails} events={calendarEvents} pieces={piecesVisibles} />
+          {peutGerer(profil) ? <div className="px-1"><BoutonSupprimer cible="prospect" id={p.id} libelle={prospectLabel} retour="/prospection" /></div> : null}
         </div>
 
-        <aside className="order-5 space-y-3 xl:order-none xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:pr-1">
-          {!isPopup ? <div className="flex items-center justify-between gap-3 px-1">
-            <div className="inline-flex overflow-hidden rounded-xl border border-navy-200 bg-white shadow-sm">
-              {fichePrecedente ? <Link href={`/prospection/${fichePrecedente.id}`} className="inline-flex h-9 w-10 items-center justify-center text-navy-700 hover:bg-sky-capella-50" title="Prospect précédent"><ChevronLeft size={18}/></Link> : <span className="inline-flex h-9 w-10 items-center justify-center text-navy-200"><ChevronLeft size={18}/></span>}
-              <span className="w-px bg-navy-100" />
-              {ficheSuivante ? <Link href={`/prospection/${ficheSuivante.id}`} className="inline-flex h-9 w-10 items-center justify-center text-navy-700 hover:bg-sky-capella-50" title="Prospect suivant"><ChevronRight size={18}/></Link> : <span className="inline-flex h-9 w-10 items-center justify-center text-navy-200"><ChevronRight size={18}/></span>}
-            </div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[10px] font-semibold text-navy-500 shadow-sm ring-1 ring-navy-100"><Clock3 size={12}/>Dernière action {fmtDateHeure(p.last_action_at)}</div>
-          </div> : null}
+        <aside aria-label="Informations du prospect" className="min-w-0 space-y-3">
           <ProspectInfoSidebar prospect={p} ownerName={ownerName} sourceName={sourceName} nextComparatif={nextComparatif} isAdmin={estAdmin} champsPerso={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))} />
         </aside>
       </div>

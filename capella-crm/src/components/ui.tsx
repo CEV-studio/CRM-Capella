@@ -2,11 +2,23 @@ import { cn } from "@/lib/utils";
 
 /** Briques d'interface communes — design system Capella CRM. */
 
+export function WorkspaceHeader({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
+  return (
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 data-page-title tabIndex={-1} className="font-display text-[1.875rem] font-semibold leading-tight text-navy-900 sm:text-[2.125rem]">{title}</h1>
+        {description && <p className="mt-1.5 text-sm leading-6 text-grey-brand">{description}</p>}
+      </div>
+      {actions}
+    </header>
+  );
+}
+
 export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
     <div
       className={cn(
-        "crm-panel rounded-xl border border-navy-100 bg-white shadow-[0_4px_18px_rgba(7,30,61,0.055)]",
+        "crm-panel rounded-xl border border-navy-100 bg-white",
         "transition-colors duration-150",
         className,
       )}
