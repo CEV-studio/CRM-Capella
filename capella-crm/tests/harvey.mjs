@@ -29,6 +29,23 @@ const tax = question + " : 5,5 % pour les périodes jusqu’au 31/07/2025, 20 % 
 const trv = "L’accès aux tarifs réglementés de vente d’électricité n’est plus conditionné à un plafond de 36 kVA pour les clients éligibles (plafond supprimé en 2025, source CRE).";
 const situation = "Le client n’a envoyé que sa facture d’électricité, il me manque le gaz";
 const query = question => ({ question, history: [] });
+const userQuestions = [
+  "Cest quoi des kva", "cest quoi la difference entre kva et kwh ?",
+  "A quoi peux tu repondre ?", "Cest uqoi le turpe ?",
+];
+const termsOf = q => [...search.tokens(search.search([], query(q)).query)];
+assert.deepEqual(termsOf(userQuestions[0]), ["kva"]);
+assert.deepEqual(termsOf(userQuestions[1]), ["kva", "kwh"]);
+assert.deepEqual(termsOf("Peux-tu m’expliquer la différence entre les kVA et les kWh ?"), ["kva", "kwh"]);
+assert.deepEqual(termsOf(userQuestions[3]), ["turpe"]);
+assert.deepEqual(termsOf("Peux-tu répondre à une question sur le TURPE ?"), ["turpe"]);
+assert.equal(search.search([],query(userQuestions[2])).draft,false);
+assert.equal(search.search([],query("Répondre au client")).draft,true);
+assert.equal(search.asksForHelp("À quoi peux-tu répondre ?"),true);
+assert.equal(search.asksForHelp("À quoi sert le TURPE ?"),false);
+assert.equal(search.search([], { question:"Et le TURPE ?", history:[
+  { role:"user", text:"Brouillon de mail" }, { role:"assistant", text:"?" },
+]}).draft, false);
 assert.deepEqual(types.currentRecord("/prospection/" + id), record);
 assert.deepEqual(types.currentRecord("/popup/prospect/" + id), record);
 assert.equal(types.currentRecord("/conversion/" + id).kind, "affaire");
@@ -95,6 +112,31 @@ let reads = 0;
 const answers = compile("lib/harvey/answer", {
   "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
+const help = answers.answer([], query(userQuestions[2]));
+assert.match(help.text, /Je peux retrouver/);
+assert.equal(help.draft, undefined);
+assert.equal(answers.answer(docs,query(userQuestions[0])).sources.length,0); // Un seuil seul ne définit pas l'unité.
+assert.equal(answers.answer(docs,query("Et en août 2025 ?")).sources.length,0);
+assert.equal(answers.answer(docs,{question:"Et en août 2025 ?",history:[{role:"user",text:question}]}).text,tax);
+// Vérification locale facultative contre les fiches réelles, sans les journaliser.
+if (process.argv.includes("--notion-local")) {
+  const index = JSON.parse(readFileSync(".harvey/index.json","utf8")).filter(d=>d.origin==="notion");
+  const history = [];
+  for (const [i,q] of userQuestions.entries()) {
+    const reply = answers.answer(index,{question:q,history:history.slice(-4)});
+    assert.ok(!reply.draft);
+    if (i===2) assert.ok(reply.text===help.text);
+    else {
+      assert.ok(reply.sources.length===1 && !!(reply.sources[0].date || reply.sources[0].version));
+      assert.ok(index.some(doc=>doc.titre===reply.sources[0].titre && doc.body.includes(reply.text)));
+      const s=filters.fold(reply.text);
+      assert.ok(i===3 ? /turpe/.test(s) && /reseau/.test(s) :
+        /kva/.test(s) && /kwh/.test(s) && /puissance/.test(s) && /consomm/.test(s));
+    }
+    history.push({role:"user",text:q},{role:"assistant",text:reply.text});
+  }
+  assert.ok(!answers.answer(index,query("Quel est le prix du gaz sur Jupiter ?")).sources.length);
+}
 const preview = compile("lib/harvey/preview", { "server-only": {} });
 const {POST} = compile("app/api/harvey/route", {
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,

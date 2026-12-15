@@ -1,6 +1,6 @@
 import "server-only";
-import { belgium, restricted } from "./filters.mjs";
-import { hasGasRates, search, tokens, type Document } from "./search";
+import { belgium, fold, restricted } from "./filters.mjs";
+import { asksForHelp, hasGasRates, search, tokens, type Document } from "./search";
 import type { Question, Reply } from "./types";
 
 export function message(text: string): Reply {
@@ -24,41 +24,58 @@ function draftFrom(text: string): Reply["draft"] | undefined {
   return { subject, body };
 }
 
-function excerpt(text: string, query: string) {
-  const keys = tokens(query);
-  const candidates = text.split(/\n+/).flatMap(line => line.length <= 640 ? [line] : line.split(/(?<=[.!?])\s+/));
-  let best = "";
-  let score = 0;
-  for (const candidate of candidates) {
-    if (candidate.length < 12 || candidate.length > 900 || /^(source|statut|version|date)\s*[:|]/i.test(candidate)) continue;
-    const words = tokens(candidate);
-    const hits = [...keys].filter(k => words.has(k)).length;
-    if (hits > score) { best = candidate; score = hits; }
-  }
-  return score >= Math.max(1, keys.size) ? best.trim() : "";
+function explanationScore(extract: string, keys: string[]) {
+  const s = fold(extract);
+  const words = tokens(s);
+  if (!keys.every(k => words.has(k))) return 0;
+  // Une mention dans un barème ou une liste de frais ne définit pas une unité.
+  const unitsOnly = keys.every(k => k === "kva" || k === "kwh");
+  if (unitsOnly && keys.includes("kva") && !/puissance|kilovolt/.test(s)) return 0;
+  if (unitsOnly && keys.includes("kwh") && !/consomm|energie|kilowatt/.test(s)) return 0;
+  if (unitsOnly && /\d\s*k(?:va|wh)\b/.test(s)) return 0;
+  if (keys.length === 1 && keys[0] === "turpe" && !/reseau|acheminement|utilisation/.test(s)) return 0;
+  return 1 + Number(/\b(est|designe|correspond|signifie|mesure|finance|represente)\b/.test(s))
+    + Number(keys.some(k => s.startsWith(k + " ") || s.startsWith("le " + k + " ") || s.startsWith("la " + k + " ")))
+    + Number(unitsOnly && words.has("kva") && words.has("kwh"));
 }
 
 export function answer(documents: Document[], input: Question): Reply {
+  if (asksForHelp(input.question)) {
+    return message("Je peux retrouver un passage sur l’énergie des professionnels en France et citer sa fiche Courtage France avec sa date ou sa version.\n\nPosez une question, par exemple « Quelle différence entre kVA et kWh ? » ou « À quoi sert le TURPE ? »\n\nJe peux aussi préparer un brouillon à partir du playbook. Décrivez le cas sans identifiant client. Je n’envoie rien et je ne modifie pas le CRM.");
+  }
   const result = search(documents, input);
   const missing = message(result.draft
     ? "Je n’ai pas trouvé de modèle de mail validé pour ce cas dans le playbook Courtage France."
     : "Je n’ai pas trouvé de réponse dans les fiches validées de Courtage France.");
   if (!result.passages.length) return missing;
   if (result.rules.gas && !result.period) return message("À quelle date débute la période d’abonnement au gaz concernée ?");
+  const query = result.rules.gas
+    ? result.query.replace(/\b(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|\d{4})\b/g, " ")
+    : result.query;
+  const keys = [...tokens(query)];
+  if (!keys.length) return missing;
+  let best = missing;
+  let score = 0;
   for (const { source, text } of result.passages) {
     if (result.draft) {
       const draft = draftFrom(text);
       if (!draft) return missing;
       return { text: "Brouillon à relire. Complétez les champs entre crochets avant toute utilisation.", draft, sources: [source] };
     }
-    const query = result.rules.gas
-      ? result.query.replace(/\b(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre|\d{4})\b/g, " ")
-      : result.query;
-    const extract = excerpt(text, query);
-    if (!extract || !text.includes(extract) || restricted(extract) || belgium(extract)) continue;
-    if (result.rules.gas && !hasGasRates(extract)) continue;
-    if (result.rules.trv && !/2025/.test(extract)) continue;
-    return { text: extract, sources: [source] };
+    for (const line of text.split(/\n+/)) {
+      if (/^(source|statut|version|date)\s*[:|]/i.test(line)) continue;
+      const candidates = result.rules.gas || result.rules.trv ? [line] : line.split(/(?<=[.!?])\s+/);
+      for (const candidate of candidates) {
+        const extract = candidate.trim();
+        if (extract.length < 12 || extract.length > 900 || restricted(extract) || belgium(extract)) continue;
+        if (result.rules.gas && !hasGasRates(extract)) continue;
+        if (result.rules.trv && !/2025/.test(extract)) continue;
+        const rank = explanationScore(extract, keys);
+        if (rank <= score) continue;
+        score = rank;
+        best = { text: extract, sources: [source] };
+      }
+    }
   }
-  return missing;
+  return best;
 }
