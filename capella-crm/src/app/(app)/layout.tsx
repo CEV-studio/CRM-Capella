@@ -1,4 +1,5 @@
-import { hasPermission } from '@/lib/permissions';
+import { canUseHarvey, hasPermission } from '@/lib/permissions';
+import { CopilotBubble } from "@/components/copilot-bubble";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
 import { AppShell } from "@/components/app-shell";
@@ -22,5 +23,8 @@ export default async function AppLayout({
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;
-  return <AppShell profile={shellProfile}>{children}</AppShell>;
+  return <>
+    <AppShell profile={shellProfile}>{children}</AppShell>
+    {canUseHarvey(profile) && <CopilotBubble key={profile.id} />}
+  </>;
 }

@@ -50,3 +50,83 @@ select * from public.test_rls();
 ```
 
 Les 19 lignes doivent afficher `ok = true`.
+
+## Harvey · copilote commercial France pro
+
+Harvey reste désactivé sans validation de Jeremy. Le contrôle partagé
+`canUseHarvey` dans `src/lib/permissions.ts` exige un compte actif avec
+`administration` ou `crm`. Les étiquettes de profil ne donnent aucun droit.
+L’API POST `/api/harvey` vérifie de nouveau le profil. La case de contexte
+est décochée à chaque changement de page. La lecture se fait via la session
+Supabase et ses politiques RLS, sur une ligne non supprimée uniquement.
+Les échanges restent dans la mémoire de l’onglet et disparaissent au
+rechargement. Seul l’état d’ouverture va dans `sessionStorage`.
+
+### Préparer l’index local
+
+Placer l’export approuvé dans `corpus/` **à la racine Git**, à côté de
+`capella-crm/`. Depuis `capella-crm/`, exécuter `npm run harvey:index`
+après chaque changement. La commande reconstruit atomiquement
+`.harvey/index.json`, signale les fichiers ignorés et retire aussi les
+fiches supprimées. Un dossier absent produit un index vide. Garder le
+rapport local et anonymiser tout nom de pièce sensible avant partage.
+Ni l’export ni l’index ne doivent quitter la machine. Une instance sans
+index local n’a aucune couverture documentaire. Aucun stockage distant,
+aucune migration ni extension Postgres.
+
+Le script accepte les fichiers UTF-8 `.md`, `.markdown` et `.txt`.
+Utiliser une fiche par fichier. Les liens symboliques, images, fichiers
+illisibles, archives, mentions sensibles et contenus suspects sont écartés.
+Cette détection par motifs complète le filtrage humain préalable. Elle
+peut manquer un identifiant inhabituel ou exclure une fiche légitime.
+Contrôler le rapport et les fichiers avant activation.
+
+L’en-tête facultatif entre lignes `---` utilise une clé et une valeur
+simple par ligne. Le texte source reste intact. Les clés reconnues sont
+`titre`, `type` (marche, procedure, playbook), `perimetre` (fr-pro),
+`date` ou `version`, `source`, `url` officielle HTTPS pour une source
+externe, `effet`, `statut` (valide, corrige, archive), `remplace`
+(chemin relatif à corpus/ ou titre de l’ancienne fiche) et `situation`.
+Les corrections exigent `remplace`. Sans métadonnées, le titre et la
+collection viennent du texte ou du chemin. Le type est déduit du dossier
+et vaut marche par défaut. Les fiches sans date ou version explicite
+dans l’en-tête, le texte ou le nom sont écartées. Ne pas utiliser la date
+d’import comme date de référence.
+
+Le classement lexical retient au plus trois passages métier d’environ
+2 000 caractères ou une seule fiche playbook de 6 000 caractères maximum,
+choisie sur sa rubrique Situation. Les modèles restent dans ces fiches.
+Conserver les rubriques Objet et Corps dans le texte du mail validé.
+Les réponses doivent reprendre un extrait du passage cité. Le serveur
+construit la citation. Les taux de TVA gaz requièrent une pièce donnant
+les deux taux et leurs bornes, le TRVE une correction explicite. Le
+brief et les tests n’alimentent jamais l’index de travail.
+
+### Activer seulement après accord de Jeremy
+
+Les quatre variables sont réservées au serveur, sans préfixe public.
+
+| Variable | Valeur |
+| --- | --- |
+| `HARVEY_APPROVED` | `false` par défaut. Passer à `true` après validation explicite du flux et du fournisseur. |
+| `HARVEY_PROVIDER` | `openai` ou `mistral` |
+| `HARVEY_MODEL` | Identifiant du modèle approuvé prenant en charge Chat Completions et la sortie JSON |
+| `HARVEY_API_KEY` | Clé dédiée fournie après validation |
+
+Redémarrer le serveur après configuration. Aucun fournisseur de secours.
+Le serveur enverrait les [instructions exactes](./src/lib/harvey/prompt.ts)
+et un seul message JSON avec la question (1 500 caractères maximum),
+au plus quatre messages récents (rôle et texte), les passages avec
+titre, type, date ou version, source, URL et effet si présents, l’indicateur
+de brouillon et le contexte autorisé. Les échanges liés à une fiche sont
+exclus de l’historique transmis par l’interface.
+
+Le contexte prospect se limite à `stage`, `segment`, `puissance`,
+`sans_engagement`. Pour une affaire, seuls `stage`, `type_energie` et
+`sans_engagement` sont admis. Les textes libres sont exclus, les valeurs
+contrôlées. L’UUID ne sert qu’à la lecture RLS. Aucune pièce jointe, note,
+coordonnée ni identité du commercial n’est ajoutée. Ne jamais saisir de
+données identifiantes dans la question. Vérifier tout brouillon avant usage.
+
+`npm run test:harvey` teste l’indexation dans un répertoire temporaire,
+les permissions et la route avec des appels simulés, sans service distant.
