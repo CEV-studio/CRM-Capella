@@ -2,6 +2,7 @@ import { fold, restricted, belgium } from "./filters.mjs";
 import type { Question, Source } from "./types";
 
 export type Document = Source & {
+  origin?: string;
   perimetre: "fr-pro";
   statut: "valide" | "corrige" | "archive";
   situation: string;
@@ -90,7 +91,7 @@ function chunks(body: string) {
   return parts;
 }
 
-export function search(documents: Document[], input: Question) {
+export function search(documents: Document[], input: Question, includeGuidance = false) {
   const previous = input.history.filter(t => t.role === "user").at(-1)?.text;
   const current = normalizeQuestion(input.question);
   // Seule la précision de période demandée pour la TVA reprend le sujet précédent.
@@ -103,7 +104,7 @@ export function search(documents: Document[], input: Question) {
   const matches: (Passage & { score: number })[] = [];
   for (const doc of documents) {
     if (doc.perimetre !== "fr-pro" || !["valide", "corrige"].includes(doc.statut) ||
-        (!doc.date && !doc.version) || draft !== (doc.type === "playbook") ||
+        (!doc.date && !doc.version) || (draft ? doc.type !== "playbook" : !includeGuidance && doc.type === "playbook") ||
         restricted(JSON.stringify(doc)) || belgium(doc.body)) continue;
     const { titre, type, date, version, source, url, effet } = doc;
     const citation = { titre, type, date, version, source, url, effet };
@@ -112,7 +113,7 @@ export function search(documents: Document[], input: Question) {
       if (flags.unsafe || (rules.trv && !flags.corrected) || (rules.gas && !flags.rates)) continue;
       if (draft && !/^(?:Bonjour|Madame|Monsieur)\b/im.test(text)) continue;
       const terms = tokens(text);
-      const heading = tokens(draft ? doc.situation : titre);
+      const heading = tokens(doc.type === "playbook" ? doc.situation : titre);
       let score = 0;
       let matched = 0;
       for (const term of keywords) {

@@ -2,8 +2,8 @@ import "server-only";
 import { createCipheriv, createDecipheriv, publicEncrypt, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { createClient } from "@/lib/supabase/server";
-import { harveyProduction, previewCredentials } from "./preview";
-import { isGeneralPrompt } from "./general";
+import { harveyProduction } from "./preview";
+import { encodeRequest, type Evidence } from "./grounded";
 
 export function envelope(publicKey: string, ticket: string, content: string) {
   const key = randomBytes(32);
@@ -25,21 +25,21 @@ export function envelope(publicKey: string, ticket: string, content: string) {
   };
 }
 
-export async function askHermes(question: string): Promise<string | null> {
-  if (!isGeneralPrompt(question)) return null;
-  const rpc = previewCredentials() ? "harvey_preview_crm" : harveyProduction() ? "harvey_pilot_crm" : null;
-  if (!rpc) return null;
+export async function askHermes(evidence: Evidence): Promise<string | null> {
+  if (!harveyProduction()) return null;
+  const content = encodeRequest(evidence);
+  if (!content) return null;
   const client = await createClient();
   const deadline = AbortSignal.timeout(42_000);
   const exchange = async (action: "info" | "ask" | "result", ticket?: string, data?: string) => {
-    const response = await client.rpc(rpc, { action, ticket, data }).abortSignal(deadline);
+    const response = await client.rpc("harvey_pilot_crm", { action, ticket, data }).abortSignal(deadline);
     if (response.error) throw Error("Relais indisponible");
     return response.data;
   };
   const info = await exchange("info");
   if (!info?.key || info.mode !== "continuous") return null;
   const id = randomUUID();
-  const packet = envelope(info.key, id, question);
+  const packet = envelope(info.key, id, content);
   if (!(await exchange("ask", id, packet.payload))?.accepted) return null;
   while (!deadline.aborted) {
     await wait(800, undefined, { signal: deadline });

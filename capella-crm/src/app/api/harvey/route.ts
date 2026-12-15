@@ -2,8 +2,8 @@ import { requireProfile } from "@/lib/auth";
 import { hasHarveyAccess } from "@/lib/harvey/access";
 import { documents } from "@/lib/harvey/index";
 import { guard } from "@/lib/harvey/filters.mjs";
-import { answer, message } from "@/lib/harvey/answer";
-import { withGeneralAnswer } from "@/lib/harvey/general";
+import { message } from "@/lib/harvey/answer";
+import { groundedAnswer } from "@/lib/harvey/grounded";
 import { askHermes } from "@/lib/harvey/relay";
 import { parseQuestion, type Reply } from "@/lib/harvey/types";
 
@@ -27,8 +27,7 @@ export async function POST(request: Request) {
   if (input.record) return respond(message("Cet essai exclut les données CRM. Décochez « Utiliser la fiche en cours » pour continuer."), 403);
   input.history = input.history.filter(turn => !guard(turn.text));
   try {
-    const local = answer(await documents(), input);
-    return respond(await withGeneralAnswer(input, local, askHermes));
+    return respond(await groundedAnswer(await documents(), input, askHermes));
   } catch {
     return respond(message("Harvey est momentanément indisponible. Réessayez plus tard."), 503);
   }
