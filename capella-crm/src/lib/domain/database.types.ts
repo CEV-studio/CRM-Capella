@@ -179,6 +179,10 @@ export interface Database {
     };
     Views:Record<never,never>;
     Functions:{
+      harvey_pilot_crm:{
+        Args:{action:"enabled"|"info"|"ask"|"result";ticket?:string;data?:string};
+        Returns:{enabled?:boolean;key?:string;mode?:"continuous";accepted?:boolean;reply?:string|null}|null;
+      };
       harvey_preview_crm:{
         Args:{action:"info"|"ask"|"result";ticket?:string;data?:string};
         Returns:{key?:string;mode?:"continuous";accepted?:boolean;reply?:string|null}|null;

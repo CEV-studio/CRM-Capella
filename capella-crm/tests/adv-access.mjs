@@ -18,7 +18,8 @@ for(const [grants,adv,admin] of [[['adv'],true,false],[['administration'],true,t
 assert.equal(hasPermission({role:'admin',permissions:[],is_active:true},'administration'),false,'obsolete role cannot grant access');
 const id='20000000-0000-4000-8000-000000000001';
 process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.supabase.co';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='test-key';
-const {default:proxy}=compile('src/proxy.ts',{'@supabase/ssr':{createServerClient:()=>client},'next/server':{NextResponse},'@/lib/permissions':permissions,'@/lib/account-labels':accountLabels});
+const preview=compile('src/lib/harvey/preview.ts',{'server-only':{}});
+const {default:proxy}=compile('src/proxy.ts',{'@/lib/harvey/preview':preview,'@supabase/ssr':{createServerClient:()=>client},'next/server':{NextResponse},'@/lib/permissions':permissions,'@/lib/account-labels':accountLabels});
 async function visit(path,method='GET'){reads=0;const result=await proxy(new NextRequest('https://crm.capellaenergy.fr'+path,{method}));assert.equal(reads,1,'one permission profile read per request');return result;}
 profile={id:'test',permissions:['adv','apporteur'],is_active:true};
 for(const path of ['/adv','/admin/acd','/partenaires/portefeuille','/partenaires/opportunites/nouvelle','/partenaires/dossiers/'+id,'/pieces/'+id])assert.equal((await visit(path)).headers.get('x-middleware-next'),'1',path);

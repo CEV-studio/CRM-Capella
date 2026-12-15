@@ -123,7 +123,7 @@ const relay = compile("lib/harvey/relay", {
   "./general": general,
   "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers,
   "@/lib/supabase/server": {createClient:()=>assert.fail("Hors preview")},
-  "./preview":{previewCredentials:()=>null},
+  "./preview":{previewCredentials:()=>null,harveyProduction:()=>false},
 });
 const pair = crypto.generateKeyPairSync("rsa",{modulusLength:3072});
 const idRelay = crypto.randomUUID();
@@ -217,11 +217,23 @@ if (process.argv.includes("--notion-local")) {
   assert.ok(!answers.answer(index,query("Quel est le prix du gaz sur Jupiter ?")).sources.length);
 }
 const preview = compile("lib/harvey/preview", { "server-only": {} });
+let pilotEnabled = false;
+let pilotChecks = 0;
+const access = compile("lib/harvey/access", {
+  "server-only": {}, "./preview": preview, "@/lib/permissions":permissions,
+  "@/lib/supabase/server": {createClient:()=>({rpc:(name,args)=>({abortSignal:()=>{
+    assert.equal(name,"harvey_pilot_crm");
+    assert.deepEqual(args,{action:"enabled"});
+    pilotChecks++;
+    if (pilotEnabled === null) throw Error("Indisponible");
+    return {data:{enabled:pilotEnabled}};
+  }})})},
+});
 const {POST} = compile("app/api/harvey/route", {
   "@/lib/harvey/general": general, "@/lib/harvey/relay": { askHermes:unavailable },
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,
   "@/lib/harvey/types": types, "@/lib/harvey/filters.mjs": filters, "@/lib/harvey/answer": answers,
-  "@/lib/harvey/preview": preview, "@/lib/harvey/index": { documents: async () => { reads++; return docs; } },
+  "@/lib/harvey/access": access, "@/lib/harvey/index": { documents: async () => { reads++; return docs; } },
 });
 const ask = (body = {}) => POST(new Request("http://localhost/api/harvey", {
   method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ question, ...body }),
@@ -229,7 +241,37 @@ const ask = (body = {}) => POST(new Request("http://localhost/api/harvey", {
 globalThis.fetch = () => assert.fail("Appel réseau interdit");
 process.env.VERCEL_GIT_COMMIT_REF = "feat/copilote-commercial-v1";
 process.env.VERCEL_ENV = "production";
+delete process.env.HARVEY_NOTION_TOKEN;
+delete process.env.HARVEY_TEST_PUBLISHABLE_KEY;
 assert.equal((await ask()).status, 403);
+process.env.HARVEY_NOTION_TOKEN = "test";
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://habccsfgovndbyjefxps.supabase.co";
+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "test";
+assert.equal((await ask()).status, 403);
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://rmrkqtahaisuvpcevjhx.supabase.co";
+process.env.HARVEY_TEST_PUBLISHABLE_KEY = "interdit";
+assert.equal((await ask()).status, 403);
+delete process.env.HARVEY_TEST_PUBLISHABLE_KEY;
+assert.equal(pilotChecks,0);
+assert.equal((await ask()).status,403);
+pilotEnabled=null;
+assert.equal((await ask()).status,403);
+assert.equal(reads,0);
+pilotEnabled=true;
+assert.equal(await access.hasHarveyAccess(profile),true);
+assert.equal(await access.hasHarveyAccess({...profile,is_active:false}),false);
+assert.equal(await access.hasHarveyAccess({...profile,permissions:["adv"]}),false);
+assert.equal(pilotChecks,3);
+let pilotRpc;
+const pilotRelay = compile("lib/harvey/relay", {
+  "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers, "./general":general,
+  "./preview":preview, "@/lib/supabase/server": {createClient:()=>({rpc:name=>({abortSignal:()=>{
+    pilotRpc=name;
+    return {data:null};
+  }})})},
+});
+await pilotRelay.askHermes(general.generalQuestion(testQuestion));
+assert.equal(pilotRpc,"harvey_pilot_crm");
 process.env.VERCEL_ENV = "preview";
 process.env.VERCEL_GIT_COMMIT_REF = "main";
 assert.equal((await ask()).status, 403);

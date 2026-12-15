@@ -1,4 +1,5 @@
-import { canUseHarvey, hasPermission } from '@/lib/permissions';
+import { hasPermission } from '@/lib/permissions';
+import { hasHarveyAccess } from "@/lib/harvey/access";
 import { CopilotBubble } from "@/components/copilot-bubble";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
@@ -25,6 +26,6 @@ export default async function AppLayout({
     : profile;
   return <>
     <AppShell profile={shellProfile}>{children}</AppShell>
-    {canUseHarvey(profile) && <CopilotBubble key={profile.id} />}
+    {await hasHarveyAccess(profile) && <CopilotBubble key={profile.id} />}
   </>;
 }

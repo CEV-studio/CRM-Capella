@@ -1,7 +1,7 @@
 import "server-only";
 import { readNotion } from "./notion.mjs";
 import { activeDocuments } from "./documents.mjs";
-import { previewCredentials } from "./preview";
+import { harveyProduction, previewCredentials } from "./preview";
 import type { Document } from "./search";
 
 // Une instance chaude partage une seule lecture et ne publie jamais un arbre partiel.
@@ -11,7 +11,7 @@ let reading: Promise<Document[]> | undefined;
 
 export async function documents(): Promise<Document[]> {
   const token = process.env.HARVEY_NOTION_TOKEN;
-  if (!previewCredentials() || !token) throw Error("Configuration de test absente");
+  if (!token || (!previewCredentials() && !harveyProduction())) throw Error("Configuration Harvey absente");
   if (snapshot && Date.now() < refreshAt) return snapshot;
   reading ??= readNotion({ token })
     .then(({ documents }) => {

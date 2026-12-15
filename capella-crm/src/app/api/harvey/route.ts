@@ -1,7 +1,6 @@
 import { requireProfile } from "@/lib/auth";
-import { canUseHarvey } from "@/lib/permissions";
+import { hasHarveyAccess } from "@/lib/harvey/access";
 import { documents } from "@/lib/harvey/index";
-import { harveyPreview } from "@/lib/harvey/preview";
 import { guard } from "@/lib/harvey/filters.mjs";
 import { answer, message } from "@/lib/harvey/answer";
 import { withGeneralAnswer } from "@/lib/harvey/general";
@@ -14,10 +13,9 @@ const respond = (reply: Reply, status = 200) =>
 export const maxDuration = 60;
 
 export async function POST(request: Request) {
-  if (!harveyPreview()) return respond(message("Essai Harvey indisponible."), 403);
   const profile = await requireProfile();
   const denied = respond(message("Accès refusé à Harvey ou à cette fiche."), 403);
-  if (!canUseHarvey(profile)) return denied;
+  if (!await hasHarveyAccess(profile)) return denied;
   const invalid = respond(message("Demande invalide. Vérifiez votre message."), 400);
   if (request.headers.get("sec-fetch-site") === "cross-site" ||
       request.headers.get("content-type")?.split(";")[0] !== "application/json" ||
