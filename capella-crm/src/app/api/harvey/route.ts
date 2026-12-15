@@ -1,7 +1,6 @@
 import { requireProfile } from "@/lib/auth";
 import { canAccessPath, canUseHarvey } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { affaireStage, prospectStage, TYPES_ENERGIE } from "@/lib/domain/stages";
 import { guard } from "@/lib/harvey/filters.mjs";
 import { answer, configuration, message } from "@/lib/harvey/answer";
 import { parseQuestion, type RecordRef, type Reply } from "@/lib/harvey/types";
@@ -9,30 +8,13 @@ import { parseQuestion, type RecordRef, type Reply } from "@/lib/harvey/types";
 const respond = (reply: Reply, status = 200) =>
   Response.json(reply, { status, headers: { "Cache-Control": "private, no-store" } });
 
-async function readContext(ref: RecordRef) {
+async function canReadRecord(ref: RecordRef) {
   const client = await createClient();
-  // RLS de l'utilisateur sur la ligne exacte, comme dans les deux pages détail.
-  if (ref.kind === "prospect") {
-    const { data, error } = await client.from("prospects")
-      .select("stage,segment,puissance,sans_engagement")
-      .eq("id", ref.id).is("deleted_at", null).maybeSingle();
-    if (error || !data) return null;
-    return {
-      stage: prospectStage(data.stage)?.label,
-      segment: data.segment?.match(/^(?:C[1-5]|T[1-4]|TPE|PME|ETI|BT|HTA)$/i)?.[0],
-      puissance: data.puissance?.match(/^\d{1,4}(?:[.,]\d{1,2})?\s*(?:kVA|kW)?$/i)?.[0],
-      sans_engagement: data.sans_engagement,
-    };
-  }
-  const { data, error } = await client.from("affaires")
-    .select("stage,type_energie,sans_engagement")
+  // Maintenir la vérification RLS sans charger le contenu du dossier pendant l’essai.
+  const { data, error } = await client.from(ref.kind === "prospect" ? "prospects" : "affaires")
+    .select("id")
     .eq("id", ref.id).is("deleted_at", null).maybeSingle();
-  if (error || !data) return null;
-  return {
-    stage: affaireStage(data.stage)?.label,
-    type_energie: TYPES_ENERGIE.find(value => value === data.type_energie),
-    sans_engagement: data.sans_engagement,
-  };
+  return !error && data?.id === ref.id;
 }
 
 export async function POST(request: Request) {
@@ -51,14 +33,12 @@ export async function POST(request: Request) {
   if (!config) return respond(message("Le fournisseur IA de Harvey n’est pas encore activé."));
   input.history = input.history.filter(turn => !guard(turn.text));
   try {
-    let context = null;
     if (input.record) {
       const prefix = input.record.kind === "prospect" ? "/prospection/" : "/conversion/";
-      if (!canAccessPath(profile, prefix + input.record.id)) return denied;
-      context = await readContext(input.record);
-      if (!context) return denied;
+      if (!canAccessPath(profile, prefix + input.record.id) || !await canReadRecord(input.record)) return denied;
+      return respond(message("Cet essai exclut les données CRM. Décochez « Utiliser la fiche en cours » pour continuer."));
     }
-    return respond(await answer(config, input, context));
+    return respond(await answer(config, input));
   } catch {
     return respond(message("Harvey est momentanément indisponible. Réessayez plus tard."), 503);
   }

@@ -23,6 +23,7 @@ const permissions = compile("lib/permissions");
 const types = compile("lib/harvey/types");
 const search = compile("lib/harvey/search", { "./filters.mjs": filters });
 const prompt = compile("lib/harvey/prompt");
+const luna = compile("lib/harvey/luna");
 const id = "20000000-0000-4000-8000-000000000001";
 const record = { kind: "prospect", id };
 const question = "TVA sur l’abonnement gaz en France";
@@ -100,21 +101,21 @@ const client = {
     assert.ok(["prospects","affaires"].includes(table));
     return {
       select(columns) {
-        assert.equal(columns, table === "prospects" ? "stage,segment,puissance,sans_engagement" : "stage,type_energie,sans_engagement");
+        assert.equal(columns, "id");
         return this;
       },
       eq(key, value) { assert.equal(key, "id"); assert.equal(value, id); return this; },
       is(key, value) { assert.equal(key, "deleted_at"); assert.equal(value, null); return this; },
       maybeSingle() {
         reads++;
-        return { data: visible ? { stage: "Demande de facture", segment: "C1", puissance: id, type_energie: "Gaz", sans_engagement: true } : null };
+        return { data: visible ? {id} : null };
       },
     };
   },
 };
 const answers = compile("lib/harvey/answer", {
   "server-only": {}, "node:fs/promises": { readFile: async () => JSON.stringify(docs) },
-  "node:path": {join}, "./search": search, "./filters.mjs": filters, "./prompt": prompt,
+  "node:path": {join}, "./search": search, "./filters.mjs": filters, "./prompt": prompt, "./luna": luna,
 });
 const {POST} = compile("app/api/harvey/route", {
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,
@@ -126,12 +127,21 @@ const ask = (body = {}) => POST(new Request("http://localhost/api/harvey", {
 }));
 const dated = question + " en août 2025";
 const scoped = { question: dated, record, useRecord: true };
-Object.assign(process.env, { HARVEY_APPROVED: "false", HARVEY_PROVIDER: "openai", HARVEY_MODEL: "test", HARVEY_API_KEY: "test" });
-globalThis.fetch = async (_, options) => {
-  const { messages } = JSON.parse(options.body);
-  assert.equal(messages[0].content, prompt.SYSTEM);
-  payload = JSON.parse(messages[1].content);
-  return Response.json({ choices: [{message: {content: JSON.stringify({kind:"answer",index:0,extract:tax})}}] });
+Object.assign(process.env, { HARVEY_APPROVED: "false", HARVEY_PROVIDER: "openai", HARVEY_MODEL: "gpt-6-luna", HARVEY_API_KEY: "test" });
+globalThis.fetch = async (url, options) => {
+  assert.equal(url, "https://api.openai.com/v1/responses");
+  const body = JSON.parse(options.body);
+  assert.equal(body.instructions, prompt.SYSTEM);
+  assert.equal(body.store, false);
+  assert.equal(body.model, "gpt-6-luna");
+  assert.deepEqual(body.reasoning, {effort:"medium"});
+  assert.equal(body.max_output_tokens, 1200);
+  assert.equal(body.text.format.type, "json_object");
+  payload = JSON.parse(body.input);
+  assert.deepEqual(Object.keys(payload).sort(), ["draft","passage","question"]);
+  assert.deepEqual(Object.keys(payload.passage).sort(), ["text","type"]);
+  return Response.json({status:"completed",output:[{type:"reasoning"},{type:"message",role:"assistant",
+    content:[{type:"output_text",text:JSON.stringify({kind:"answer",index:0,extract:tax})}]}]});
 };
 for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
   profile.permissions = grants;
@@ -161,18 +171,21 @@ assert.match((await (await ask()).json()).text, /date/);
 assert.match((await (await ask({question:"TURPE"})).json()).text, /CRE/);
 assert.equal(payload, undefined);
 visible = true;
-const reply = await (await ask(scoped)).json();
+assert.match((await (await ask(scoped)).json()).text, /exclut les données CRM/);
+await ask({...scoped,record:{kind:"affaire",id}});
+assert.equal(payload, undefined);
+const reply = await (await ask({question:dated})).json();
 assert.match(reply.text, /^Pour cette période, le taux est de 20 %/);
 assert.equal(reply.sources[0].titre, "TVA");
 assert.equal(reply.sources[0].version, "V1");
-assert.deepEqual(payload.context, { stage:"Demande de facture", segment:"C1", sans_engagement:true });
 assert.ok(!JSON.stringify(payload).includes(id));
-await ask({...scoped,record:{kind:"affaire",id}});
-assert.equal(payload.context.type_energie, "Gaz");
-await ask({question:dated});
-assert.equal(payload.context, null);
+assert.equal(luna.outputText({status:"incomplete",output:[]}),null);
+assert.equal(luna.outputText({status:"completed",output:[{type:"message",role:"assistant",content:[{type:"refusal"}]}]}),null);
+assert.equal(luna.lunaRequest(prompt.SYSTEM,dated,{text:"é".repeat(4096),source:{type:"marche"}},false),null);
 const july = await ask({question:"31/07/2025",history:[{role:"user", text:question}]});
 assert.match((await july.json()).text, /^Pour cette période, le taux est de 5,5 %/);
+assert.equal(payload.question,"31/07/2025");
+assert.equal(payload.history,undefined);
 assert.match((await (await ask({question:"Recette de cuisine"})).json()).text, /uniquement/);
 assert.equal(reads, 3);
 const result = search.search(docs, query(question));

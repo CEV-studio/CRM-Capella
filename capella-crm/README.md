@@ -144,6 +144,33 @@ construit la citation. Les taux de TVA gaz requièrent une pièce donnant
 les deux taux et leurs bornes, le TRVE une correction explicite. Le
 brief et les tests n’alimentent jamais l’index de travail.
 
+### Essai local et inspection avant accord
+
+Depuis `capella-crm/` avec Node 24 ou 26, utiliser PowerShell.
+
+```powershell
+$env:HARVEY_APPROVED = 'false'
+$env:NEXT_TELEMETRY_DISABLED = '1'
+npm.cmd run --silent harvey:apercu
+if ($LASTEXITCODE -eq 0) { notepad.exe .\.harvey\luna-question.txt }
+npm.cmd run --silent harvey:apercu -- --mail
+if ($LASTEXITCODE -eq 0) { notepad.exe .\.harvey\luna-mail.txt }
+npm.cmd run harvey:local
+```
+
+Le serveur sur http://127.0.0.1:3186 réutilise la bulle et les refus.
+Il n'a pas d'accès applicatif au CRM, à l'index ou à OpenAI. Il ne valide
+donc pas une connexion CRM ou la qualité d’une réponse. Les deux fichiers
+privés contiennent le corps JSON de chaque requête envisagée, construit
+hors réseau. Ne pas les joindre à un ticket. Les régénérer après modification
+de l’index ou des instructions.
+
+Pour contrôler les exclusions, exécuter `& .\scripts\harvey-audit.ps1`
+dans un terminal local. Le script demande le jeton en saisie masquée puis
+exécute `npm run harvey:audit-notion`. Les motifs agrégés concernent la
+source au moment de cette lecture, sans écriture sur disque ou dans Notion.
+L’index seul ne permet pas de reconstituer les exclusions passées.
+
 ### Activer seulement après accord de Jeremy
 
 Les quatre variables sont réservées au serveur, sans préfixe public.
@@ -151,24 +178,42 @@ Les quatre variables sont réservées au serveur, sans préfixe public.
 | Variable | Valeur |
 | --- | --- |
 | `HARVEY_APPROVED` | `false` par défaut. Passer à `true` après validation explicite du flux et du fournisseur. |
-| `HARVEY_PROVIDER` | `openai` ou `mistral` |
-| `HARVEY_MODEL` | Identifiant du modèle approuvé prenant en charge Chat Completions et la sortie JSON |
+| `HARVEY_PROVIDER` | `openai` |
+| `HARVEY_MODEL` | `gpt-6-luna` |
 | `HARVEY_API_KEY` | Clé dédiée fournie après validation |
 
-Redémarrer le serveur après configuration. Aucun fournisseur de secours.
-Le serveur enverrait les [instructions exactes](./src/lib/harvey/prompt.ts)
-et un seul message JSON avec la question (1 500 caractères maximum),
-au plus quatre messages récents (rôle et texte), les passages avec
-titre, type, date ou version, source, URL et effet si présents, l’indicateur
-de brouillon et le contexte autorisé. Les échanges liés à une fiche sont
-exclus de l’historique transmis par l’interface.
+L’API du CRM utilise uniquement [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)
+avec `reasoning.effort=medium`, `store=false`, une sortie JSON et
+`max_output_tokens=1200`. L’essai exclut l’environnement Vercel Production.
+Le serveur transmettrait les [instructions](./src/lib/harvey/prompt.ts),
+la question (1 500 caractères maximum), le mode brouillon et seulement le
+type et le texte du premier passage classé. Les références sont rattachées
+localement après validation de l’extrait. Le serveur refuse la requête si
+instructions et entrée dépassent ensemble 8 192 octets UTF-8. Cette borne
+porte sur les octets, pas sur un décompte exact des jetons facturés.
 
-Le contexte prospect se limite à `stage`, `segment`, `puissance`,
-`sans_engagement`. Pour une affaire, seuls `stage`, `type_energie` et
-`sans_engagement` sont admis. Les textes libres sont exclus, les valeurs
-contrôlées. L’UUID ne sert qu’à la lecture RLS. Aucune pièce jointe, note,
-coordonnée ni identité du commercial n’est ajoutée. Ne jamais saisir de
-données identifiantes dans la question. Vérifier tout brouillon avant usage.
+L’historique peut guider la recherche sur le serveur CRM mais ne part pas
+chez le fournisseur. Si la case fiche est cochée, le serveur vérifie les
+permissions et la visibilité RLS de l’identifiant puis demande de décocher
+la case pour l’essai. Ne saisir aucune donnée client. Relire les brouillons.
+Vérifier la [politique de conservation](https://developers.openai.com/api/docs/guides/your-data)
+avant tout accord. `store=false` ne vaut pas garantie de rétention nulle.
+
+### Proposition pour une preview isolée
+
+Avant le moindre transfert, valider l’accès du compte avec Vercel Authentication
+et tester le refus sans session. Prévoir un projet de test et un Supabase de
+test indépendants, sans héritage des secrets de production. Limiter la clé
+serveur à Preview et à la branche Harvey dans Settings → Environment Variables.
+
+Après autorisation séparée, un processus de synchronisation dédié pourrait
+relire uniquement l’arborescence approuvée avec le compte Notion en lecture
+seule, appliquer les filtres et publier une version complète dans un stockage
+privé réservé à la preview. Basculer la référence de version après validation,
+conserver la précédente en cas d’échec et purger les anciennes versions selon
+la durée convenue. La route authentifiée lirait la version active côté serveur
+sans exposer le fichier, le jeton ou une URL de téléchargement au navigateur.
+Ce stockage et ce transfert ne sont pas activés.
 
 `npm run test:harvey` teste l’indexation dans un répertoire temporaire,
 les permissions et la route avec des appels simulés, sans service distant.

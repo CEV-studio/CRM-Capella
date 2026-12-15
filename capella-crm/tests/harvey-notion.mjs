@@ -83,6 +83,13 @@ try {
   assert.deepEqual(delays, [2000]);
   assert.ok([...pages.keys()].every(id => calls.includes(id)));
   const initial = await read();
+  const audit = await syncNotion({token, index: join(temp, "audit.json"), request, audit:true});
+  assert.equal(audit.excluded,4);
+  assert.equal(audit.indexed,4);
+  assert.equal(audit.reasons["Conditions internes ou partenaires"],2);
+  assert.equal(Object.values(audit.reasons).reduce((a,b) => a+b,0),4);
+  assert.deepEqual(await readdir(temp), ["index.json"]);
+  assert.equal(await read(),initial);
   assert.ok(!initial.includes(token) && !initial.includes(foreign));
   const [retained, procedure, template, reference, formation] = JSON.parse(initial);
   assert.deepEqual(retained, local);

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { belgium, belgiumMessage, fold, restricted } from "./filters.mjs";
 import { hasGasRates, search, type Document } from "./search";
 import { SYSTEM } from "./prompt";
+import { lunaRequest, outputText } from "./luna";
 import type { Question, Reply } from "./types";
 
 export function message(text: string): Reply {
@@ -28,10 +29,9 @@ function missing(draft: boolean) {
 
 export function configuration() {
   const { HARVEY_APPROVED, HARVEY_PROVIDER, HARVEY_MODEL, HARVEY_API_KEY } = process.env;
-  const endpoint = HARVEY_PROVIDER === "openai" ? "https://api.openai.com/v1/chat/completions"
-    : HARVEY_PROVIDER === "mistral" ? "https://api.mistral.ai/v1/chat/completions" : null;
-  if (HARVEY_APPROVED !== "true" || !endpoint || !HARVEY_API_KEY?.trim() || !HARVEY_MODEL?.trim()) return null;
-  return { endpoint, model: HARVEY_MODEL, key: HARVEY_API_KEY };
+  if (HARVEY_APPROVED !== "true" || process.env.VERCEL_ENV === "production" ||
+      HARVEY_PROVIDER !== "openai" || HARVEY_MODEL !== "gpt-6-luna" || !HARVEY_API_KEY?.trim()) return null;
+  return { key: HARVEY_API_KEY };
 }
 
 async function loadDocuments(): Promise<Document[]> {
@@ -96,7 +96,6 @@ export function validateAnswer(raw: string, result: ReturnType<typeof search>): 
 export async function answer(
   config: NonNullable<ReturnType<typeof configuration>>,
   input: Question,
-  context: object | null,
 ): Promise<Reply> {
   const result = search(await loadDocuments(), input);
   const { passages, draft, query, rules } = result;
@@ -105,20 +104,16 @@ export async function answer(
     return missing(draft);
   }
   if (rules.gas && !result.period) return message(questions.periode);
-  const payload = { question: input.question, history: input.history, context, passages, draft };
-  const response = await fetch(config.endpoint, {
+  const request = lunaRequest(SYSTEM, input.question, passages[0], draft);
+  if (!request) return message("La demande dépasse le plafond de l’essai. Précisez votre question.");
+  const response = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + config.key },
     redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      model: config.model, response_format: { type: "json_object" },
-      messages: [
-        { role: "system", content: SYSTEM },
-        { role: "user", content: JSON.stringify(payload) },
-      ],
-    }),
+    body: JSON.stringify(request),
   });
   if (!response.ok) throw Error("Fournisseur indisponible");
-  const responseBody = await response.json();
-  return validateAnswer(responseBody.choices[0].message.content, result);
+  const raw = outputText(await response.json());
+  if (!raw) return message("Réponse incomplète ou refusée. Aucun brouillon disponible.");
+  return validateAnswer(raw, { ...result, passages: [passages[0]] });
 }

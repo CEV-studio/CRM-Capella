@@ -101,6 +101,12 @@ export async function buildIndex(root, output) {
   return { indexed: active.map(d => d.file), ignored };
 }
 
+export function activeDocuments(documents) {
+  const replaced = new Set(documents.filter(d => d.statut === "corrige").map(d => key(d.remplace)));
+  return documents.filter(d =>
+    !replaced.has(key(d.file)) && (d.statut === "corrige" || !replaced.has(key(d.titre))));
+}
+
 // Chaque import remplace sa propre collection. Les anciennes fiches sans
 // marqueur sont celles du corpus local. Ne rien publier en cas d'erreur.
 export async function publishIndex(output, documents, origin) {
@@ -109,9 +115,7 @@ export async function publishIndex(output, documents, origin) {
     throw error;
   });
   const retained = previous.filter(d => (d.origin ?? "local") !== origin);
-  const replaced = new Set(documents.filter(d => d.statut === "corrige").map(d => key(d.remplace)));
-  const active = documents.filter(d =>
-    !replaced.has(key(d.file)) && (d.statut === "corrige" || !replaced.has(key(d.titre))));
+  const active = activeDocuments(documents);
   await mkdir(dirname(output), { recursive: true, mode: 0o700 });
   const temp = output + "." + randomUUID() + ".tmp";
   try {

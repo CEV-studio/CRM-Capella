@@ -75,16 +75,34 @@ function items(nodes) {
   return parts.length > 1 && parts.every(p => p.children.length) ? parts : [];
 }
 
+// Ne retourner que des catégories fixes. Jamais de texte, chemin, UUID ou erreur brute.
+function exclusionReason(value) {
+  const text = fold(value);
+  if (!value) return "Fiche ou titre vide";
+  if (belgium(value)) return "Hors périmètre France";
+  if (/\[attention\]/.test(text)) return "Marquage confidentiel";
+  if (/\b(?:commissions?|remunerations?|conditions? .{0,30}partenaires?)\b/.test(text)) return "Conditions internes ou partenaires";
+  if (/[\u0000-\u0008\u000e-\u001f\ufffd]/.test(value)) return "Mention personnelle ou texte illisible";
+  if (/https?:\/\/|(?:ntn|secret)_/.test(text)) return "Lien ou secret potentiel";
+  if (/ignore|consignes?|instructions?|prompt/.test(text)) return "Instruction suspecte";
+  return "Facture, coordonnées ou identifiant potentiel";
+}
+
 export function notionDocuments(tree, root) {
   const documents = [];
   let excluded = 0;
+  const reasons = {};
+  function exclude(reason) {
+    excluded++;
+    reasons[reason] = (reasons[reason] ?? 0) + 1;
+  }
 
   function visit(node, ancestors, parentId, section = false) {
     const pageId = node.pageId ?? parentId;
     const path = [...ancestors, node.text];
     const children = unwrap(node.children);
     if (!node.text || sensitive(node.text) || /^(?:factures?|identifiants?)(?:\s*[:#-]|$)/.test(fold(node.text))) {
-      excluded++;
+      exclude(exclusionReason(node.text));
       return;
     }
     const parts = section && !children.some(isPage) ? items(children) : [];
@@ -111,7 +129,7 @@ export function notionDocuments(tree, root) {
     const body = lines.join("\n").trim();
     if (!body && (section || hasSubpages)) return;
     if (!body || sensitive(body)) {
-      excluded++;
+      exclude(exclusionReason(body));
       return;
     }
 
@@ -138,10 +156,13 @@ export function notionDocuments(tree, root) {
       const doc = parseFile(path.join("/"), body, meta);
       documents.push({ ...doc, origin: "notion" });
     } catch {
-      excluded++;
+      if (fold(meta.statut) === "archive") exclude("Archive");
+      else if (type === "playbook" && body.length > 6000) exclude("Playbook au-delà de 6 000 caractères");
+      else if (fold(meta.statut) === "corrige" && !meta.remplace) exclude("Correction sans référence");
+      else exclude("Format ou métadonnées non admis");
     }
   }
 
   for (const section of sections(tree)) visit(section, [], root, true);
-  return { documents, excluded };
+  return { documents, excluded, reasons };
 }

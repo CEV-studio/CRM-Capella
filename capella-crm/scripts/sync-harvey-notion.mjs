@@ -1,6 +1,6 @@
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
-import { publishIndex } from "./index-harvey.mjs";
+import { activeDocuments, publishIndex } from "./index-harvey.mjs";
 import { notionDocuments } from "./harvey-notion-documents.mjs";
 
 const root = "4309137c-d101-81c7-9807-c8b49517d3c2";
@@ -107,18 +107,28 @@ async function readTree(token, request, sleep) {
   return children(root);
 }
 
-export async function syncNotion({ token, index = output, request = fetch, sleep = wait }) {
+export async function syncNotion({ token, index = output, request = fetch, sleep = wait, audit = false }) {
   check(typeof token === "string" && token.trim() && !/\s/.test(token));
   const tree = await readTree(token, request, sleep);
-  const { documents, excluded } = notionDocuments(tree, root);
+  const { documents, excluded, reasons } = notionDocuments(tree, root);
+  if (audit) {
+    const indexed = activeDocuments(documents).length;
+    const replaced = documents.length - indexed;
+    if (replaced) reasons["Fiche remplacée"] = replaced;
+    return { indexed, excluded: excluded + replaced, reasons };
+  }
   const active = await publishIndex(index, documents, "notion");
   return { indexed: active.length, excluded: excluded + documents.length - active.length };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const { indexed, excluded } = await syncNotion({ token: process.env.HARVEY_NOTION_TOKEN });
-    console.log("Fiches indexées : %d\nFiches exclues : %d", indexed, excluded);
+    const audit = process.argv.includes("--audit");
+    const { indexed, excluded, reasons } = await syncNotion({ token: process.env.HARVEY_NOTION_TOKEN, audit });
+    if (audit) {
+      console.log("Fiches admissibles : %d\nFiches exclues : %d", indexed, excluded);
+      for (const [label, count] of Object.entries(reasons)) console.log("%s : %d", label, count);
+    } else console.log("Fiches indexées : %d\nFiches exclues : %d", indexed, excluded);
   } catch {
     // Les erreurs réseau peuvent contenir des URL, en-têtes ou corps de réponse.
     console.error("Synchronisation impossible. Index inchangé.");
