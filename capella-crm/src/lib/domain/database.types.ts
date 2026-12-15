@@ -179,6 +179,10 @@ export interface Database {
     };
     Views:Record<never,never>;
     Functions:{
+      harvey_preview_crm:{
+        Args:{action:"info"|"ask"|"result";ticket?:string;data?:string};
+        Returns:{key?:string;mode?:"probe"|"once";accepted?:boolean;reply?:string|null}|null;
+      };
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};
       set_profile_permissions:{Args:{p_id:string;p_permissions:string[]};Returns:undefined};
       has_permission:{Args:{p_permission:string};Returns:boolean};

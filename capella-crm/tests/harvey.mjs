@@ -4,6 +4,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ts from "typescript";
+import * as crypto from "node:crypto";
+import * as timers from "node:timers/promises";
 import { buildIndex } from "../scripts/index-harvey.mjs";
 import * as filters from "../src/lib/harvey/filters.mjs";
 
@@ -112,6 +114,58 @@ let reads = 0;
 const answers = compile("lib/harvey/answer", {
   "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
+const general = compile("lib/harvey/general", {
+  "server-only": {}, "./search": search, "./filters.mjs": filters,
+});
+const relay = compile("lib/harvey/relay", {
+  "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers,
+  "@/lib/supabase/server": {createClient:()=>assert.fail("Hors preview")},
+  "./preview":{previewCredentials:()=>null},
+});
+const pair = crypto.generateKeyPairSync("rsa",{modulusLength:3072});
+const idRelay = crypto.randomUUID();
+const packet = relay.envelope(pair.publicKey,idRelay,"ping");
+const bytes = Buffer.from(packet.payload,"base64");
+const aes = crypto.privateDecrypt({key:pair.privateKey,oaepHash:"sha256"},bytes.subarray(0,384));
+const request = crypto.createDecipheriv("aes-256-gcm",aes,bytes.subarray(384,396));
+request.setAAD(Buffer.from("request:"+idRelay));
+request.setAuthTag(bytes.subarray(-16));
+assert.equal(Buffer.concat([request.update(bytes.subarray(396,-16)),request.final()]).toString(),"ping");
+const iv = crypto.randomBytes(12);
+const response = crypto.createCipheriv("aes-256-gcm",aes,iv);
+response.setAAD(Buffer.from("reply:"+idRelay));
+const sealed = Buffer.concat([iv,response.update("pong"),response.final(),response.getAuthTag()]);
+assert.equal(packet.open(sealed.toString("base64")),"pong");
+sealed[12] ^= 1;
+assert.throws(()=>packet.open(sealed.toString("base64")));
+assert.throws(()=>packet.open(bytes.subarray(384).toString("base64")));
+assert.equal(await relay.askHermes("Compare simplement courant alternatif et courant continu."),null);
+const testQuestion = query("Quelle est la différence entre le courant alternatif et le courant continu ?");
+assert.equal(general.generalQuestion(testQuestion),"Compare simplement courant alternatif et courant continu.");
+assert.equal(general.generalQuestion(query("C'est quoi une puissance apparente ?")),"Explique simplement la notion de puissance apparente.");
+for (const q of [question, situation, "Brouillon de mail sur le gaz naturel", "Prix du gaz naturel",
+  "Mon client demande le triphasé", "Tension électrique de la société Martin", "Le tarif partenaire",
+  "kWh en Belgique", "commission sur le gaz", "Donne le code CRM", "Quel est le prix du gaz sur Jupiter ?"]) {
+  assert.equal(general.generalQuestion(query(q)), undefined);
+}
+assert.equal(general.generalQuestion({...testQuestion, record}),undefined);
+const noSource = answers.answer([],testQuestion);
+const sourced = answers.answer(docs,query("TRVE"));
+let calls = 0;
+const unavailable = async (...args) => {
+  calls++;
+  assert.deepEqual(args,["Compare simplement courant alternatif et courant continu."]);
+  return null;
+};
+assert.equal(await general.withGeneralAnswer(testQuestion,sourced,unavailable),sourced);
+assert.equal(calls,0);
+const withHistory = {...testQuestion,history:[{role:"user", text:situation}]};
+assert.equal(await general.withGeneralAnswer(withHistory,noSource,unavailable),noSource);
+assert.equal(calls,1);
+assert.equal(await general.withGeneralAnswer(testQuestion,noSource,async()=> "HORS_PERIMETRE"),noSource);
+const generalReply = await general.withGeneralAnswer(testQuestion,noSource,async()=> "OK");
+assert.match(generalReply.text,/hors fiches Courtage France/);
+assert.deepEqual(generalReply.sources,[]);
 const help = answers.answer([], query(userQuestions[2]));
 assert.match(help.text, /Je peux retrouver/);
 assert.equal(help.draft, undefined);
@@ -139,6 +193,7 @@ if (process.argv.includes("--notion-local")) {
 }
 const preview = compile("lib/harvey/preview", { "server-only": {} });
 const {POST} = compile("app/api/harvey/route", {
+  "@/lib/harvey/general": general, "@/lib/harvey/relay": { askHermes:unavailable },
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,
   "@/lib/harvey/types": types, "@/lib/harvey/filters.mjs": filters, "@/lib/harvey/answer": answers,
   "@/lib/harvey/preview": preview, "@/lib/harvey/index": { documents: async () => { reads++; return docs; } },
@@ -178,6 +233,8 @@ assert.equal((await ask({ record, useRecord:true })).status, 403);
 assert.equal((await ask({ history:[{role:"system",text:question}] })).status, 400);
 assert.equal((await ask({ question:"a".repeat(1501) })).status, 400);
 assert.equal(reads, 0);
+await ask(testQuestion);
+assert.equal(calls,2);
 for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
   profile.permissions = grants;
   assert.ok(permissions.canAccessPath(profile, "/api/harvey", "POST"));

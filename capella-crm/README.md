@@ -157,8 +157,24 @@ branche `feat/copilote-commercial-v1`. Créer ensuite une preview manuelle.
 - `HARVEY_NOTION_TOKEN` contient le secret de la connexion Notion dédiée à la
   lecture seule de Courtage France. Le renseigner comme variable sensible.
 
-Aucune clé IA n’est utilisée. Laisser `HARVEY_APPROVED=false`. Les fichiers
+Laisser `HARVEY_APPROVED=false`. La route ne lit aucune clé IA. Les fichiers
 locaux et la commande de prévisualisation Luna sont indépendants de la route.
+
+#### Essai Hermes sur la preview
+
+L’essai est désactivé par défaut. La réponse issue du playbook ou d’une fiche
+reste prioritaire. En l’absence de source, seul le test de comparaison entre
+courant alternatif et courant continu est autorisé par le relais. Il utilise
+uniquement une question reformulée à partir de termes publics. Aucun extrait,
+identifiant ou historique n’est inclus. La réponse générale est signalée comme
+extérieure aux fiches et ne porte pas de citation.
+
+Le projet Supabase de test relaie des messages chiffrés entre le serveur CRM
+et le profil VPS `capella-harvey-preview`. Le mode `probe` ne transmet qu’un
+signal de contrôle. Le mode `once` autorise un essai unique avec ChatGPT.
+Le relais revient à `off` dès l’acceptation d’une demande. Le processus temporaire
+du VPS se termine après une demande ou quatre minutes d’attente. En cas d’échec
+ou d’indisponibilité, le CRM conserve sa réponse locale.
 
 La première question autorisée déclenche la lecture des cinq sections.
 Chaque instance garde le dernier index complet en mémoire pendant quinze
