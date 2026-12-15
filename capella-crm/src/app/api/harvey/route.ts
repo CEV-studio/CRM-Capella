@@ -1,23 +1,18 @@
 import { requireProfile } from "@/lib/auth";
-import { canAccessPath, canUseHarvey } from "@/lib/permissions";
-import { createClient } from "@/lib/supabase/server";
+import { canUseHarvey } from "@/lib/permissions";
+import { documents } from "@/lib/harvey/index";
+import { harveyPreview } from "@/lib/harvey/preview";
 import { guard } from "@/lib/harvey/filters.mjs";
-import { answer, configuration, message } from "@/lib/harvey/answer";
-import { parseQuestion, type RecordRef, type Reply } from "@/lib/harvey/types";
+import { answer, message } from "@/lib/harvey/answer";
+import { parseQuestion, type Reply } from "@/lib/harvey/types";
 
 const respond = (reply: Reply, status = 200) =>
   Response.json(reply, { status, headers: { "Cache-Control": "private, no-store" } });
 
-async function canReadRecord(ref: RecordRef) {
-  const client = await createClient();
-  // Maintenir la vérification RLS sans charger le contenu du dossier pendant l’essai.
-  const { data, error } = await client.from(ref.kind === "prospect" ? "prospects" : "affaires")
-    .select("id")
-    .eq("id", ref.id).is("deleted_at", null).maybeSingle();
-  return !error && data?.id === ref.id;
-}
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
+  if (!harveyPreview()) return respond(message("Essai Harvey indisponible."), 403);
   const profile = await requireProfile();
   const denied = respond(message("Accès refusé à Harvey ou à cette fiche."), 403);
   if (!canUseHarvey(profile)) return denied;
@@ -29,16 +24,10 @@ export async function POST(request: Request) {
   if (!input) return invalid;
   const blocked = guard(input.question);
   if (blocked) return respond(message(blocked));
-  const config = configuration();
-  if (!config) return respond(message("Le fournisseur IA de Harvey n’est pas encore activé."));
+  if (input.record) return respond(message("Cet essai exclut les données CRM. Décochez « Utiliser la fiche en cours » pour continuer."), 403);
   input.history = input.history.filter(turn => !guard(turn.text));
   try {
-    if (input.record) {
-      const prefix = input.record.kind === "prospect" ? "/prospection/" : "/conversion/";
-      if (!canAccessPath(profile, prefix + input.record.id) || !await canReadRecord(input.record)) return denied;
-      return respond(message("Cet essai exclut les données CRM. Décochez « Utiliser la fiche en cours » pour continuer."));
-    }
-    return respond(await answer(config, input));
+    return respond(answer(await documents(), input));
   } catch {
     return respond(message("Harvey est momentanément indisponible. Réessayez plus tard."), 503);
   }

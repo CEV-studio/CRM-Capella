@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import { Logotype } from "@/components/brand";
 import { LoginForm } from "./login-form";
+import { harveyPreview } from "@/lib/harvey/preview";
 
 export const metadata = { title: "Connexion — Capella CRM" };
+export const dynamic = "force-dynamic";
 
 export default function ConnexionPage() {
   return (
@@ -18,7 +20,7 @@ export default function ConnexionPage() {
           <h1 className="font-display text-3xl font-semibold text-navy-900 sm:text-4xl">Connexion</h1>
           <p className="mt-2 mb-7 text-sm leading-6 text-grey-brand">Connectez-vous avec votre compte professionnel.</p>
           <Suspense fallback={<div className="min-h-52" aria-busy="true" />}>
-            <LoginForm />
+            <LoginForm preview={harveyPreview()} />
           </Suspense>
           <p className="mt-7 border-t border-navy-200 pt-5 text-sm leading-6 text-grey-brand">
             Mot de passe oublié ? Demandez à Jeremy de le réinitialiser.

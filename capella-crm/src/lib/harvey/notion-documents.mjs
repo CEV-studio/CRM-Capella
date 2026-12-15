@@ -1,5 +1,5 @@
-import { parseFile } from "./index-harvey.mjs";
-import { belgium, fold, restricted } from "../src/lib/harvey/filters.mjs";
+import { parseFile } from "./documents.mjs";
+import { belgium, fold, restricted } from "./filters.mjs";
 
 const isPage = node => node.type === "child_page";
 const isToggle = node => node.type === "toggle" && node.children.length > 0;
@@ -139,6 +139,10 @@ export function notionDocuments(tree, root) {
     const source = ["Notion", ...path.slice(0, -1), attribution].filter(Boolean).join(" · ");
     const situation = field(rows, /^(?:situation|cas d'usage|quand l'utiliser)$/);
     const status = field(rows, /^statut$/);
+    if (status && !/^(?:corrige|archive|valide)$/.test(fold(status))) {
+      exclude("Statut non validé");
+      return;
+    }
     const url = "https://www.notion.so/" + pageId.replaceAll("-", "");
     const meta = {
       titre: node.text, type, source,
@@ -148,7 +152,7 @@ export function notionDocuments(tree, root) {
       date: field(rows, /^(?:date|date de publication|mise a jour)$/),
       version: field(rows, /^version$/) || "Notion " + edited.slice(0, 10),
       effet: effectiveDate(rows),
-      statut: status && /^(?:corrige|archive|valide)$/.test(fold(status)) ? status : "valide",
+      statut: status || "valide",
       remplace: field(rows, /^remplace$/),
       situation: type === "playbook" ? situation || node.text : undefined,
     };

@@ -22,8 +22,6 @@ function compile(file, imports = {}) {
 const permissions = compile("lib/permissions");
 const types = compile("lib/harvey/types");
 const search = compile("lib/harvey/search", { "./filters.mjs": filters });
-const prompt = compile("lib/harvey/prompt");
-const luna = compile("lib/harvey/luna");
 const id = "20000000-0000-4000-8000-000000000001";
 const record = { kind: "prospect", id };
 const question = "TVA sur l’abonnement gaz en France";
@@ -82,7 +80,7 @@ try {
   await rm(temp, { recursive: true, force: true });
 }
 assert.equal(search.search(docs, query("TRVE")).passages[0].source.titre, "Correction");
-assert.equal(search.search(docs, query(situation)).passages[0].source.type, "playbook");
+assert.equal(search.search(docs, query(situation)).passages.length, 0); // Pas de mail dans cette fiche.
 assert.equal(search.search(docs, query("Brouillon de mail TURPE")).passages.length, 0);
 assert.equal(search.search(docs, query("TURPE")).passages.length, 0);
 assert.equal(search.search(docs.map(d => ({...d, statut: "valide"})), query("TRVE")).passages.length, 0);
@@ -93,103 +91,73 @@ assert.equal(search.gasPeriod("2025"), undefined);
 assert.equal(search.hasGasRates(tax.replace("5,5 %", "20 %")), false);
 
 let profile = { permissions: ["crm"], is_active: true };
-let visible = false;
 let reads = 0;
-let payload;
-const client = {
-  from(table) {
-    assert.ok(["prospects","affaires"].includes(table));
-    return {
-      select(columns) {
-        assert.equal(columns, "id");
-        return this;
-      },
-      eq(key, value) { assert.equal(key, "id"); assert.equal(value, id); return this; },
-      is(key, value) { assert.equal(key, "deleted_at"); assert.equal(value, null); return this; },
-      maybeSingle() {
-        reads++;
-        return { data: visible ? {id} : null };
-      },
-    };
-  },
-};
 const answers = compile("lib/harvey/answer", {
-  "server-only": {}, "node:fs/promises": { readFile: async () => JSON.stringify(docs) },
-  "node:path": {join}, "./search": search, "./filters.mjs": filters, "./prompt": prompt, "./luna": luna,
+  "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
+const preview = compile("lib/harvey/preview", { "server-only": {} });
 const {POST} = compile("app/api/harvey/route", {
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,
-  "@/lib/supabase/server": { createClient: () => client }, "@/lib/domain/stages": compile("lib/domain/stages"),
   "@/lib/harvey/types": types, "@/lib/harvey/filters.mjs": filters, "@/lib/harvey/answer": answers,
+  "@/lib/harvey/preview": preview, "@/lib/harvey/index": { documents: async () => { reads++; return docs; } },
 });
 const ask = (body = {}) => POST(new Request("http://localhost/api/harvey", {
-  method: "POST", headers: {"content-type": "application/json"}, body: JSON.stringify({ question, ...body }),
+  method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ question, ...body }),
 }));
-const dated = question + " en août 2025";
-const scoped = { question: dated, record, useRecord: true };
-Object.assign(process.env, { HARVEY_APPROVED: "false", HARVEY_PROVIDER: "openai", HARVEY_MODEL: "gpt-6-luna", HARVEY_API_KEY: "test" });
-globalThis.fetch = async (url, options) => {
-  assert.equal(url, "https://api.openai.com/v1/responses");
-  const body = JSON.parse(options.body);
-  assert.equal(body.instructions, prompt.SYSTEM);
-  assert.equal(body.store, false);
-  assert.equal(body.model, "gpt-6-luna");
-  assert.deepEqual(body.reasoning, {effort:"medium"});
-  assert.equal(body.max_output_tokens, 1200);
-  assert.equal(body.text.format.type, "json_object");
-  payload = JSON.parse(body.input);
-  assert.deepEqual(Object.keys(payload).sort(), ["draft","passage","question"]);
-  assert.deepEqual(Object.keys(payload.passage).sort(), ["text","type"]);
-  return Response.json({status:"completed",output:[{type:"reasoning"},{type:"message",role:"assistant",
-    content:[{type:"output_text",text:JSON.stringify({kind:"answer",index:0,extract:tax})}]}]});
-};
-for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
-  profile.permissions = grants;
-  assert.ok(permissions.canAccessPath(profile, "/api/harvey", "POST"));
-  assert.match((await (await ask(scoped)).json()).text, /pas encore activé/);
-}
+globalThis.fetch = () => assert.fail("Appel réseau interdit");
+process.env.VERCEL_GIT_COMMIT_REF = "feat/copilote-commercial-v1";
+process.env.VERCEL_ENV = "production";
+assert.equal((await ask()).status, 403);
+process.env.VERCEL_ENV = "preview";
+process.env.VERCEL_GIT_COMMIT_REF = "main";
+assert.equal((await ask()).status, 403);
+process.env.VERCEL_GIT_COMMIT_REF = "feat/copilote-commercial-v1";
+process.env.HARVEY_TEST_PUBLISHABLE_KEY = "sb_publishable_test";
+delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+assert.ok(preview.previewCredentials());
+process.env.NEXT_PUBLIC_SUPABASE_URL = "interdit";
+assert.equal(preview.previewCredentials(), null);
+delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 for (const grants of [["adv"], ["apporteur"], ["equipe"], []]) {
   profile.permissions = grants;
-  assert.equal((await ask(scoped)).status, 403);
+  assert.equal((await ask()).status, 403);
 }
 profile = { permissions: ["crm"], is_active: false };
-assert.equal((await ask(scoped)).status, 403);
+assert.equal((await ask()).status, 403);
 profile.is_active = true;
+profile.must_change_password = true;
+assert.equal((await ask()).status, 403);
+profile.must_change_password = false;
 assert.match((await (await ask({question:"Et en Belgique ?"})).json()).text, /Belgique/);
-process.env.HARVEY_APPROVED = "true";
-process.env.HARVEY_API_KEY = "";
-assert.match((await (await ask(scoped)).json()).text, /pas encore activé/);
-process.env.HARVEY_API_KEY = "test";
 assert.equal((await ask({ record })).status, 400);
-assert.equal((await ask({ ...scoped, record: {...record,id:"xxx"} })).status, 400);
+assert.equal((await ask({ record, useRecord:true })).status, 403);
 assert.equal((await ask({ history:[{role:"system",text:question}] })).status, 400);
 assert.equal((await ask({ question:"a".repeat(1501) })).status, 400);
 assert.equal(reads, 0);
-assert.equal((await ask(scoped)).status, 403);
-assert.equal(reads, 1);
-assert.match((await (await ask()).json()).text, /date/);
-assert.match((await (await ask({question:"TURPE"})).json()).text, /CRE/);
-assert.equal(payload, undefined);
-visible = true;
-assert.match((await (await ask(scoped)).json()).text, /exclut les données CRM/);
-await ask({...scoped,record:{kind:"affaire",id}});
-assert.equal(payload, undefined);
-const reply = await (await ask({question:dated})).json();
-assert.match(reply.text, /^Pour cette période, le taux est de 20 %/);
-assert.equal(reply.sources[0].titre, "TVA");
-assert.equal(reply.sources[0].version, "V1");
-assert.ok(!JSON.stringify(payload).includes(id));
-assert.equal(luna.outputText({status:"incomplete",output:[]}),null);
-assert.equal(luna.outputText({status:"completed",output:[{type:"message",role:"assistant",content:[{type:"refusal"}]}]}),null);
-assert.equal(luna.lunaRequest(prompt.SYSTEM,dated,{text:"é".repeat(4096),source:{type:"marche"}},false),null);
-const july = await ask({question:"31/07/2025",history:[{role:"user", text:question}]});
-assert.match((await july.json()).text, /^Pour cette période, le taux est de 5,5 %/);
-assert.equal(payload.question,"31/07/2025");
-assert.equal(payload.history,undefined);
-assert.match((await (await ask({question:"Recette de cuisine"})).json()).text, /uniquement/);
-assert.equal(reads, 3);
-const result = search.search(docs, query(question));
-for (const raw of [{kind:"answer",index:5,extract:tax},{kind:"answer",index:0,extract:trv},{kind:"answer",index:0,extract:"5,5 %"}]) {
-  assert.equal(answers.validateAnswer(JSON.stringify(raw), result).sources.length, 0);
+for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
+  profile.permissions = grants;
+  assert.ok(permissions.canAccessPath(profile, "/api/harvey", "POST"));
+  assert.match((await (await ask()).json()).text, /date/);
 }
-console.log("PASS Harvey — index local, exclusions, corrections, recherche, consentement, permissions, activation, envoi simulé et citations");
+const reply = await ask({question:question + " en août 2025"});
+assert.equal(reply.headers.get("Cache-Control"),"private, no-store");
+const data = await reply.json();
+assert.equal(data.text,tax);
+assert.equal(data.sources[0].titre,"TVA");
+assert.equal(data.sources[0].version,"V1");
+assert.equal((await (await ask({question:"TRVE"})).json()).text,trv);
+for (const q of ["TURPE", "Le prix du gaz sur Jupiter", situation]) {
+  assert.deepEqual((await (await ask({question:q})).json()).sources,[]);
+}
+const template = docs.find(d=>d.type==="playbook");
+template.body = "Objet : [Objet]\nBonjour,\n[Texte du modèle]\nCordialement,\nNote : [Note]";
+const mail = await (await ask({question:situation})).json();
+assert.equal(mail.sources[0].type,"playbook");
+assert.equal(mail.draft.subject,"[Objet]");
+assert.match(mail.draft.body,/\[Signature\]/);
+assert.doesNotMatch(mail.draft.body,/Note/);
+template.body += "\nBonjour,\n[Autre modèle]";
+assert.equal((await (await ask({question:situation})).json()).draft,undefined);
+console.log("PASS Harvey — droits CRM, séparation de la preview, extraits, modèles et refus sans IA");

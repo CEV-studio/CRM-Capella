@@ -9,10 +9,11 @@ export type Document = Source & {
 };
 
 export type Passage = { source: Source; text: string };
-const stop = new Set("que quoi qui quel quelle quels quelles est sont comment pour dans les une des aux sur ses du avec par cette ces puis dois mon mes nous vous faire peux client pro professionnel france mail email brouillon redige ecrire".split(" "));
+const stop = new Set("que quoi qui quel quelle quels quelles est sont comment pour dans les une des aux sur ses du avec par cette ces puis dois mon mes nous vous faire peux client pro professionnel france mail email courriel brouillon redige ecrire prepare modele moi aide explique expliquez donner veux sais savoir fait concernant cas situation playbook merci besoin".split(" "));
 
-function tokens(value: string) {
+export function tokens(value: string): Set<string> {
   const words = fold(value).replace(/\btrve?\b/g, "tarif reglemente").replace(/\belec\b/g, "electricite")
+    .replace(/\b(?:envoye|fourni|transmis|recu|manque|manquante?s?|demander|rediger|envoyer|obtenir|suivant|veux|son|plus|quand|definir|definition|signifie|sert|entreprise|aussi|cela|celui|donne|rapport|peut)\b/g, " ")
     .match(/[a-z0-9]{3,}/g) ?? [];
   return new Set(words.filter((w: string) => !stop.has(w)).map((w: string) => w.replace(/s$/, "")));
 }
@@ -85,19 +86,24 @@ export function search(documents: Document[], input: Question) {
     for (const text of draft ? [doc.body] : chunks(doc.body)) {
       const flags = verifiedRules(doc, text);
       if (flags.unsafe || (rules.trv && !flags.corrected) || (rules.gas && !flags.rates)) continue;
-      const terms = tokens(draft ? doc.situation : text);
+      if (draft && !/^(?:Bonjour|Madame|Monsieur)\b/im.test(text)) continue;
+      const terms = tokens(text);
       const heading = tokens(draft ? doc.situation : titre);
       let score = 0;
+      let matched = 0;
       for (const term of keywords) {
+        if (terms.has(term) || heading.has(term)) matched++;
         if (terms.has(term)) score += 1;
         if (heading.has(term)) score += 2;
       }
-      if (!score || (draft && !doc.situation)) continue;
+      if (!score || (draft && (!doc.situation || matched < Math.max(1, Math.ceil(keywords.size * 0.65))))) continue;
       if (doc.statut === "corrige") score += 1;
       matches.push({ source: citation, text, score });
     }
   }
-  const passages = matches.sort((a, b) => b.score - a.score).slice(0, draft ? 1 : 3)
+  matches.sort((a, b) => b.score - a.score);
+  if (draft && matches.length > 1 && matches[0].score === matches[1].score) matches.length = 0;
+  const passages = matches.slice(0, draft ? 1 : 3)
     .map(({source, text}) => ({source, text}));
   return { passages, draft, rules, query, period: gasPeriod(current) ?? gasPeriod(query) };
 }

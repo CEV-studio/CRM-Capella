@@ -53,12 +53,10 @@ Les 19 lignes doivent afficher `ok = true`.
 
 ## Harvey · copilote commercial France pro
 
-Harvey reste désactivé sans validation de Jeremy. Le contrôle partagé
+La route de test fonctionne uniquement en Preview sur `feat/copilote-commercial-v1`. Le contrôle partagé
 `canUseHarvey` dans `src/lib/permissions.ts` exige un compte actif avec
 `administration` ou `crm`. Les étiquettes de profil ne donnent aucun droit.
-L’API POST `/api/harvey` vérifie de nouveau le profil. La case de contexte
-est décochée à chaque changement de page. La lecture se fait via la session
-Supabase et ses politiques RLS, sur une ligne non supprimée uniquement.
+L’API POST `/api/harvey` vérifie de nouveau le profil. Une demande liée à une fiche est refusée avant toute lecture de dossier.
 Les échanges restent dans la mémoire de l’onglet et disparaissent au
 rechargement. Seul l’état d’ouverture va dans `sessionStorage`.
 
@@ -144,76 +142,34 @@ construit la citation. Les taux de TVA gaz requièrent une pièce donnant
 les deux taux et leurs bornes, le TRVE une correction explicite. Le
 brief et les tests n’alimentent jamais l’index de travail.
 
-### Essai local et inspection avant accord
+### Preview privée sans fournisseur IA
 
-Depuis `capella-crm/` avec Node 24 ou 26, utiliser PowerShell.
+Laisser la protection Vercel active et le déploiement Git automatique de cette
+branche désactivé. Utiliser uniquement le projet Supabase de test
+`capella-harvey-preview`. Le serveur refuse les variables Supabase du CRM.
+Seuls la connexion de test, le lanceur avec la bulle, la déconnexion et
+`/api/harvey` sont ouverts par le proxy de cette preview.
 
-```powershell
-$env:HARVEY_APPROVED = 'false'
-$env:NEXT_TELEMETRY_DISABLED = '1'
-npm.cmd run --silent harvey:apercu
-if ($LASTEXITCODE -eq 0) { notepad.exe .\.harvey\luna-question.txt }
-npm.cmd run --silent harvey:apercu -- --mail
-if ($LASTEXITCODE -eq 0) { notepad.exe .\.harvey\luna-mail.txt }
-npm.cmd run harvey:local
-```
+Dans Vercel, limiter les deux variables serveur suivantes à Preview et à la
+branche `feat/copilote-commercial-v1`. Créer ensuite une preview manuelle.
 
-Le serveur sur http://127.0.0.1:3186 réutilise la bulle et les refus.
-Il n'a pas d'accès applicatif au CRM, à l'index ou à OpenAI. Il ne valide
-donc pas une connexion CRM ou la qualité d’une réponse. Les deux fichiers
-privés contiennent le corps JSON de chaque requête envisagée, construit
-hors réseau. Ne pas les joindre à un ticket. Les régénérer après modification
-de l’index ou des instructions.
+- `HARVEY_TEST_PUBLISHABLE_KEY` contient la clé publiable du projet de test.
+- `HARVEY_NOTION_TOKEN` contient le secret de la connexion Notion dédiée à la
+  lecture seule de Courtage France. Le renseigner comme variable sensible.
 
-Pour contrôler les exclusions, exécuter `& .\scripts\harvey-audit.ps1`
-dans un terminal local. Le script demande le jeton en saisie masquée puis
-exécute `npm run harvey:audit-notion`. Les motifs agrégés concernent la
-source au moment de cette lecture, sans écriture sur disque ou dans Notion.
-L’index seul ne permet pas de reconstituer les exclusions passées.
+Aucune clé IA n’est utilisée. Laisser `HARVEY_APPROVED=false`. Les fichiers
+locaux et la commande de prévisualisation Luna sont indépendants de la route.
 
-### Activer seulement après accord de Jeremy
+La première question autorisée déclenche la lecture des cinq sections.
+Chaque instance garde le dernier index complet en mémoire pendant quinze
+minutes avant de le rafraîchir. Après un échec, elle réessaie une minute
+plus tard si elle a encore un index. Une instance froide sans index refuse
+de répondre si la lecture échoue. Aucun index local ne fait partie du build.
 
-Les quatre variables sont réservées au serveur, sans préfixe public.
+Harvey restitue un extrait de la fiche avec sa source et sa date ou version.
+La date d’effet est distincte de la version Notion. Un modèle ambigu ou
+incomplet peut entraîner un refus. Le commercial doit relire le brouillon
+et compléter les champs entre crochets. Harvey ne peut rien envoyer.
 
-| Variable | Valeur |
-| --- | --- |
-| `HARVEY_APPROVED` | `false` par défaut. Passer à `true` après validation explicite du flux et du fournisseur. |
-| `HARVEY_PROVIDER` | `openai` |
-| `HARVEY_MODEL` | `gpt-6-luna` |
-| `HARVEY_API_KEY` | Clé dédiée fournie après validation |
-
-L’API du CRM utilise uniquement [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)
-avec `reasoning.effort=medium`, `store=false`, une sortie JSON et
-`max_output_tokens=1200`. L’essai exclut l’environnement Vercel Production.
-Le serveur transmettrait les [instructions](./src/lib/harvey/prompt.ts),
-la question (1 500 caractères maximum), le mode brouillon et seulement le
-type et le texte du premier passage classé. Les références sont rattachées
-localement après validation de l’extrait. Le serveur refuse la requête si
-instructions et entrée dépassent ensemble 8 192 octets UTF-8. Cette borne
-porte sur les octets, pas sur un décompte exact des jetons facturés.
-
-L’historique peut guider la recherche sur le serveur CRM mais ne part pas
-chez le fournisseur. Si la case fiche est cochée, le serveur vérifie les
-permissions et la visibilité RLS de l’identifiant puis demande de décocher
-la case pour l’essai. Ne saisir aucune donnée client. Relire les brouillons.
-Vérifier la [politique de conservation](https://developers.openai.com/api/docs/guides/your-data)
-avant tout accord. `store=false` ne vaut pas garantie de rétention nulle.
-
-### Proposition pour une preview isolée
-
-Avant le moindre transfert, valider l’accès du compte avec Vercel Authentication
-et tester le refus sans session. Prévoir un projet de test et un Supabase de
-test indépendants, sans héritage des secrets de production. Limiter la clé
-serveur à Preview et à la branche Harvey dans Settings → Environment Variables.
-
-Après autorisation séparée, un processus de synchronisation dédié pourrait
-relire uniquement l’arborescence approuvée avec le compte Notion en lecture
-seule, appliquer les filtres et publier une version complète dans un stockage
-privé réservé à la preview. Basculer la référence de version après validation,
-conserver la précédente en cas d’échec et purger les anciennes versions selon
-la durée convenue. La route authentifiée lirait la version active côté serveur
-sans exposer le fichier, le jeton ou une URL de téléchargement au navigateur.
-Ce stockage et ce transfert ne sont pas activés.
-
-`npm run test:harvey` teste l’indexation dans un répertoire temporaire,
-les permissions et la route avec des appels simulés, sans service distant.
+`npm run test:harvey` vérifie les permissions, les refus, la recherche,
+les modèles et la synchronisation sans contacter de service externe.

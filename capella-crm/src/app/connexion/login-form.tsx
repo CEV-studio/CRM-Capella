@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Input } from "@/components/ui";
+import { signInPreview } from "./preview";
 
-export function LoginForm() {
+export function LoginForm({ preview = false }: { preview?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const suite = params.get("suite") ?? "/";
@@ -26,6 +27,16 @@ export function LoginForm() {
     e.preventDefault();
     setErreur(null);
     setEnCours(true);
+
+    if (preview) {
+      if (await signInPreview(email, password).catch(() => false)) {
+        window.location.replace("/");
+      } else {
+        setErreur("Connexion à l’essai impossible. Vérifiez vos identifiants de test.");
+        setEnCours(false);
+      }
+      return;
+    }
 
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({
