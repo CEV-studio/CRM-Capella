@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { harveyPreview, previewCredentials } from "@/lib/harvey/preview";
 import type { Database } from "@/lib/domain/database.types";
 
 /**
@@ -9,11 +10,14 @@ import type { Database } from "@/lib/domain/database.types";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  const test = previewCredentials();
+  if (harveyPreview() && !test) throw Error("Configuration de test absente");
 
   return createServerClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    test?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    test?.key ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(test ? { cookieOptions: { httpOnly: true, secure: true, sameSite: "lax" as const } } : {}),
       cookies: {
         getAll() {
           return cookieStore.getAll();

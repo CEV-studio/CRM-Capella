@@ -1,6 +1,7 @@
 import { canAccessPath, hasPermission, homePath } from '@/lib/permissions';
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { harveyPreview, previewCredentials } from "@/lib/harvey/preview";
 
 /**
  * Rafraîchit la session à chaque navigation et bloque l'accès à l'application
@@ -11,18 +12,27 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export default async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
+  const test = previewCredentials();
+  const path = request.nextUrl.pathname;
+  if (harveyPreview()) {
+    if (!test) return new NextResponse("Essai Harvey en attente de configuration.", { status: 503 });
+    if (!["/", "/connexion", "/deconnexion", "/api/harvey"].includes(path)) {
+      return new NextResponse(null, { status: 404 });
+    }
+  }
 
-  if (
+  if (!test && (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-  ) {
+  )) {
     return response;
   }
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    test?.url ?? process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    test?.key ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      ...(test ? { cookieOptions: { httpOnly: true, secure: true, sameSite: "lax" as const } } : {}),
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -41,7 +51,6 @@ export default async function proxy(request: NextRequest) {
   const { data: token } = await supabase.auth.getClaims();
   const userId = typeof token?.claims?.sub === "string" ? token.claims.sub : null;
 
-  const path = request.nextUrl.pathname;
   const isPublic = path.startsWith("/connexion") || path.startsWith("/auth");
 
   if (!userId && !isPublic) {

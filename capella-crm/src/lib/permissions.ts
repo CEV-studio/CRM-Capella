@@ -21,6 +21,11 @@ export function hasPermission(profile:PermissionProfile|null|undefined,permissio
 export function hasAnyPermission(profile:PermissionProfile|null|undefined,permissions:readonly Permission[]):boolean{
  return permissions.some(permission=>hasPermission(profile,permission));
 }
+// Les anciens rôles admin, manager et commercial ont migré vers ces droits.
+const HARVEY_PERMISSIONS: readonly Permission[] = ['administration', 'crm'];
+export function canUseHarvey(profile: PermissionProfile & { must_change_password?: boolean }): boolean {
+ return profile.is_active === true && !profile.must_change_password && hasAnyPermission(profile, HARVEY_PERMISSIONS);
+}
 export function permissionLabels(profile:PermissionProfile):string{
  return PERMISSIONS.filter(p=>hasPermission(profile,p.key)).map(p=>p.label).join(' · ')||'Aucun accès';
 }
@@ -40,6 +45,7 @@ export function homePath(profile:PermissionProfile):string{
 }
 /** Route checks are additive. Row ownership and operation checks remain in SQL. */
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
+ if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(profile.is_active===false)return false;
  if(hasPermission(profile,'administration'))return true;
  // Décision Lead (cadrage Jeremy) : /parametres reste accessible à TOUT profil
