@@ -3,9 +3,7 @@ import { createCipheriv, createDecipheriv, publicEncrypt, randomBytes, randomUUI
 import { setTimeout as wait } from "node:timers/promises";
 import { createClient } from "@/lib/supabase/server";
 import { previewCredentials } from "./preview";
-
-// L'essai porte sur une question générale, reformulée sans texte libre.
-const trial = "Compare simplement courant alternatif et courant continu.";
+import { isGeneralPrompt } from "./general";
 
 export function envelope(publicKey: string, ticket: string, content: string) {
   const key = randomBytes(32);
@@ -28,7 +26,7 @@ export function envelope(publicKey: string, ticket: string, content: string) {
 }
 
 export async function askHermes(question: string): Promise<string | null> {
-  if (!previewCredentials() || question !== trial) return null;
+  if (!previewCredentials() || !isGeneralPrompt(question)) return null;
   const client = await createClient();
   const deadline = AbortSignal.timeout(42_000);
   async function exchange(action: "info" | "ask" | "result", ticket?: string, data?: string) {
@@ -37,16 +35,16 @@ export async function askHermes(question: string): Promise<string | null> {
     return response.data;
   }
   const info = await exchange("info");
-  if (!info?.key || (info.mode !== "probe" && info.mode !== "once")) return null;
+  if (!info?.key || info.mode !== "continuous") return null;
   const id = randomUUID();
-  const packet = envelope(info.key, id, info.mode === "probe" ? "ping" : question);
+  const packet = envelope(info.key, id, question);
   if (!(await exchange("ask", id, packet.payload))?.accepted) return null;
   while (!deadline.aborted) {
     await wait(800, undefined, { signal: deadline });
     const data = await exchange("result", id);
     if (!data?.reply) continue;
     const result = packet.open(data.reply);
-    if (info.mode === "probe" || result === "HORS_PERIMETRE") return null;
+    if (result === "HORS_PERIMETRE") return null;
     return result;
   }
   return null;

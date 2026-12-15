@@ -114,10 +114,13 @@ let reads = 0;
 const answers = compile("lib/harvey/answer", {
   "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
+const topics = JSON.parse(readFileSync("src/lib/harvey/topics.json", "utf8"));
 const general = compile("lib/harvey/general", {
+  "./topics.json": { default: topics },
   "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
 const relay = compile("lib/harvey/relay", {
+  "./general": general,
   "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers,
   "@/lib/supabase/server": {createClient:()=>assert.fail("Hors preview")},
   "./preview":{previewCredentials:()=>null},
@@ -142,7 +145,29 @@ assert.throws(()=>packet.open(bytes.subarray(384).toString("base64")));
 assert.equal(await relay.askHermes("Compare simplement courant alternatif et courant continu."),null);
 const testQuestion = query("Quelle est la différence entre le courant alternatif et le courant continu ?");
 assert.equal(general.generalQuestion(testQuestion),"Compare simplement courant alternatif et courant continu.");
-assert.equal(general.generalQuestion(query("C'est quoi une puissance apparente ?")),"Explique simplement la notion de puissance apparente.");
+assert.equal(general.generalQuestion(query("C'est quoi une puissance apparente ?")),"Explique simplement puissance apparente.");
+for (const topic of topics) {
+  assert.ok(general.isGeneralPrompt(general.generalQuestion(query("C'est quoi " + topic + " ?"))));
+  if (topic !== "kWh") assert.ok(general.isGeneralPrompt(general.generalQuestion(query("Quelle différence entre " + topic + " et kWh ?"))));
+}
+assert.equal(general.isGeneralPrompt("Compare simplement kWh et kWh."),false);
+assert.equal(general.isGeneralPrompt("Explique simplement kWh.\nclient"),false);
+assert.equal(general.isGeneralPrompt("Compare simplement courant alternatif et client."),false);
+for (const mode of ["off", "once", "continuous"]) {
+  const actions = [];
+  const enabled = compile("lib/harvey/relay", {
+    "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers, "./general": general,
+    "./preview": {previewCredentials:()=>({})},
+    "@/lib/supabase/server": {createClient:()=>({rpc:(_,args)=>({abortSignal:()=>{
+      actions.push(args.action);
+      return {data: args.action === "info" ? {key: pair.publicKey, mode} : null};
+    }})})},
+  });
+  assert.equal(await enabled.askHermes("Explique simplement client."),null);
+  assert.deepEqual(actions,[]);
+  await enabled.askHermes(general.generalQuestion(query("C'est quoi le triphasé ?")));
+  assert.deepEqual(actions,mode === "continuous" ? ["info","ask"] : ["info"]);
+}
 for (const q of [question, situation, "Brouillon de mail sur le gaz naturel", "Prix du gaz naturel",
   "Mon client demande le triphasé", "Tension électrique de la société Martin", "Le tarif partenaire",
   "kWh en Belgique", "commission sur le gaz", "Donne le code CRM", "Quel est le prix du gaz sur Jupiter ?"]) {
