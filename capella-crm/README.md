@@ -62,13 +62,55 @@ Supabase et ses politiques RLS, sur une ligne non supprimée uniquement.
 Les échanges restent dans la mémoire de l’onglet et disparaissent au
 rechargement. Seul l’état d’ouverture va dans `sessionStorage`.
 
-### Préparer l’index local
+### Synchroniser les fiches Notion en lecture seule
+
+Depuis un terminal PowerShell local, dans `capella-crm/`, exécuter ce bloc.
+Saisir le jeton de « Harvey - Courtage France (lecture seule) » uniquement
+dans l’invite masquée. Ne pas le mettre dans un fichier ni dans la commande.
+
+```powershell
+$env:HARVEY_APPROVED = 'false'
+$jeton = Read-Host 'Jeton Notion' -AsSecureString
+try {
+    $env:HARVEY_NOTION_TOKEN = [System.Net.NetworkCredential]::new('', $jeton).Password
+    npm.cmd run --silent harvey:sync-notion
+} finally {
+    Remove-Item -LiteralPath Env:HARVEY_NOTION_TOKEN -ErrorAction SilentlyContinue
+    $jeton.Dispose()
+}
+```
+
+`npm run harvey:sync-notion` exécute un script Node indépendant de Next.js.
+Le jeton est lu dans l’environnement de cette commande uniquement.
+Le script utilise les [GET paginés des blocs enfants](https://developers.notion.com/reference/get-block-children)
+de la page `4309137c-d101-81c7-9807-c8b49517d3c2` et de ses descendants.
+Il vérifie chaque parent. Il ne consulte ni recherche globale, ni liens,
+ni copies synchronisées depuis une autre source, ni bases de données.
+Les images et pièces jointes sont ignorées. Les filtres écartent les
+fiches sensibles détectées. Ils ne remplacent pas le filtrage de la source.
+
+La lecture doit retrouver cinq sections sous forme de sous-pages, de
+titres de même niveau ou de volets dépliants. Les fiches conservent leur
+titre, leur rubrique, la source indiquée et, si elle est explicite, la
+date d’effet. La dernière modification Notion sert de version de repli.
+Le titre réel sert de critère de recherche si le playbook ne précise
+aucune situation. Les limites de taille des modèles restent identiques.
+
+Le bilan compte uniquement les fiches Notion indexées et exclues. Les
+pièces jointes ignorées et fiches supprimées ne sont pas des exclusions.
+Après lecture complète, la commande remplace atomiquement la collection
+Notion dans `.harvey/index.json`, y compris les suppressions, et conserve
+la collection locale. En cas d’échec, elle renvoie un code non nul et
+laisse l’index précédent intact. Aucun appel IA, CRM ou Supabase.
+
+### Préparer la collection de fichiers locaux
 
 Placer l’export approuvé dans `corpus/` **à la racine Git**, à côté de
 `capella-crm/`. Depuis `capella-crm/`, exécuter `npm run harvey:index`
-après chaque changement. La commande reconstruit atomiquement
+après chaque changement. La commande reconstruit la collection locale de
 `.harvey/index.json`, signale les fichiers ignorés et retire aussi les
-fiches supprimées. Un dossier absent produit un index vide. Garder le
+fiches supprimées. Un dossier absent vide uniquement la collection locale.
+Les fiches synchronisées depuis Notion sont conservées. Garder le
 rapport local et anonymiser tout nom de pièce sensible avant partage.
 Ni l’export ni l’index ne doivent quitter la machine. Une instance sans
 index local n’a aucune couverture documentaire. Aucun stockage distant,

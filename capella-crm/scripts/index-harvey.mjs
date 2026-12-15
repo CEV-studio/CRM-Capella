@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { lstat, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import { lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { belgium, fold, restricted } from "../src/lib/harvey/filters.mjs";
@@ -22,11 +22,11 @@ function metadata(text) {
   return [fields, text.slice(header[0].length).trim()];
 }
 
-function parseFile(file, text) {
+export function parseFile(file, text, fields) {
   if (restricted(file + "\n" + text) || /!\[.*?\]\(|<img\b|data:image/i.test(text))
     throw Error("contenu sensible, instruction suspecte ou image");
   if (/[\u0000-\u0008\u000e-\u001f\ufffd]/.test(text)) throw Error("texte illisible");
-  const [meta, body] = metadata(text);
+  const [meta, body] = fields ? [fields, text] : metadata(text);
   const name = file.split("/").pop().replace(/\.[^.]+$/, "");
   const title = meta.titre || clean(body.match(/^#\s+(.+)$/m)?.[1] || name);
   const path = key(file);
@@ -94,17 +94,33 @@ export async function buildIndex(root, output) {
   if (stat?.isDirectory()) await visit(root);
   else ignored.push({ file: "corpus/", reason: stat ? "lien ou chemin invalide" : "absent" });
 
-  const replaced = new Set(documents.filter(d => d.statut === "corrige").map(d => key(d.remplace)));
-  const active = documents.filter(d => {
-    if (!replaced.has(key(d.file)) && !(d.statut !== "corrige" && replaced.has(key(d.titre)))) return true;
-    ignored.push({ file: d.file, reason: "remplacée" });
-    return false;
-  });
-  await mkdir(dirname(output), { recursive: true });
-  const temp = output + "." + process.pid + ".tmp";
-  await writeFile(temp, JSON.stringify(active), { mode: 0o600 });
-  await rename(temp, output);
+  const active = await publishIndex(output, documents, "local");
+  for (const doc of documents) {
+    if (!active.includes(doc)) ignored.push({ file: doc.file, reason: "remplacée" });
+  }
   return { indexed: active.map(d => d.file), ignored };
+}
+
+// Chaque import remplace sa propre collection. Les anciennes fiches sans
+// marqueur sont celles du corpus local. Ne rien publier en cas d'erreur.
+export async function publishIndex(output, documents, origin) {
+  const previous = await readFile(output, "utf8").then(JSON.parse, error => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const retained = previous.filter(d => (d.origin ?? "local") !== origin);
+  const replaced = new Set(documents.filter(d => d.statut === "corrige").map(d => key(d.remplace)));
+  const active = documents.filter(d =>
+    !replaced.has(key(d.file)) && (d.statut === "corrige" || !replaced.has(key(d.titre))));
+  await mkdir(dirname(output), { recursive: true, mode: 0o700 });
+  const temp = output + "." + randomUUID() + ".tmp";
+  try {
+    await writeFile(temp, JSON.stringify([...retained, ...active]), { mode: 0o600, flag: "wx" });
+    await rename(temp, output);
+  } finally {
+    await unlink(temp).catch(() => {});
+  }
+  return active;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
