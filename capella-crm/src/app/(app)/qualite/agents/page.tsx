@@ -68,7 +68,7 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  const coverage=eligible.length?100*(eligible.length-pending.length)/eligible.length:null;
  return <main className="wrap">
   <Heading title="Suivi des agents" sub={visible.length+' agents · '+(centre||'Tous les centres')}><Jump to="/qualite" css="primary">Ventes à contrôler</Jump></Heading>
-  <Stats items={[[ 'Score global',percent(global.averageSaleScore),ChartColumn],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,Users],['Couverture des ventes',percent(coverage),ClipboardCheck],['À contrôler',pending.length,Headset,'/qualite']]}/>
+  <Stats items={[[ 'Score global',percent(global.averageSaleScore),<ChartColumn size={20}/>],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,<Users size={20}/>],['Couverture des ventes',percent(coverage),<ClipboardCheck size={20}/>],['À contrôler',pending.length,<Headset size={20}/>,'/qualite']]}/>
   <Panel title="Score moyen par centre" action={<Jump to="/qualite/agents" css="secondary">Tous les centres</Jump>}>
     {centres.map(site=>{
      const scores=aggregateQualityScores(canonical.filter(r=>norm(r.agent_centre)===norm(site)));

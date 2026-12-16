@@ -1,11 +1,12 @@
 'use client';
-import {type ReactNode} from 'react';
+import {type ReactElement,type ReactNode} from 'react';
 import {useRouter} from 'next/navigation';
-import {type LucideIcon,RefreshCw} from 'lucide-react';
-export function Stats({items}:{items:[string,ReactNode,LucideIcon,(string|(()=>void))?][]}){
+import {RefreshCw} from 'lucide-react';
+// Les pages serveur transmettent des éléments JSX, jamais les fonctions de rendu des icônes.
+export function Stats({items}:{items:[string,ReactNode,ReactElement,(string|(()=>void))?][]}){
  const router=useRouter();
- return <div className="beStats">{items.map(([label,value,Icon,act],i)=>{
- const body=<><i className={['blue','mint','purple','gold'][i]}><Icon size={20}/></i><div><h2>{value}</h2><sub>{label}</sub></div></>;
+ return <div className="beStats">{items.map(([label,value,icon,act],i)=>{
+ const body=<><i className={['blue','mint','purple','gold'][i]}>{icon}</i><div><h2>{value}</h2><sub>{label}</sub></div></>;
  return act?<button key={label} className="panel" onClick={()=>typeof act==='string'?router.push(act):act()}>{body}</button>:<div key={label} className="panel">{body}</div>
  })}</div>
 }
