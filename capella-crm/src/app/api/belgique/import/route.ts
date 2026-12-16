@@ -2,14 +2,14 @@ import { megaForecast } from '@/lib/belgium/product-rates';
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
-import { requireAdmin } from '@/lib/auth';
+import { requireAccounting } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { loadBelgium } from '@/lib/belgium/server';
 import { parseRows, norm, type Contract } from '@/lib/belgium/domain';
 import { parseCsv } from '@/lib/csv';
 export const runtime='nodejs';
 export async function POST(request:Request){
- await requireAdmin();
+ await requireAccounting();
  try{
  const form=await request.formData();const file=form.get('file');
  if(!(file instanceof File)||file.size===0||file.size>10*1024*1024)throw new Error('Choisir un fichier CSV ou XLSX de moins de 10 Mo.');

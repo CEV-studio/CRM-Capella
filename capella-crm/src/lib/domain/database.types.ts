@@ -186,6 +186,9 @@ export interface Database {
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};
       set_profile_permissions:{Args:{p_id:string;p_permissions:string[]};Returns:undefined};
       has_permission:{Args:{p_permission:string};Returns:boolean};
+      atlas_france_ledger:{Args:Record<never,never>;Returns:{affaires:Pick<Affaire,'commercial_id'|'apporteur_id'|'stage'|'date_signature'|'commission'|'raison_sociale'|'ref'>[];profils:Pick<Profile,'id'|'full_name'|'commission_rate'>[];apporteurs:Pick<Apporteur,'id'|'name'|'payment_status'|'commission_rate'|'is_active'>[]}};
+      atlas_set_payment:{Args:{p_id:string;p_previous:string;p_status:string};Returns:undefined};
+      atlas_terrain_total:{Args:Record<never,never>;Returns:number};
       adv_directory:{Args:Record<never,never>;Returns:{id:string;full_name:string;commission_rate:number}[]};
       adv_save:{Args:{p_id:string;p_stage:string;p_commission:number;p_signature:string|null;p_relance:string|null;p_verification:boolean|null};Returns:undefined};
       adv_acd_status:{Args:{p_id:string;p_status:string};Returns:undefined};

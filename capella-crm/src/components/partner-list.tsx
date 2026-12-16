@@ -13,7 +13,7 @@ function quoteStatusClass(status:string){
 }
 export type PartnerSearch={q?:string;page?:string;vue?:string};
 export async function PartnerList({mode,search,base='/partenaires'}:{mode:'opportunites'|'portefeuille'|'cotations';search:PartnerSearch;base?:string}){
- const {db,profile}=await partnerContext();const personal=hasPermission(profile,'apporteur');const database=db as any;const page=Math.max(1,Math.min(10000,Number(search.page)||1));const size=25;
+ const {db,profile}=await partnerContext();const personal=base==='/partenaires';const database=db as any;const page=Math.max(1,Math.min(10000,Number(search.page)||1));const size=25;
  const q=(search.q??'').replace(/[%_,().]/g,' ').trim().slice(0,100);
  const url=(p:number)=>`${base}/${mode}?${new URLSearchParams({q:search.q??'',page:String(p),vue:personal?'personnel':'traitement'})}`;
  const title={opportunites:'Opportunités',cotations:'Demandes de cotation',portefeuille:'Portefeuille clients'}[mode];

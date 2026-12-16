@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname,useRouter,useSearchParams} from 'next/navigation';
-import {Sun,PhoneCall,Kanban,Files,CalendarDays,AlarmClock,Mail,ChartNoAxesCombined,Menu,ChevronRight,ChevronDown,ChevronsUpDown,Search,Bell,Plus,PanelsTopLeft,LayoutGrid,CircleHelp,ShieldCheck,Wallet,Database,ClipboardCheck,Headset,Users,MessageSquare,FileCheck2,Landmark,ChartColumnBig,ReceiptText,RefreshCw,FileUp,Building2,Layers3,SlidersHorizontal,BriefcaseBusiness,MapPin,FilePlus2,FileSignature,Inbox,History,Folders,LogOut,Settings,ArrowRight,House,FolderOpen,type LucideIcon} from 'lucide-react';
+import {Sun,PhoneCall,Kanban,Files,CalendarDays,AlarmClock,Mail,ChartNoAxesCombined,Menu,ChevronRight,ChevronDown,ChevronsUpDown,Search,Bell,Plus,PanelsTopLeft,LayoutGrid,CircleHelp,ShieldCheck,Wallet,Database,ClipboardCheck,Headset,Users,MessageSquare,FileCheck2,Landmark,ChartColumnBig,ReceiptText,RefreshCw,FileDown,FileUp,Building2,Layers3,SlidersHorizontal,BriefcaseBusiness,MapPin,FilePlus2,FileSignature,Inbox,History,Folders,LogOut,Settings,ArrowRight,House,FolderOpen,type LucideIcon} from 'lucide-react';
 import {CRM_APPS,canSeeApp} from '@/lib/apps';
 import {canAccessPath,hasPermission,permissionLabels} from '@/lib/permissions';
 import type {Profile} from '@/lib/domain/database.types';
@@ -12,41 +12,44 @@ const sales:Group[]=[
  ['Vente',[['/journee','Ma journée',Sun],['/prospection','Prospection',PhoneCall],['/suivi-acd','Pipeline',Kanban],['/conversion?vue=comparatifs','Comparatifs',Files]]],
  ['Mon suivi',[['/agenda','Agenda',CalendarDays],['/echeances','Échéances',AlarmClock],['/email','Messagerie',Mail],['/conversion?vue=resultats','Mes résultats',ChartNoAxesCombined]]]
 ];
-const ops:Item[]=[['/qualite','Qualité',Headset],['/comptabilite/belgique','Comptabilité',Landmark],['/admin/commerciaux','Administration',ShieldCheck],['/admin/reservoir','Réservoir',Database]];
-const admin:Group[]=[['Administration',[['/admin/commerciaux','Utilisateurs',Users],['/admin/equipes','Équipes',Building2],['/admin/centres','Centres et agents',Headset],['/admin/produits','Produits',Layers3],['/admin/emails','Modèles e-mail',Mail],['/admin/boites-email','Boîtes e-mail',Inbox],['/admin/corbeille','Corbeille',Folders]]]];
+const admin:Group[]=[['Administration',[['/admin/commerciaux','Utilisateurs',Users],['/admin/equipes','Équipes',Building2],['/admin/centres','Centres et agents',Headset],['/admin/produits','Produits',Layers3],['/admin/emails','Modèles e-mail',Mail],['/admin/boites-email','Boîtes e-mail',Inbox],['/admin/corbeille','Corbeille',Folders],['/admin/reservoir','Réservoir',Database],['/admin/export','Exports CRM',FileDown]]]];
 const reservoir:Group[]=[['Réservoir',[['/admin/reservoir','Fiches disponibles',Database],['/admin/reservoir?vue=distribution','Portefeuilles',BriefcaseBusiness],['/admin/reservoir?vue=import','Importer des fiches',FileUp],['/admin/reservoir?vue=sources','Sources et champs',SlidersHorizontal]]]];
 const quality:Group[]=[['Qualité',[['/qualite','Ventes à contrôler',ClipboardCheck],['/qualite?vue=reviews','Évaluations',FileCheck2],['/qualite/agents','Suivi des agents',Users],['/qualite?vue=coaching','Accompagnement',MessageSquare]]]];
-const finance:Group[]=[['Comptabilité',[['/comptabilite/belgique','Vue financière',ChartColumnBig],['/comptabilite/belgique?tab=ledger','Contrats et montants',Files],['/comptabilite/belgique?tab=billing','Facturation',ReceiptText],['/comptabilite/belgique?tab=cycles','Reprises et bonus',RefreshCw],['/comptabilite/belgique?tab=imports','Imports MEGA',FileUp],['/commissions','Commissions France',Wallet],['/admin/export','Exports',FileUp]]]];
-const adv:Group[]=[['Opérations',[['/adv','File de traitement',Inbox],['/admin/acd','Demandes ACD',FileSignature],['/adv?vue=cotations','Cotations',Files],['/adv?vue=contrats','Contrats',FileCheck2]]],['Suivi',[['/adv?vue=historique','Historique',History],['/adv?vue=commissions','Commissions',Wallet],['/adv/apporteurs/portefeuille','Portefeuille',Folders],['/adv/apporteurs/cotations','Cotations apporteurs',Files],['/admin/commerciaux','Accès utilisateurs',ShieldCheck]]]];
+const finance:Group[]=[
+ ['France',[['/commissions','Commissions France',Wallet],['/commissions?vue=reglements','Règlements',ReceiptText]]],
+ ['Belgique',[['/comptabilite/belgique','Vue financière',ChartColumnBig],['/comptabilite/belgique?tab=ledger','Ventes et déductions',Files],['/comptabilite/belgique?tab=contracts','Montants par contrat',Files],['/comptabilite/belgique?tab=billing','Facturation',ReceiptText],['/comptabilite/belgique?tab=cycles','Reprises et bonus',RefreshCw],['/comptabilite/belgique?tab=imports','Imports MEGA',FileUp]]]
+];
+const adv:Group[]=[['Opérations',[['/adv','File de traitement',Inbox],['/admin/acd','Demandes ACD',FileSignature],['/adv?vue=cotations','Cotations',Files],['/adv?vue=contrats','Contrats',FileCheck2]]],['Suivi',[['/adv?vue=historique','Historique',History],['/adv?vue=commissions','Commissions',Wallet],['/adv/apporteurs/portefeuille','Portefeuille',Folders],['/adv/apporteurs/cotations','Cotations apporteurs',Files]]]];
 const field='/prospection/terrain';
-const terrain:Group[]=[['Terrain',[[field,'Mon suivi',Sun],[field+'?vue=visites','Mes visites',MapPin],[field+'?vue=lot','Saisie en lot',FilePlus2],['/suivi-acd','Suivi ACD',FileSignature],['/conversion?etape=2','Cotations',Files],['/conversion?etape=3','Contrats',FileCheck2],['/mes-clients','Portefeuille',Folders],['/commissions','Commissions',Wallet]]]];
+const terrain:Group[]=[['Terrain',[[field,'Mon suivi',Sun],[field+'?vue=visites','Mes visites',MapPin],[field+'?vue=lot','Saisie en lot',FilePlus2],[field+'?vue=acd','Suivi ACD',FileSignature],[field+'?vue=cotations','Cotations',Files],[field+'?vue=contrats','Contrats',FileCheck2],[field+'?vue=portefeuille','Portefeuille',Folders],[field+'?vue=commissions','Commissions',Wallet]]]];
 const partner:Group[]=[['Apporteur',[['/partenaires','Mes affaires',Kanban],['/partenaires/opportunites','Brouillons',Folders],['/partenaires?etape=1','Suivi ACD',FileSignature],['/partenaires/cotations','Cotations',Files],['/partenaires?etape=3','Contrats',FileCheck2],['/partenaires?vue=portefeuille','Portefeuille',FolderOpen],['/partenaires?vue=commissions','Commissions',Wallet]]]];
 const be:Group[]=[['Belgique',[['/belgique/encoder','Encoder une vente',FilePlus2],['/belgique','Production',ChartColumnBig],['/belgique?tab=clients','Base clients',Users],['/belgique?tab=agents','Agents',Headset]]]];
 const names:Record<string,string>={ventes:'Vente',terrain:'Terrain',apporteurs:'Apporteur',adv:'ADV',belgique:'Belgique',qualite:'Qualité',comptabilite:'Comptabilité',admin:'Administration',reservoir:'Réservoir',pilotage:'Pilotage',messagerie:'Messagerie',home:'Applications'};
-const menus:Record<string,Group[]>={ventes:sales,terrain,apporteurs:partner,adv,belgique:be,qualite:quality,comptabilite:finance,admin,reservoir};
+const menus:Record<string,Group[]>={pilotage:[['Pilotage',[['/pilotage','Tableau de bord',ChartColumnBig],['/equipe','Équipes',Users]]]],ventes:sales,terrain,apporteurs:partner,adv,belgique:be,qualite:quality,comptabilite:finance,admin,reservoir};
 
 export function AtlasFrame({profile,children,today}:{profile:Profile;children:ReactNode;today:string}){
  const path=usePathname(),params=useSearchParams(),router=useRouter();
  const [popup,setPopup]=useState('');
  const apps=CRM_APPS.filter(app=>canSeeApp(profile,app));
  const current=CRM_APPS.find(a=>a.routes.some(r=>path===r||path.startsWith(r+'/')));
- const zone=path==='/admin/reservoir'?'reservoir':path==='/agenda'||path==='/pilotage'||path==='/email'&&(hasPermission(profile,'crm')||hasPermission(profile,'administration'))?'ventes':current?.id||'home';
+ const zone=path==='/agenda'||path==='/pilotage'&&!hasPermission(profile,'administration')||path==='/email'&&(hasPermission(profile,'crm')||hasPermission(profile,'administration'))?'ventes':current?.id||'home';
  const isOps=['qualite','comptabilite','admin','reservoir'].includes(zone),isBe=zone==='belgique',isAdv=zone==='adv',isSales=zone==='ventes',isPartner=zone==='apporteurs'||zone==='terrain';
  const title=names[zone];
- const appHref=(id:string,href:string)=>id==='ventes'?'/suivi-acd':id==='comptabilite'&&canAccessPath(profile,'/comptabilite/belgique')?'/comptabilite/belgique':id==='belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')?'/belgique/encoder':href;
- const groups:Group[]=menus[zone]||[['Applications',apps.map(a=>[appHref(a.id,a.href),a.label,a.icon])]];
- const allowed=([href]:Item)=>canAccessPath(profile,href.split('?')[0])&&!(href==='/belgique?tab=agents'&&!hasPermission(profile,'administration'));
+ const appHref=(id:string,href:string)=>id==='ventes'?'/suivi-acd':id==='belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')?'/belgique/encoder':href;
+ const groups:Group[]=path==='/admin/reservoir'?[...admin,...reservoir]:menus[zone]||[['Applications',apps.map(a=>[appHref(a.id,a.href),a.label,a.icon])]];
+ const allowed=([href]:Item)=>canAccessPath(profile,href.split('?')[0])&&!(href==='/belgique/encoder'&&!hasPermission(profile,'belgique_centre')&&!hasPermission(profile,'belgique_encodage'))&&!(href==='/belgique?tab=agents'&&!hasPermission(profile,'administration'));
  const nav=groups.flatMap(([,items])=>items).filter(allowed);
  const matches=([href]:Item)=>{const [base,q]=href.split('?');return path===base&&(!q||[...new URLSearchParams(q)].every(([k,v])=>params.get(k)===v))};
- const active=[...nav].reverse().find(matches)||nav.find(([href])=>href==='/suivi-acd'&&['/conversion','/mes-clients'].includes(path))||nav.find(([href])=>path.startsWith(href+'/'));
- const navButtons=(items:Item[],spaces=false)=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} className={(spaces?title===label:item===active)?'active':''} onClick={()=>{setPopup('');router.push(href)}}><Icon size={18}/>{label}</button>})}</nav>;
- const menu=<>{isOps&&<><h6>Espaces</h6>{navButtons(ops,true)}</>}{groups.map(([group,items])=>items.some(allowed)&&<div key={group} style={{display:'contents'}}><h6>{group}</h6>{navButtons(items)}</div>)}</>;
+ const terrainTab=zone==='terrain'?({fiche:'visites',affaire:'cotations',nouvelle:'visites'} as Record<string,string>)[params.get('vue')||'']:null;
+ const active=nav.find(([href])=>terrainTab&&href===field+'?vue='+terrainTab)||[...nav].reverse().find(matches)||nav.find(([href])=>href==='/suivi-acd'&&['/conversion','/mes-clients'].includes(path))||nav.find(([href])=>path.startsWith(href+'/'));
+ const navButtons=(items:Item[])=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} className={(item===active)?'active':''} onClick={()=>{setPopup('');router.push(href)}}><Icon size={18}/>{label}</button>})}</nav>;
+ const menu=<>{groups.map(([group,items])=>items.some(allowed)&&<div key={group} style={{display:'contents'}}><h6>{group}</h6>{navButtons(items)}</div>)}</>;
  const search=()=>{const el=document.querySelector<HTMLInputElement>('main input[type=search]');if(el){el.focus();el.select()}else setPopup('search')};
  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[]);
  const logo=<button className="menuLogo" aria-label="Applications Capella" onClick={()=>setPopup('apps')}><Art name="logo"/></button>;
  const extra=isOps||isBe?'beApp'+(isOps?' ops':''):isAdv?'advApp':isPartner?'partner':'';
  const mainTarget=zone==='terrain'?field+'?vue=nouvelle':zone==='apporteurs'?'/partenaires/opportunites/nouvelle':'/prospection/nouveau';
- const profileButton=<button className="profile" onClick={()=>setPopup('apps')}><span className="avatar">{initials(profile.full_name)}</span><span>{profile.full_name}<sub>{permissionLabels(profile).split(' · ')[0]}</sub></span><ChevronsUpDown size={15}/></button>;
+ const profileButton=<button className="profile" onClick={()=>setPopup('apps')}><span className="avatar">{initials(profile.full_name)}</span><span>{profile.full_name}<sub>{zone==='home'?(hasPermission(profile,'administration')?'Administration':apps.length>1?apps.length+' applications':permissionLabels(profile).split(' · ')[0]):title}</sub></span><ChevronsUpDown size={15}/></button>;
  return <div className={'atlas '+extra}>
   <link rel="stylesheet" href="/atlas/original.css" precedence="atlas"/><link rel="stylesheet" href="/atlas/adjust.css" precedence="atlas"/>
   <aside>{logo}{menu}<div className="bottom"><nav><button onClick={()=>setPopup('apps')}><LayoutGrid size={18}/>Applications</button><button onClick={()=>setPopup('help')}><CircleHelp size={18}/>Guide Atlas</button></nav>{profileButton}</div></aside>
@@ -60,7 +63,6 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
   {popup&&<Modal title={popup==='apps'?'Applications Capella':popup==='menu'?'Navigation':popup==='search'?'Rechercher':'Guide Atlas'} close={()=>setPopup('')}>
    {popup==='menu'?<div className="menuList">{menu}<button onClick={()=>setPopup('apps')}>Toutes mes applications</button></div>:popup==='help'?<div className="formStack"><p>Ouvrez une fiche pour consulter son historique et préparer la prochaine action. Le logo Capella permet de changer d’espace.</p>{navButtons(nav)}</div>:popup==='search'?<form className="formStack" onSubmit={e=>{e.preventDefault();const q=new FormData(e.currentTarget).get('q');router.push((isPartner?zone==='terrain'?field+'?vue=visites&':'/partenaires/portefeuille?':isAdv?'/adv?':'/prospection?')+'q='+encodeURIComponent(String(q)));setPopup('')}}><input name="q" placeholder="Nom, entreprise…" required autoFocus/><button className="primary">Rechercher</button></form>:<div className="atlasDrop" onClick={()=>setPopup('')}>
    {apps.map(({id,href,icon:Icon,label})=><Jump key={id} to={appHref(id,href)}><Icon size={19}/>{label}</Jump>)}
-   {canAccessPath(profile,'/admin/reservoir')&&<Jump to="/admin/reservoir"><Database size={19}/>Réservoir</Jump>}
    <Jump to="/"><House size={18}/>Accueil</Jump><Jump to="/parametres"><Settings size={18}/>Paramètres</Jump><Jump to="/deconnexion"><LogOut size={18}/>Déconnexion</Jump></div>}
   </Modal>}
  </div>

@@ -150,5 +150,6 @@ export async function convertirProspect(_prev: ActionResult | null, formData: Fo
   revalidatePath("/prospection");
   revalidatePath("/clients");
   revalidatePath("/adv");
+  if(formData.get('espace')==='terrain')redirect('/prospection/terrain?vue=affaire&id='+affaireId);
   redirect(`/conversion/${affaireId}`);
 }

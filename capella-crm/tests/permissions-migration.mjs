@@ -10,7 +10,7 @@ grant usage on schema public,auth,storage to authenticated,anon,service_role;gra
 const files=fs.readdirSync('supabase/migrations').sort();
 const newer=files.filter(f=>f.includes('feature_permissions_and_account_access')||f.includes('retire_legacy_account_roles')||f.includes('account_labels_without_privileges')||f.includes('_atlas_'));
 for(const file of files.filter(f=>!newer.includes(f)))await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8').replace(/create extension if not exists "pgcrypto";/g,''));
-const cases={admin:['administration','crm','apporteur','adv','qualite','equipe','belgique_lecture','belgique_centre','belgique_encodage','email','crm_gestion','crm_lecture_globale','export'],commercial:['crm','email','export','crm_gestion','crm_lecture_globale'],manager:['crm','email','equipe'],apporteur:['apporteur'],adv:['adv'],qualite:['qualite','belgique_lecture'],be_centre:['belgique_centre'],be_agent:['belgique_encodage'],agent_ia:[]};
+const cases={admin:['administration','crm','apporteur','adv','qualite','equipe','belgique_lecture','belgique_centre','belgique_encodage','email','crm_gestion','crm_lecture_globale','export'],commercial:['crm','terrain','email','export','crm_gestion','crm_lecture_globale'],manager:['crm','terrain','email','equipe'],apporteur:['apporteur'],adv:['adv'],qualite:['qualite','belgique_lecture'],be_centre:['belgique_centre'],be_agent:['belgique_encodage'],agent_ia:[]};
 let i=0;const ids={};
 for(const role of Object.keys(cases)){
  const id=`90000000-0000-4000-8000-${String(++i).padStart(12,'0')}`;ids[role]=id;

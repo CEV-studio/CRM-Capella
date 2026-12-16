@@ -1,0 +1,35 @@
+import {notFound} from 'next/navigation';
+import {createClient} from '@/lib/supabase/server';
+import {AcdRequestForm} from '@/components/acd-request-form';
+import {DemanderCotationButton} from '@/components/demander-cotation-button';
+import {PiecesJointes} from '@/components/pieces-jointes';
+import {ProspectContactHeader} from '@/components/prospect-contact-header';
+import {VisitForm} from '@/app/(app)/prospection/terrain/form';
+import {RecordSheet} from './record-sheet';
+import {Jump} from './ui';
+
+export async function FieldRecord({id,owner,today}:{id:string;owner:string;today:string}){
+ const db=await createClient();
+ const {data:p}=await db.from('prospects').select('*').eq('id',id).eq('assigned_to',owner).is('deleted_at',null).maybeSingle();
+ if(!p)notFound();
+ const [visits,compteurs,documents,acd,quote]=await Promise.all([
+   db.from('field_visits').select('visited_on,outcome,note').eq('prospect_id',id).eq('author_id',owner).order('visited_on',{ascending:false}),
+   db.from('prospect_compteurs').select('type_energie,numero,siret,date_echeance,adresse,code_postal,ville').eq('prospect_id',id).is('archived_at',null),
+   db.from('pieces_jointes').select('*').eq('prospect_id',id).neq('type','ACD').order('created_at',{ascending:false}),
+   db.from('acd_requests').select('status').eq('prospect_id',id).order('submitted_at',{ascending:false}).limit(1).maybeSingle(),
+   db.from('affaires').select('id').eq('prospect_id',id).eq('commercial_id',owner).is('deleted_at',null).order('created_at',{ascending:false}).limit(1).maybeSingle()
+ ]);
+ if([visits,compteurs,documents,acd,quote].some(r=>r.error))throw Error('Lecture du dossier terrain impossible.');
+ if(!visits.data?.length)notFound();
+ const status=acd.data?.status,meters=compteurs.data||[],files=documents.data||[],stage=({a_traiter:'ACD demandée',en_cours:'ACD en cours',envoyee:'ACD envoyée',terminee:'ACD signée',annulee:'ACD annulée'} as Record<string,string>)[status||'']||p.stage;
+ const contact=[p.prenom,p.nom].filter(Boolean).join(' ');
+ const action=quote.data?<Jump to={'/prospection/terrain?vue=affaire&id='+quote.data.id} css="primary">Ouvrir la cotation</Jump>:status==='terminee'?<DemanderCotationButton prospectId={id} terrain/>:(!status||status==='annulee')&&p.stage!=='KO'?<AcdRequestForm prospect={{id,raison_sociale:p.raison_sociale,siren:p.siren,siret:meters.find(m=>m.siret)?.siret||null,company_address:p.adresse_entreprise,company_postal_code:p.code_postal,company_city:p.ville,prenom:p.prenom,nom:p.nom,mail:p.mail,telephone:p.tel_mobile||p.tel_fixe,pdl:p.pdl,pce:p.pce,meters}}/>:null;
+ return <RecordSheet name={p.raison_sociale||contact||p.mail||'Visite'} person={contact} phone={p.tel_mobile||p.tel_fixe||''} mail={p.mail||''} refCode={p.ref||''} stage={stage} group={quote.data?2:status?1:0} next={p.next_action||stage} due={p.next_action_date||''} energy={[p.pdl?'Électricité':'',p.pce?'Gaz':''].filter(Boolean).join(' + ')||'Énergie à préciser'} volume={Number(p.car_electricite||0)+Number(p.car_gaz||0)} expiry={p.date_fin_contrat||''} notes={p.notes||visits.data[0].note} files={files.map(f=>({id:f.id,name:f.file_name}))} back={'/prospection/terrain?vue='+(status?'acd':'visites')} action={action}>
+  <div className="space-y-5 p-4">
+    <ProspectContactHeader prospectId={id} prenom={p.prenom} nom={p.nom} mail={p.mail} mobile={p.tel_mobile||p.tel_fixe}/>
+    <PiecesJointes scope="prospect" parentId={id} pieces={files}/>
+    <h3>Historique des visites</h3>{visits.data.map((v,i)=><p key={i}>{v.visited_on.split('-').reverse().join('/')} · {v.outcome} · {v.note}</p>)}
+    {['Rappels','NRP','Demande de facture'].includes(p.stage)&&<VisitForm id={id} today={today}/>}
+  </div>
+ </RecordSheet>
+}

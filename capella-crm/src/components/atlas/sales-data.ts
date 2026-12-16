@@ -9,9 +9,20 @@ export async function collect<T>(get:(offset:number)=>PromiseLike<{data:T[]|null
  for(let i=0;;i+=500){const {data,error}=await get(i);if(error)throw new Error(error.message);if(!data)break;rows.push(...data);if(data.length<500)break;}
  return rows;
 }
-export async function pipelineData(adv=false){
+export async function ownVisits(owner:string){
+ const db=await createClient();
+ const visits=await collect(i=>db.from('field_visits').select('prospect_id').eq('author_id',owner).order('id').range(i,i+499));
+ return new Set(visits.map(v=>v.prospect_id));
+}
+export async function fieldAmount(){
+ const db=await createClient();
+ const {data,error}=await db.rpc('atlas_terrain_total');
+ if(error)throw new Error('Lecture des commissions terrain impossible.');
+ return Number(data||0);
+}
+export async function pipelineData(adv=false,terrain=false){
  const me=await requireProfile();
- if(!hasAnyPermission(me,adv?['administration','adv']:['administration','crm']))notFound();
+ if(!hasAnyPermission(me,adv?['administration','adv']:terrain?['administration','terrain']:['administration','crm']))notFound();
  const db=await createClient();
  const [requests,affaires,people]=await Promise.all([
   collect(i=>db.from('acd_requests').select('id,prospect_id,requested_by,status,raison_sociale,company_city,submitted_at,siret,signatory_first_name,signatory_last_name,signatory_email,signatory_phone,notes').order('submitted_at',{ascending:false}).order('id').range(i,i+499)),
@@ -62,13 +73,17 @@ export async function pipelineData(adv=false){
    next:({a_traiter:adv?'Démarrer la préparation':'Prise en charge ADV',en_cours:adv?'Confirmer l’envoi':'Envoi de l’ACD',envoyee:'Suivre la signature de l’ACD',terminee:adv?'Retour commercial':'Demander la cotation'} as Record<string,string>)[r.status]||stage,
    url:adv?'/admin/acd?fiche='+r.id:'/prospection/'+r.prospect_id,phone:r.signatory_phone,mail:r.signatory_email,identifier:r.siret,notes:r.notes||'',supplier:'',pdf:null,created:r.submitted_at,request:r.status});
  }
- if(!adv){
+ if(!adv&&!terrain){
   const sleeping=await collect(i=>db.from('prospects').select('id,raison_sociale,prenom,nom,ref,ville,stage,next_action,next_action_date,date_fin_contrat,mail,tel_mobile,tel_fixe,created_at').eq('assigned_to',me.id).eq('stage','DDF trop éloignée').is('deleted_at',null).is('entered_conversion_at',null).order('id').range(i,i+499));
   for(const p of sleeping){
     if(linked.has(p.id)||acds.has(p.id))continue;
     const person=[p.prenom,p.nom].filter(Boolean).join(' ');
     rows.push({id:p.id,lead:p.id,name:p.raison_sociale||person||'Fiche à compléter',person,city:p.ville||'',owner:me.full_name,stage:p.stage,step:0,energy:'',mwh:0,date:p.next_action_date||'',hour:'',signed:'',expiry:p.date_fin_contrat||'',ref:p.ref||'',next:p.next_action||'Relancer',url:'/prospection/'+p.id,phone:p.tel_mobile||p.tel_fixe||'',mail:p.mail||'',identifier:'',notes:'',supplier:'',pdf:null,created:p.created_at,request:''});
   }
+ }
+ if(!adv&&!terrain&&hasAnyPermission(me,['terrain','administration'])){
+  const visited=await ownVisits(me.id);
+  return rows.filter(r=>!r.lead||!visited.has(r.lead)).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
  }
  return rows.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 }

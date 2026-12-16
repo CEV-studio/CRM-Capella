@@ -1,6 +1,6 @@
 import { hasAnyPermission } from '@/lib/permissions';
 import 'server-only';
-import { requireAdmin } from '@/lib/auth';
+import { requireAdmin, requireAccounting } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import type { Contract,Statement,Invoice,ImportRun,CycleTracking,SupplierBilling,Deduction } from './domain';
 type AccountingView = 'dashboard' | 'ledger' | 'contracts' | 'imports' | 'cycles' | 'billing';
@@ -8,7 +8,7 @@ type BelgiumRead = AccountingView | 'import-preview' | 'export';
 type BelgiumTable = 'be_contracts' | 'be_statement_lines' | 'be_invoices' | 'be_imports' | 'be_cycle_tracking' | 'be_supplier_billing' | 'be_deductions';
 
 export async function loadBelgium(view:BelgiumRead, options:{contract?:string}={}){
- await requireAdmin();
+ await requireAccounting();
  const db=await createClient();
  // Explicit paging avoids PostgREST's default 1,000-row truncation. Break ties
  // with the primary key so equal timestamps cannot move rows between pages.

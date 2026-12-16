@@ -32,7 +32,7 @@ const db = {
 const mod = {exports: {}};
 new Function('module', 'exports', 'require', js)(mod, mod.exports, name => ({
   'server-only': {},
-  '@/lib/auth': {requireAdmin: async () => { if (!admin) throw new Error('denied'); }},
+  '@/lib/auth': {requireAccounting: async () => { if (!admin) throw new Error('denied'); }},
   '@/lib/supabase/server': {createClient: async () => db},
 })[name]);
 const {loadBelgium} = mod.exports;

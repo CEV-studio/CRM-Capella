@@ -1,12 +1,12 @@
 'use server';
-import { requireAdmin } from '@/lib/auth';
+import { requireAccounting } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { revalidatePath } from 'next/cache';
-export async function createInvoice(form:FormData){await requireAdmin();const db=await createClient();const period=String(form.get('period')??'')+'-01';const {error}=await db.rpc('be_create_invoice',{p_centre:String(form.get('centre')),p_period:period,p_reference:String(form.get('reference'))});if(error)return {error:error.message};revalidatePath('/belgique');revalidatePath('/comptabilite/belgique');return {success:'Appel à facturation établi. Les lignes et le montant sont figés.'};}
-export async function updateInvoice(form:FormData){await requireAdmin();const db=await createClient();const state=String(form.get('state'));if(!['Établie','Émise','Payée'].includes(state))return {error:'État invalide'};const issued=String(form.get('issued_at')??'')||null,paid=String(form.get('paid_at')??'')||null;const today=new Date().toISOString().slice(0,10);if((state==='Établie'&&(issued||paid))||(state==='Émise'&&paid))return {error:'Retirer les dates incompatibles avec cet état.'};if((issued&&issued>today)||(paid&&paid>today)||(paid&&issued&&paid<issued))return {error:'Dates incohérentes'};const {data,error}=await db.from('be_invoices').update({state,issued_at:issued,paid_at:paid}).eq('id',String(form.get('id'))).select('id');if(error||!data?.length)return {error:error?.message??'Pièce introuvable'};revalidatePath('/belgique');revalidatePath('/comptabilite/belgique');return {success:'État mis à jour à partir de ta confirmation.'};}
+export async function createInvoice(form:FormData){await requireAccounting();const db=await createClient();const period=String(form.get('period')??'')+'-01';const {error}=await db.rpc('be_create_invoice',{p_centre:String(form.get('centre')),p_period:period,p_reference:String(form.get('reference'))});if(error)return {error:error.message};revalidatePath('/belgique');revalidatePath('/comptabilite/belgique');return {success:'Appel à facturation établi. Les lignes et le montant sont figés.'};}
+export async function updateInvoice(form:FormData){await requireAccounting();const db=await createClient();const state=String(form.get('state'));if(!['Établie','Émise','Payée'].includes(state))return {error:'État invalide'};const issued=String(form.get('issued_at')??'')||null,paid=String(form.get('paid_at')??'')||null;const today=new Date().toISOString().slice(0,10);if((state==='Établie'&&(issued||paid))||(state==='Émise'&&paid))return {error:'Retirer les dates incompatibles avec cet état.'};if((issued&&issued>today)||(paid&&paid>today)||(paid&&issued&&paid<issued))return {error:'Dates incohérentes'};const {data,error}=await db.from('be_invoices').update({state,issued_at:issued,paid_at:paid}).eq('id',String(form.get('id'))).select('id');if(error||!data?.length)return {error:error?.message??'Pièce introuvable'};revalidatePath('/belgique');revalidatePath('/comptabilite/belgique');return {success:'État mis à jour à partir de ta confirmation.'};}
 
 export async function saveCycle(form:FormData){
- await requireAdmin();const db=await createClient();
+ await requireAccounting();const db=await createClient();
  const {contractCycle}=await import('@/lib/belgium/finance');
  const key=String(form.get('contract_key')??'');
  const {data:contractRow,error:contractError}=await db.from('be_contracts').select('data').eq('key',key).maybeSingle();
@@ -36,7 +36,7 @@ export async function saveCycle(form:FormData){
  }catch(e){return {error:e instanceof Error?e.message:'Enregistrement impossible'};}
 }
 export async function saveSupplierBilling(form:FormData){
- await requireAdmin();const db=await createClient();
+ await requireAccounting();const db=await createClient();
  const period=String(form.get('period')??'')+'-01',invoiced=form.get('invoiced')==='on';
  const received=Number(String(form.get('received')??'0').replace(',','.'));
  if(!/^\d{4}-\d{2}-01$/.test(period)||!Number.isFinite(received)||received<0)return {error:'Période ou montant invalide'};
@@ -55,7 +55,7 @@ export async function saveSupplierBilling(form:FormData){
 }
 
 export async function recordDeduction(form:FormData){
- await requireAdmin();const db=await createClient();
+ await requireAccounting();const db=await createClient();
  const amount=Number(String(form.get('amount')||'').replace(',','.'));
  if(!Number.isFinite(amount)||amount<=0)return {error:'Montant positif requis'};
  const {error}=await db.rpc('be_record_deduction',{p_key:String(form.get('contract_key')),p_side:String(form.get('side')),p_reference:String(form.get('document_reference')||''),p_date:String(form.get('applied_at')||''),p_amount:Math.round(amount*100)});

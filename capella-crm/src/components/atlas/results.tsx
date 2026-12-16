@@ -7,7 +7,7 @@ export function Results({rows,today}:{rows:Deal[];today:string}){
  const total=active.length-before;
  const month=new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric'}).format(new Date(today+'T12:00Z'));
  return <main className="wrap">
- <div className="title row between"><div><h1>Mes résultats</h1><p>{month} · Mon activité</p></div><Jump to="/pilotage" css="secondary">Pilotage détaillé</Jump></div>
+ <div className="title row between"><div><h1>Mes résultats</h1><p>{month} · Mon activité</p></div><Jump to="/suivi-acd" css="secondary">Pipeline commercial</Jump></div>
  <div className="duo"><section className="panel padded"><h3>Répartition des opportunités</h3>{['Suivi ACD','Cotation','Signature'].map((l,i)=>{
    const count=active.filter(d=>d.step===i+1).length;
    return <Jump key={l} css="metric" to={'/conversion?etape='+(i+1)}><span>{l}</span><div className="rail"><i style={{width:count*100/Math.max(1,active.length)+'%'}}/></div>{count}</Jump>
