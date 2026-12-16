@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /* ================================================================
-   CAPELLA ENERGY — DESIGN SYSTEM « Lumière »
-   Minimal, aéré, accent vert énergie. Une seule couche, plus de
+   CAPELLA ENERGY — DESIGN SYSTEM « Atlas »
+   Minimal, aéré, accent bleu. Une seule couche, plus de
    styles en conflit. Les tokens portent les noms historiques
    (navy/star/sky-capella/energy) pour ne pas casser les composants.
    ================================================================ */
@@ -20,27 +20,27 @@
   --color-navy-800: #1E293B;
   --color-navy-900: #0F172A;
 
-  /* Accent principal — vert énergie */
-  --color-star-50:  #ECFDF5;
-  --color-star-100: #D1FAE5;
-  --color-star-200: #A7F3D0;
-  --color-star-300: #6EE7B7;
-  --color-star-400: #34D399;
-  --color-star-500: #0E9F6E;
-  --color-star-600: #0B8A5F;
-  --color-star-700: #067A50;
-  --color-star-800: #065F40;
-  --color-star-900: #064E34;
+  /* Accent principal — bleu Atlas */
+  --color-star-50:  #EFF5FF;
+  --color-star-100: #DEEAFE;
+  --color-star-200: #C2DAFF;
+  --color-star-300: #96BCFF;
+  --color-star-400: #578FFA;
+  --color-star-500: #326DEF;
+  --color-star-600: #245CDD;
+  --color-star-700: #1949BA;
+  --color-star-800: #173984;
+  --color-star-900: #142A62;
 
   /* Teintes secondaires — navigation active / focus */
-  --color-sky-capella-50:  #F0FBF6;
-  --color-sky-capella-100: #E3F7EE;
-  --color-sky-capella-200: #C8EEE0;
-  --color-sky-capella-300: #9FE0C8;
-  --color-sky-capella-400: #0E9F6E;
-  --color-sky-capella-500: #0E9F6E;
-  --color-sky-capella-600: #0B6B4B;
-  --color-sky-capella-700: #0B6B4B;
+  --color-sky-capella-50:  #F4F7FF;
+  --color-sky-capella-100: #EAF1FF;
+  --color-sky-capella-200: #DAE6FF;
+  --color-sky-capella-300: #AAC7FF;
+  --color-sky-capella-400: #326DEF;
+  --color-sky-capella-500: #326DEF;
+  --color-sky-capella-600: #1B4FC5;
+  --color-sky-capella-700: #1B4FC5;
 
   /* Vert énergie — succès / états positifs */
   --color-energy-50:  #ECFDF5;
@@ -54,7 +54,7 @@
 
   /* AA — gris secondaire assombri pour ≥4,5:1 sur blanc */
   --color-grey-brand: #64748B;
-  --color-surface: #F7F9F8;
+  --color-surface: #F4F7FC;
   --color-surface-raised: #FFFFFF;
 
   /* Statuts métier (conservés) */
@@ -78,7 +78,7 @@
   --crm-shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 4px 12px rgba(15, 23, 42, .035);
   --crm-shadow-hover: 0 14px 36px rgba(15, 23, 42, .12);
   --crm-gradient-navy: #0F172A;
-  --crm-gradient-accent: #0E9F6E;
+  --crm-gradient-accent: #245CDD;
 }
 
 body {
@@ -215,32 +215,32 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 
 :root {
   --crm-ink: #0F172A;
-  --crm-ink-line: rgba(224, 245, 239, .13);
+  --crm-ink-line: #E3EAF5;
   --crm-hairline: var(--crm-border);
-  --crm-accent: #0E9F6E;
+  --crm-accent: #245CDD;
 }
 
 /* Navigation : les modules et leurs pages ont des repères distincts. */
 .crm-sidebar {
-  background: #102524;
-  border-right: 1px solid #223c39;
-  color: #d3e2df;
+  background: #fff;
+  border-right: 1px solid var(--crm-ink-line);
+  color: #23395a;
 }
 .crm-sidebar-brand { border-bottom: 1px solid var(--crm-ink-line); }
 .crm-brand-mark {
   display: inline-flex; align-items: center; justify-content: center;
   width: 2rem; height: 2rem; background: #fff; border-radius: .55rem;
 }
-.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-label { color: #a8c1bc; }
-.crm-sidebar-context { border: 1px solid var(--crm-ink-line); background: rgba(255, 255, 255, .035); }
-.crm-sidebar-context-icon, .crm-sidebar-avatar { background: #2a473f; color: #d3f5e7; }
-.crm-nav-link { color: #d3e2df; }
-.crm-nav-link svg { color: #9ab5ad; }
-:is(.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-link):hover { background: #1c3733; color: #fff; }
-.crm-nav-link[aria-current="page"] { background: #244b3e; color: #fff; font-weight: 600; }
-.crm-nav-link[aria-current="page"] svg { color: #9fe3c7; }
+.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-label { color: #586a87; }
+.crm-sidebar-context { border: 1px solid #dfe8fb; background: #f7faff; }
+.crm-sidebar-context-icon, .crm-sidebar-avatar { background: #e6efff; color: #2356c1; }
+.crm-nav-link { color: #405576; transition: background .15s, color .15s; }
+.crm-nav-link svg { color: #64799b; }
+:is(.crm-sidebar-toggle, .crm-nav-heading, .crm-nav-link):hover { background: #f3f6fd; color: #152950; }
+.crm-nav-link[aria-current="page"] { background: #eaf1ff; color: #194dc8; font-weight: 650; }
+.crm-nav-link[aria-current="page"] svg { color: #245cdd; }
 .crm-sidebar-footer { border-top: 1px solid var(--crm-ink-line); }
-.crm-sidebar .scroll-slim::-webkit-scrollbar-thumb { background: #35534b; }
+.crm-sidebar .scroll-slim::-webkit-scrollbar-thumb { background: #cfddef; }
 
 .crm-workspace-bar { position: relative; background: #fff; border-bottom: 1px solid var(--crm-border); }
 .crm-workspace-menu { border: 1px solid var(--crm-border); box-shadow: var(--crm-shadow-hover); max-height: calc(100dvh - 5rem); overflow-y: auto; }
@@ -257,7 +257,7 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
 }
 
 /* Accueil des applications */
-.crm-launch-welcome { background: linear-gradient(105deg, #112e2a, #174b3e); }
+.crm-launch-welcome { background: linear-gradient(105deg, #122449, #244FAD); }
 .crm-launch-pattern {
   position: absolute;
   inset: 0 0 0 42%;
@@ -273,7 +273,7 @@ h1, h2, h3, h4, .font-display { font-family: var(--font-display); letter-spacing
   box-shadow: var(--crm-shadow-sm);
   transition: border-color .15s ease, box-shadow .15s ease;
 }
-.crm-launch-tile:hover, .crm-launch-tile:focus-visible { border-color: #9acbb9; box-shadow: var(--crm-shadow-card); }
+.crm-launch-tile:hover, .crm-launch-tile:focus-visible { border-color: #94B9FF; box-shadow: var(--crm-shadow-card); }
 
 /* --- Pilotage (vue non-administrateur) --- */
 .crm-pilotage .crm-page-header {

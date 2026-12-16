@@ -431,9 +431,9 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
     <a href="#crm-content" className="crm-skip-link">Aller au contenu</a>
     <aside className={`crm-sidebar sticky top-0 hidden h-dvh shrink-0 flex-col md:flex ${collapsed ? "w-[68px]" : "w-[234px]"}`}>
       <div className={`crm-sidebar-brand flex min-h-16 items-center ${collapsed ? "flex-col justify-center gap-2 py-3" : "justify-between gap-2 px-4"}`}>
-        <Link prefetch={false} href={homePath(profile)} className="flex min-w-0 items-center gap-2.5 rounded-lg text-white" aria-label="Accueil Capella CRM">
+        <Link prefetch={false} href={homePath(profile)} className="flex min-w-0 items-center gap-2.5 rounded-lg text-navy-900" aria-label="Accueil Capella CRM">
           <CapellaStarWrap />
-          {!collapsed && <span className="font-display text-[15px] font-semibold tracking-tight">Capella <span className="text-emerald-100/70">CRM</span></span>}
+          {!collapsed && <span className="font-display text-[15px] font-semibold tracking-tight">Capella <span className="text-star-600">Atlas</span></span>}
         </Link>
         <button type="button" onClick={() => setSidebarCollapsed(!collapsed)} aria-label={collapsed ? "Agrandir le menu" : "Réduire le menu"} title={collapsed ? "Agrandir le menu" : "Réduire le menu"} aria-expanded={!collapsed} className="crm-sidebar-toggle rounded-lg p-2 focus-visible:outline-2 focus-visible:outline-star-400">
           {collapsed ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
@@ -443,7 +443,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
         {!collapsed && currentApp && (
           <div className="crm-sidebar-context flex items-center gap-2.5 rounded-lg p-2.5">
             <span className="crm-sidebar-context-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-md"><CurrentAppIcon size={15} aria-hidden /></span>
-            <span className="truncate text-sm font-semibold text-white">{currentApp.label}</span>
+            <span className="truncate text-sm font-semibold text-navy-900">{currentApp.label}</span>
           </div>
         )}
         {sections.map(s => {
@@ -485,7 +485,7 @@ export function AppShell({ profile, children }: { profile: Profile; children: Re
       <div className={`crm-sidebar-footer flex items-center gap-2.5 px-3.5 py-3 ${collapsed ? "flex-col" : ""}`}>
         <div title={profile.full_name} aria-label={collapsed ? profile.full_name : undefined} aria-hidden={collapsed ? undefined : true} className="crm-sidebar-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">{initials}</div>
         {!collapsed && <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold text-white">{profile.full_name}</div>
+          <div className="truncate text-[13px] font-semibold text-navy-900">{profile.full_name}</div>
           <div className="crm-nav-label truncate text-[11px]" title={permissionLabels(profile)}>{permissionLabels(profile)}</div>
         </div>}
         <Link prefetch={false} href="/deconnexion" className="crm-sidebar-toggle rounded-lg p-2" aria-label="Se déconnecter" title="Se déconnecter"><LogOut size={16} aria-hidden /></Link>

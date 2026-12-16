@@ -12,7 +12,6 @@ export const dynamic="force-dynamic";
 
 type Recherche={q?:string;statut?:string;commercial?:string;relances?:string};
 type AffaireAdv={id:string;ref:string|null;raison_sociale:string;commercial_id:string;prospect_id:string|null;stage:string;commission:number|null;date_signature:string|null;date_relance:string|null;ko_reason:string|null};
-type RdvAdv={prospect_id:string;start_at:string;html_link:string|null;title:string};
 
 export default async function AdvPage({searchParams}:{searchParams:Promise<Recherche>}){
  const profil=await requireProfile();
@@ -28,27 +27,10 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  const checkMap=new Map((checks??[]).map(c=>[c.affaire_id,c.verification_calls]));
  const partnerMap=new Map((partnerQuotes??[]).map(c=>[c.affaire_id,c.dossier_id]));
  const affairesAdv=(affaires??[]) as AffaireAdv[];
- const prospectIds=[...new Set(affairesAdv.map(a=>a.prospect_id).filter((id):id is string=>Boolean(id)))];
- const {data:rdvs}=prospectIds.length
-  ? await supabase.from("calendar_events").select("prospect_id, start_at, html_link, title").in("prospect_id",prospectIds).eq("kind","rdv").eq("status","confirmed").order("start_at",{ascending:true})
-  : {data:[] as RdvAdv[]};
-
- const now=Date.now();
- const rdvMap=new Map<string,RdvAdv>();
- const eventsParProspect=new Map<string,RdvAdv[]>();
- for(const event of (rdvs??[]) as RdvAdv[]){
-  const events=eventsParProspect.get(event.prospect_id);
-  if(events)events.push(event);else eventsParProspect.set(event.prospect_id,[event]);
- }
- for(const [prospectId,events] of eventsParProspect){
-  const prochain=events.find(e=>new Date(e.start_at).getTime()>=now)??events.at(-1);
-  if(prochain)rdvMap.set(prospectId,prochain);
- }
-
  const listeProfils=((profils??[]) as Pick<Profile,"id"|"full_name"|"commission_rate">[]);
  const map=new Map(listeProfils.map(p=>[p.id,p]));
  const aujourdhui=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
- const toutes=affairesAdv.map(a=>{const p=map.get(a.commercial_id);return{verificationAvailable:!checksError,verificationCalls:checkMap.get(a.id)??false,partnerDossierId:partnerMap.get(a.id),id:a.id,ref:a.ref,raison_sociale:a.raison_sociale,stage:a.stage,commission:Number(a.commission??0),date_signature:a.date_signature,date_relance:a.date_relance,ko_reason:a.ko_reason,commercial:p?.full_name??"—",commercialId:a.commercial_id,taux:Number(p?.commission_rate??0),prospectId:a.prospect_id,rdvComparatif:a.prospect_id?rdvMap.get(a.prospect_id)??null:null,aujourdhui}});
+ const toutes=affairesAdv.map(a=>{const p=map.get(a.commercial_id);return{verificationAvailable:!checksError,verificationCalls:checkMap.get(a.id)??false,partnerDossierId:partnerMap.get(a.id),id:a.id,ref:a.ref,raison_sociale:a.raison_sociale,stage:a.stage,commission:Number(a.commission??0),date_signature:a.date_signature,date_relance:a.date_relance,ko_reason:a.ko_reason,commercial:p?.full_name??"—",commercialId:a.commercial_id,taux:Number(p?.commission_rate??0),prospectId:a.prospect_id,aujourdhui}});
 
  const q=(filtres.q??"").trim().toLowerCase();
  const statut=filtres.statut??"a_traiter";

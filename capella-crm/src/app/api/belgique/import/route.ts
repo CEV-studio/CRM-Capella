@@ -1,3 +1,4 @@
+import { megaForecast } from '@/lib/belgium/product-rates';
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
 import ExcelJS from 'exceljs';
@@ -24,9 +25,19 @@ export async function POST(request:Request){
  }else if(/\.(csv|tsv)$/i.test(file.name)){rows=parseCsv(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}else throw new Error('Format accepté : CSV, TSV ou XLSX.');
  const parsed=parseRows(rows,kind,date,period);if(parsed.length===0||parsed.length>10000)throw new Error('Le fichier doit contenir de 1 à 10 000 contrats.');
  const fingerprint=createHash('sha256').update(kind+date+(kind==='statement'?period:'')).update(Buffer.from(bytes)).digest('hex');
- if(form.get('confirm')!=='yes'){
+ const db=await createClient();
  const existing=await loadBelgium('import-preview');const byKey=new Map(existing.contracts.map(c=>[c.key,c]));
  const lookup=(row:Contract)=>byKey.get(row.key)??existing.contracts.find(c=>c.mega_id===row.mega_id&&norm(c.energy)===norm(row.energy)&&(!c.ean||c.ean===row.ean));
+ if(kind==='report'){
+  const product=await db.from('be_products').select('id').eq('code','mega-energie').maybeSingle();
+  if(product.error)throw new Error('Lecture du produit MEGA impossible.');
+  if(product.data){
+   const rate=await db.from('be_product_commissions').select('gross_cents,centre_cents').eq('product_id',product.data.id).maybeSingle();
+   if(rate.error)throw new Error('Lecture du barème MEGA impossible.');
+   for(const row of parsed as Contract[])Object.assign(row,megaForecast(row,lookup(row),rate.data));
+  }
+ }
+ if(form.get('confirm')!=='yes'){
  const changes=parsed.map(row=>{
  const next=row as Contract;const old=lookup(next);
  const merged=old?{...next,key:old.key,effect_date:old.effect_date??next.effect_date,period:old.period??next.period,clawback_end:old.clawback_end??next.clawback_end}:next;
@@ -38,7 +49,7 @@ export async function POST(request:Request){
  const older=kind==='report'?parsed.filter(r=>{const old=lookup(r as Contract);return old&&old.report_date>date;}):[];
  return NextResponse.json({count:parsed.length,added:changes.filter(c=>c.kind==='Ajout').length,statusChanges:changes.filter(c=>c.kind==='Statut modifié').length,changes,blocked:older.length>0||existing.imports.some(i=>i.fingerprint===fingerprint),warning:existing.imports.some(i=>i.fingerprint===fingerprint)?'Ce fichier a déjà été importé.':older.length?'Un reporting plus récent existe pour ces contrats. Import refusé.':'Les dates d’effet absentes sont estimées à la date du reporting lors du premier statut effectif. Aucun paiement n’est déduit de l’import.'});
  }
- const db=await createClient();const {data,error}=await db.rpc('be_import',{p_kind:kind,p_source:file.name,p_date:date,p_fingerprint:fingerprint,p_rows:parsed});if(error)throw new Error(error.message);
+ const {data,error}=await db.rpc('be_import',{p_kind:kind,p_source:file.name,p_date:date,p_fingerprint:fingerprint,p_rows:parsed});if(error)throw new Error(error.message);
  return NextResponse.json({result:data});
  }catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Import impossible'},{status:400});}
 }

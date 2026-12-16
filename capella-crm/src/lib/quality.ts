@@ -2,7 +2,31 @@ export type AnswerKind = "score" | "grave" | "na"; // grave is retained only for
 export type QualityAnswer = { kind: AnswerKind; score: number | null; comment: string; reason: string };
 export type QualityStatus = "Conforme" | "À consolider" | "Insuffisant" | "Non conforme — faute grave";
 export const QUALITY_ELIGIBLE_SALE_STATUSES = ['Signé', 'Effectif', 'Salle d’attente'] as const;
-export const isQualityEligibleSale = (status:string) => QUALITY_ELIGIBLE_SALE_STATUSES.some(value=>value===status);
+export const qualityStage = (status:string) => status==='Signé' ? 'Salle d’attente' : status;
+export const isQualityEligibleSale = (status:string) => ['Salle d’attente','Effectif'].includes(qualityStage(status));
+
+// Rapproche les clés avant et après intégration du reporting sans fusionner deux EAN.
+export function qualityIndex<T extends {key:string;entry_id?:string;mega_id:string;energy:string;supplier:string}>(sales:T[]){
+ const direct=new Map(sales.map(s=>[s.key,s]));
+ const candidates=new Map<string,T|null>();
+ function add(key:string,s:T){
+  candidates.set(key,candidates.has(key)&&candidates.get(key)?.key!==s.key?null:s);
+ }
+ for(const s of sales){
+  if(s.entry_id)add('SAISIE:'+s.entry_id,s);
+  if(s.mega_id&&s.supplier==='MEGA'&&['Elec','Gaz'].includes(s.energy))
+   add('MEGA:'+s.mega_id+':PENDING:'+s.energy.toUpperCase(),s);
+ }
+ const aliases=new Map<string,string[]>();
+ for(const [key,s] of candidates)if(s&&!direct.has(key)){
+  direct.set(key,s);
+  aliases.set(s.key,[...(aliases.get(s.key)||[]),key]);
+ }
+ return {
+  keys:(key:string)=>[key,...(aliases.get(key)||[])],
+  resolve:(r:{sale_key?:string|null;sale_reference:string})=>direct.get(r.sale_key||'')||direct.get(r.sale_reference)
+ };
+}
 
 // Use the seller recorded on the sale; supplier references can be shared by a centre.
 export function qualitySaleAgent(agent:string|null|undefined) {

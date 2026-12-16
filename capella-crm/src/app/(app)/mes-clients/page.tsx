@@ -1,3 +1,4 @@
+import { PipelineTabs } from '@/components/pipeline-tabs';
 import { hasPermission } from '@/lib/permissions';
 import { Building2, Search } from "lucide-react";
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
@@ -85,11 +86,11 @@ export default async function MesClientsPage({ searchParams }: { searchParams: P
     <main className="w-full px-6 py-8">
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-navy-800">Mes clients</h1>
+          <h1 className="font-display text-2xl font-bold text-navy-800">Pipeline commercial</h1>
           
         </div>
         <div className="rounded-full bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700">{clients.length} client{clients.length > 1 ? "s" : ""}</div>
-      </header>
+      </header><PipelineTabs active="clients"/>
 
       <form method="get" className="mb-5 flex items-center gap-2 rounded-xl border border-navy-100 bg-white p-3 shadow-sm">
         <Search size={18} className="ml-1 shrink-0 text-navy-400" aria-hidden />
