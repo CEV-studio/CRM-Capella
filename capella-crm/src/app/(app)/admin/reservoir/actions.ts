@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdmin, requireManage } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { cleChamp } from "@/lib/domain/champs";
 import { parseCsv } from "@/lib/csv";
@@ -269,6 +269,14 @@ export async function analyserImport(
  * Étape 2 de l'import : écriture effective des lignes retenues.
  * Les lignes sont renvoyées par le navigateur, telles qu'analysées.
  */
+// Seuls les comptes qui peuvent ouvrir Vente peuvent recevoir des prospects du réservoir.
+async function destinationVente(id:string) {
+  const {data,error}=await createAdminClient().from('profiles').select('id').eq('id',id)
+    .eq('is_active',true).overlaps('permissions',['crm','administration']).maybeSingle();
+  return !error&&!!data;
+}
+const indisponible = 'Choisissez un compte actif disposant de l’accès Vente.';
+
 export async function confirmerImport(
   _prev: ActionResult | null,
   formData: FormData,
@@ -282,6 +290,7 @@ export async function confirmerImport(
 
   const attribueA = String(formData.get("assigned_to") ?? "").trim() || null;
 
+  if(attribueA && !(await destinationVente(attribueA)))return {ok:false,message:indisponible};
   let aInserer: ProspectInsert[];
   try {
     aInserer = JSON.parse(String(formData.get("lignes") ?? "[]"));
@@ -330,7 +339,7 @@ export async function attribuerSelection(
   const commercial = String(formData.get("commercial") ?? "").trim();
   const ids = formData.getAll("ids").map(String).filter(Boolean);
 
-  if (!commercial) return { ok: false, message: "Choisis un commercial." };
+  if (!commercial || !(await destinationVente(commercial))) return { ok: false, message: indisponible };
   if (ids.length === 0) return { ok: false, message: "Sélectionne au moins un lead." };
 
   const admin = createAdminClient();
@@ -341,6 +350,7 @@ export async function attribuerSelection(
     .update({ assigned_to: commercial })
     .in("id", ids)
     .is("assigned_to", null)
+    .is("deleted_at", null)
     .select("id");
 
   if (error) return { ok: false, message: `Échec : ${error.message}` };
@@ -360,7 +370,7 @@ export async function attribuerPuissance(
   const puissance = String(formData.get("puissance") ?? "").trim();
   const limiteTexte = String(formData.get("limite") ?? "").trim();
   const limite = limiteTexte ? Number(limiteTexte) : Infinity;
-  if (!commercial) return { ok: false, message: "Choisis un commercial." };
+  if (!commercial || !(await destinationVente(commercial))) return { ok: false, message: indisponible };
   if (puissance !== "inconnue" && !/^[1-9]\d*(?:\.\d+)?$/.test(puissance)) return { ok: false, message: "Choisis une puissance." };
   if (limiteTexte && (!Number.isSafeInteger(limite) || limite < 1)) return { ok: false, message: "Indique un nombre entier positif." };
 
@@ -402,6 +412,7 @@ export async function reattribuer(
   const depuis = String(formData.get("depuis") ?? "").trim();
   const vers = String(formData.get("vers") ?? "").trim();
 
+  if(vers && !(await destinationVente(vers)))return {ok:false,message:indisponible};
   if (!depuis) return { ok: false, message: "Choisis le commercial à vider." };
   if (depuis === vers) {
     return { ok: false, message: "Le commercial de départ et d'arrivée sont identiques." };
@@ -491,7 +502,7 @@ export async function creerChampPersonnalise(
   _prev: ActionResult | null,
   formData: FormData,
 ): Promise<ActionResult> {
-  await requireManage();
+  await requireAdmin();
 
   const libelle = String(formData.get("libelle") ?? "").trim();
   if (!libelle) return { ok: false, message: "Donne un nom au champ." };

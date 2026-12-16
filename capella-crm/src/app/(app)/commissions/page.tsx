@@ -54,10 +54,18 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
   const totalCommissions = lignesCommerciaux.reduce((s, l) => s + l.caTotal * l.taux, 0);
   const totalParMois = Array.from({ length: 12 }, (_, m) => lignesCommerciaux.reduce((s, l) => s + l.parMois[m], 0));
 
+  const volumes = new Map<string,{nb:number;ca:number}>();
+  const apporteurNames = new Map(listeApporteurs.map(a=>[a.id,a.name]));
+  for (const a of affairesValidees) {
+    if(!a.apporteur_id)continue;
+    const amounts=volumes.get(a.apporteur_id)??{nb:0,ca:0};
+    amounts.nb++;
+    amounts.ca+=Number(a.commission??0);
+    volumes.set(a.apporteur_id,amounts);
+  }
   const parApporteur = listeApporteurs.map((ap) => {
-    const siennes = affairesValidees.filter((a) => a.apporteur_id === ap.id);
-    const ca = siennes.reduce((s, a) => s + Number(a.commission ?? 0), 0);
-    return { ...ap, nb: siennes.length, ca, du: ca * Number(ap.commission_rate) };
+    const {nb,ca}=volumes.get(ap.id)??{nb:0,ca:0};
+    return { ...ap, nb, ca, du: ca * Number(ap.commission_rate) };
   }).filter((a) => a.nb > 0);
 
   const periode = mois ? `${MOIS[mois - 1]} ${annee}` : `Année ${annee}`;
@@ -69,7 +77,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
     <Panel title="Suivi des paiements">{listeApporteurs.length?<Grid heads={['Apporteur','Taux','Statut','Mettre à jour']}>
       {listeApporteurs.map(a=><tr key={a.id}><td>{a.name}</td><td>{fmtPourcent(Number(a.commission_rate))}</td><td>{a.payment_status}</td><td><PaymentEditor key={a.payment_status} id={a.id} previous={a.payment_status}/></td></tr>)}
     </Grid>:<p>Aucun apporteur enregistré.</p>}</Panel></main>;
-  const exportRows=affairesFiltrees.map(a=>[a.ref,a.raison_sociale,a.stage,a.date_signature,profilParId.get(a.commercial_id)?.full_name,a.commission,listeApporteurs.find(ap=>ap.id===a.apporteur_id)?.name].map(x=>String(x??'')));
+  const exportRows=affairesFiltrees.map(a=>[a.ref,a.raison_sociale,a.stage,a.date_signature,profilParId.get(a.commercial_id)?.full_name,a.commission,apporteurNames.get(a.apporteur_id||'')].map(x=>String(x??'')));
   return <main className="wrap">
     <Heading title="Commissions France" sub={periode+' · Suivi des dossiers commerciaux et des apporteurs'}><LedgerExport rows={exportRows}/></Heading>
     <Stats items={[[ 'Montant validé',fmtEuros(totalCa),<ReceiptText size={20}/>],['Commerciaux',fmtEuros(totalCommissions),<Users size={20}/>],['Apporteurs',fmtEuros(parApporteur.reduce((n,a)=>n+a.du,0)),<Wallet size={20}/>,'/commissions?vue=reglements'],['En attente',fmtEuros(totalAttenteGlobal),<Clock3 size={20}/>]]}/>

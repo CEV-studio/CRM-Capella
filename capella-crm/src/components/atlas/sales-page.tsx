@@ -11,13 +11,14 @@ async function partnerRows(){
   const res=await collect(n=>db.from('partner_quotes').select('id,dossier_id,status,signed_at,partner_commission,quote_date,end_date').in('dossier_id',dossiers.slice(i,i+100).map(d=>d.id)).order('created_at').order('id').range(n,n+499));
   quotes.push(...res);
  }
+ const byDossier=new Map(quotes.map(q=>[q.dossier_id,q]));
  const rows:Deal[]=dossiers.map(d=>{
-  const q=quotes.findLast(v=>v.dossier_id===d.id);
+  const q=byDossier.get(d.id);
   const step=q?q.signed_at?4:q.status==='KO'?5:/contrat|RIB|accord/i.test(q.status)?3:2:d.acd_status==='brouillon'?0:d.acd_status==='annulee'?5:1;
   return {id:d.id,name:d.company_name,step,stage:q?.status||acdLabels[d.acd_status],ref:d.siret,lead:null,
    next:['Compléter le dossier',d.acd_status==='signee'?'Demander la cotation':'Suivre l’ACD','Suivre la cotation','Finaliser le contrat','Contrat signé','Clôturé'][step],
    owner:step===1?'ADV Capella':'À vous',person:'',city:String(d.details?.company_city||''),energy:'',mwh:0,
-   hour:'',signed:q?.signed_at||'',date:q?.quote_date||'',expiry:q?.end_date||'',url:'/partenaires/dossiers/'+d.id,phone:'',mail:'',identifier:d.siret,notes:'',supplier:'',pdf:null,created:d.created_at,request:''};
+   hour:'',signed:q?.signed_at||'',date:q?.quote_date||'',expiry:q?.end_date||'',url:'/partenaires/dossiers/'+d.id,phone:'',mail:'',identifier:d.siret,notes:'',supplier:'',pdf:null,created:d.created_at,request:'',acdId:undefined};
  });
  return {rows,commission:quotes.reduce((acc,v)=>acc+Number(v.partner_commission||0),0)};
 }

@@ -46,7 +46,9 @@ async function deadlines(period='toutes',q='',page=1) { return (await db.query('
 async function summary() { return (await db.query('select public.crm_prospect_summary() as result')).rows[0].result; }
 await db.exec('analyze');
 console.log('Fixtures complete');
+const powers=async()=> (await db.query('select public.atlas_reservoir_powers() as groups')).rows[0].groups;
 await asUser(admin);
+assert.equal((await powers()).reduce((n,r)=>n+Number(r.total),0),1250);
 let d=await deadlines();console.log('First deadline page ready');
 assert.equal(d.total,1259); assert.equal(d.rows.length,50); assert.equal(d.totalPages,26);
 assert.deepEqual(d.counts,{toutes:1259,retard:1,alerte:1257,zeroDouze:1254,douzeDixHuit:3,plusTard:1});
@@ -62,11 +64,11 @@ assert.equal((await deadlines('toutes','Does not exist',999)).page,1);
 let stats=await summary();assert.equal(stats.stages.reduce((n,s)=>n+s.total,0),1259,'all live prospects, including undated, excluding deleted');
 assert.equal((await db.query('select sum(total)::int as n from public.crm_reservoir_counts()')).rows[0].n,1250);
 console.log('PASS pagination > 1000, complete aggregates, boundaries, multiple meters, archived and deleted rows');
-await asUser(a); d=await deadlines();assert.equal(d.total,8);assert.equal((await deadlines('toutes','Other owner')).total,0);
+await asUser(a); await assert.rejects(powers,/Accès réservoir refusé/); d=await deadlines();assert.equal(d.total,8);assert.equal((await deadlines('toutes','Other owner')).total,0);
 stats=await summary();assert.equal(stats.stages.reduce((n,s)=>n+s.total,0),8);assert.ok(stats.owners.every(o=>o.assigned_to===a));
 await assert.rejects(()=>db.query('select * from public.crm_reservoir_counts()'));
 await asUser(b);assert.equal((await deadlines()).total,1);
-for(const id of [partner,disabled]) {await asUser(id);await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());await assert.rejects(()=>db.query('select * from public.crm_reservoir_counts()'));}
-await db.exec('reset role;set role anon');await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());
+for(const id of [partner,disabled]) {await asUser(id);await assert.rejects(powers);await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());await assert.rejects(()=>db.query('select * from public.crm_reservoir_counts()'));}
+await db.exec('reset role;set role anon');await assert.rejects(powers);await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());
 console.log('PASS commercial isolation, partner and disabled-account denial, anonymous denial');
 await db.close();

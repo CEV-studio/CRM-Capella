@@ -83,15 +83,21 @@ const expected={
  apporteur:['/partenaires','/api/partenaires','/pieces'],
  adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
  comptabilite:['/commissions','/comptabilite','/api/belgique/document','/api/belgique/import','/api/belgique/export'],
- qualite:['/qualite','/api/qualite']
+ qualite:['/qualite','/api/qualite'],
+ equipe:['/equipe'],email:['/email','/api/gmail','/popup/email'],
+ belgique_lecture:['/belgique','/api/belgique/clients'],
+ belgique_centre:['/belgique','/api/belgique/clients'],
+ belgique_encodage:['/belgique','/api/belgique/clients'],
+ export:['/admin/export'],crm_gestion:['/admin/corbeille'],crm_lecture_globale:[]
 };
 function permits(key,path){
  if(common.includes(path))return true;
+ if(key==='belgique_lecture'&&path==='/belgique/encoder')return false;
  if(key==='crm'&&path.startsWith('/prospection/terrain'))return false;
  if(key==='adv'&&path.endsWith('/demander'))return false;
  return expected[key].some(base=>path===base||path.startsWith(base+'/'));
 }
-const samples=[...Object.keys(solo).map(k=>[k]),['terrain','crm'],['qualite','adv'],['adv','apporteur'],['comptabilite','qualite'],[],admin];
+const samples=[...Object.keys(expected).map(k=>[k]),['terrain','crm'],['qualite','adv'],['adv','apporteur'],['comptabilite','qualite'],[],admin];
 let checked=0;
 for(const keys of samples){
  profile=profileOf(...keys);
@@ -108,6 +114,25 @@ for(const keys of samples){
   checked++;
  }
 }
+assert.deepEqual(allowedApps(['equipe']),['equipes']);
+assert.deepEqual(allowedApps(['export']),['exports']);
+assert.deepEqual(allowedApps(['crm_gestion']),['corbeille']);
+assert.doesNotMatch(render('/belgique',admin),/Encoder une vente/);
+assert.match(render('/belgique',['belgique_centre']),/Encoder une vente/);
+assert.match(render('/admin/reservoir',admin),/Fiches attribuées/);
+const keys=permissions.PERMISSIONS.map(p=>p.key);
+const matrix=routes.filter(([path])=>path!=='/connexion').map(([path,method])=>({
+ path,method,bits:keys.reduce((bits,k,i)=>bits|((k==='administration'||permits(k,path))?1<<i:0),0)
+}));
+for(let mask=0;mask<2**keys.length;mask++){
+ const account=profileOf(...keys.filter((k,i)=>mask&(1<<i)));
+ assert.ok(canAccessPath(account,homePath(account)));
+ for(const {path,method,bits} of matrix){
+   const expectedAccess=common.includes(path)||Boolean(mask&bits);
+   if(canAccessPath(account,path,method)!==expectedAccess)throw Error(method+' '+path+' '+account.permissions.join(','));
+ }
+}
+console.log('PASS combinaisons de permissions',2**keys.length,'x',matrix.length);
 assert.equal(canAccessPath(profileOf('adv','crm_gestion'),'/admin/commerciaux'),false);
 assert.equal(canAccessPath(profileOf('qualite'),'/api/belgique/export'),false);
 console.log('PASS Atlas modules · '+checked+' contrôles de routage, '+samples.length+' profils · menus et modèles');

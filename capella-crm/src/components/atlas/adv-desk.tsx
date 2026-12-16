@@ -17,7 +17,7 @@ export function AdvDesk({vue,rows,meters,today,query}:{vue:string;rows:Deal[];me
  const title=({acd:'Demandes ACD',cotations:'Cotations',contrats:'Contrats',historique:'Historique'} as Record<string,string>)[vue]||'File de traitement';
  const badge=(r:Deal)=><span className={'pill '+(r.request?'purple':r.pdf?'mint':'blue')}>{r.stage}</span>;
  const subtasks=['Tous','À traiter','Fournisseurs','En attente','En retard'];
- const read=d?meters.filter(m=>m.request_id===d.id):[];
+ const read=d?meters.filter(m=>m.request_id===(d.acdId||d.id)):[];
  return <main className="wrap">
  <div className="adTitle lineup"><div><h1>{title}</h1><p>{all.length} demandes {archive?'traitées':'ouvertes'} · {all.filter(d=>d.date===today).length} échéances aujourd’hui</p></div><div className="row adDate"><CalendarDays size={16}/> {stamp(today)}</div></div>
  {!archive&&<div className="adMetrics">{[Inbox,Files,Clock3,AlarmClock].map((Icon,n)=><button key={n} className={'panel adMetric'+(bucket===n+1?' chosen':'')} onClick={()=>setBucket(bucket===n+1?0:n+1)}>
@@ -36,7 +36,7 @@ export function AdvDesk({vue,rows,meters,today,query}:{vue:string;rows:Deal[];me
  <div className="prospectTabs">{['Demande','Documents','Notes','Historique'].map((l,i)=><button key={l} className={tab===i?'selected':''} onClick={()=>setTab(i)}>{l}</button>)}</div>
  <div className="adInfo">{tab===0?<><div className="lineup"><b>Entreprise et signataire</b>{d.step===1&&<span className="pill gold">Cotation verrouillée</span>}</div>
  <div className="twoCol">{[['SIRET / SIREN',d.identifier],['Signataire',d.person],['E-mail',d.mail],['Téléphone',d.phone],['Fournisseur actuel',d.supplier],['Siège',d.city]].map(([label,v])=><span key={label}>{label}<b>{v||'Non renseigné'}</b></span>)}</div>
- {read.map(m=><div className="row meterLine" key={m.identifier}><span className="advIcon blue">{m.energy_type==='gaz'?<Flame size={16}/>:<Zap size={16}/>}</span><div>{m.identifier}<sub>{m.city}</sub></div><div>Fin de contrat<sub>{dateFR(m.contract_expiry||'')}</sub></div></div>)}</>:tab===1&&d.pdf?<Jump to={'/pieces/'+d.pdf.id} css="textLink">{d.pdf.file_name}</Jump>:tab===2?<p>{d.notes||'Aucune note.'}</p>:tab===3?<p>Demande reçue le {dateFR(d.created)} · {d.stage}</p>:null}
+ {read.map(m=><div className="row meterLine" key={m.identifier}><span className="advIcon blue">{m.energy_type==='gaz'?<Flame size={16}/>:<Zap size={16}/>}</span><div>{m.identifier}<sub>{m.city}</sub></div><div>Fin de contrat<sub>{dateFR(m.contract_expiry||'')}</sub></div></div>)}</>:tab===1&&d.pdf?<a href={'/pieces/'+d.pdf.id} target="_blank" rel="noopener" className="textLink">{d.pdf.file_name}</a>:tab===1?<p>Aucun comparatif déposé. Les autres pièces sont dans le dossier complet.</p>:tab===2?<p>{d.notes||'Aucune note.'}</p>:tab===3?<p>Demande reçue le {dateFR(d.created)} · {d.stage}</p>:null}
  <Jump css="textLink" to={d.url}>Voir le dossier complet <ArrowRight size={15}/></Jump></div>
  </article>}</div></main>
 }
