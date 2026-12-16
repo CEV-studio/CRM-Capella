@@ -39,9 +39,11 @@ export function homePath(profile:PermissionProfile):string{
  if(hasPermission(profile,'qualite'))return '/qualite';
  if(hasPermission(profile,'apporteur'))return '/partenaires';
  if(hasPermission(profile,'equipe'))return '/equipe';
- if(hasAnyPermission(profile,['belgique_lecture','belgique_centre','belgique_encodage']))return '/belgique';
+ if(hasPermission(profile,'belgique_encodage'))return '/belgique/encoder';
+ if(hasAnyPermission(profile,['belgique_lecture','belgique_centre']))return '/belgique';
  if(hasPermission(profile,'email'))return '/email';
  if(hasPermission(profile,'crm_gestion'))return '/admin/corbeille';
+ if(hasPermission(profile,'export'))return '/admin/export';
  return '/notifications';
 }
 /** Route checks are additive. Row ownership and operation checks remain in SQL. */

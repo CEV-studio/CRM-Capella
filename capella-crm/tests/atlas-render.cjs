@@ -1,0 +1,197 @@
+const {createServer}=require('node:http'),{spawn}=require('node:child_process'),fs=require('node:fs');
+const assert=require('node:assert/strict');
+// Use a local Next production build and an ephemeral HTTP fixture. Never point
+// this test at a deployed app. No user login data or service keys are needed.
+if (!fs.existsSync('.next/BUILD_ID')) throw new Error('Run npm run build first.');
+if (process.env.NEXT_PUBLIC_SUPABASE_URL || fs.readdirSync('.').some(f=>/^\.env(?:\.local|\.production(?:\.local)?)?$/.test(f))) {
+  throw new Error('Use an isolated checkout built without a Supabase environment.');
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const id='11111111-2222-4333-8444-555555555555',second='21111111-2222-4333-8444-555555555555',now='2026-12-16T08:30:00Z';
+const profile={id,is_active:true,must_change_password:false,full_name:'Compte Démo',email:'atlas@example.test',permissions:['administration'],commission_rate:0.3,role:'admin',created_at:now,labels:[]};
+const lead={id,raison_sociale:'Alpha démo',ref:'CE1',assigned_to:id,created_by:id,nom:'Dupont',prenom:'Jean',stage:'Rappels',mail:'contact@example.test',tel_mobile:'0622345678',created_at:now,updated_at:now,next_action:'Rappeler',next_action_date:'2026-12-16',date_fin_contrat:'2027-01-02',custom_fields:{},legacy_sheet:''};
+const deal={...lead,commission:1000,commercial_id:id,apporteur_id:second,prospect_id:id,stage:'Signé',date_signature:'2026-03-03',date_entree:'2026-02-02'};
+const ledger={affaires:[deal,{...deal,id:second,raison_sociale:'Beta démo',ref:'CE2',commission:300,prospect_id:null,apporteur_id:null,stage:'Demande de cotation',date_signature:null}],profils:[profile],apporteurs:[{id:second,name:'Régie exemple',payment_status:'En attente',commission_rate:0.2}]};
+const emptyCounts={toutes:0,retard:0,zeroDouze:0,douzeDixHuit:0,plusTard:0};
+const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'12345678901234',acd_status:'brouillon',created_at:now,updated_at:now,details:{},meters:[],documents:[]};
+const tables={profiles:[profile],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
+const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
+let calls=[];
+const api=createServer(async (req,res)=>{
+ let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
+ let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
+ if(k==='affaires'&&v.get('id')==='eq.'+id)data=[deal];
+ if(k==='prospects'&&v.get('stage')==='eq.DDF trop éloignée')data=[];
+ if(k==='field_visits'&&!['administration','terrain'].some(v=>profile.permissions.includes(v)))data=[];
+ if(Array.isArray(data)){
+  const start=+v.get('offset')||0,limit=+(v.get('limit')||1000);
+  res.setHeader('content-range','0-'+(data.length-1)+'/'+data.length);
+  data=data.slice(start,start+limit);
+  if(req.headers.accept?.includes('object'))data=data[0]??null;
+ }
+ const body=JSON.stringify(data);calls.push([k,body.length]);
+ res.setHeader('content-type','application/json'); res.end(body);
+});
+const listen=server=>new Promise(r=>server.listen(0,'127.0.0.1',()=>r(server.address().port)));
+const b64=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
+const exp=Math.floor(Date.now()/1000)+3600;
+const session={access_token:[b64({alg:'HS256',typ:'JWT'}),b64({sub:id,exp,role:'authenticated'}),b64('test')].join('.'),refresh_token:'test',expires_at:exp,user:{id}};
+const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
+(async()=>{
+ const mock=await listen(api);const portServer=createServer();const port=await listen(portServer);await new Promise(r=>portServer.close(r));
+ const base='http://127.0.0.1:'+port;
+ const app=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p',String(port)],{windowsHide:true,env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+mock,NEXT_PUBLIC_SUPABASE_ANON_KEY:'test',SUPABASE_SERVICE_ROLE_KEY:'test',NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe']});
+ let errors=''; app.stderr.on('data',d=>errors+=d); app.stdout.on('data',()=>{});
+ const test=async route=>{
+ const before=performance.now();calls=[];errors='';
+ const r=await fetch(base+route.replaceAll('[id]',id),{redirect:'manual',headers:{cookie:cookie.name+'='+cookie.value}});let html=await r.text();
+ const fail=r.status>=400||!html.includes('NEXT_REDIRECT')&&(html.includes('digest\\":\\"')||html.includes('NEXT_HTTP_ERROR_FALLBACK'));
+ return {route,status:r.status,redirect:r.headers.get('location')?.split('?')[0],h:html.match(/<h1.*?>(.*?)<\/h1>/)?.[1]?.slice(0,45),size:html.length,t:Math.round(performance.now()-before),requests:calls.length,bytes:calls.reduce((n,x)=>n+x[1],0),fail,error:errors.slice(0,170)};
+ };
+ try{
+ for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
+ // Exercise the HTTP server, including Server Component serialization. A
+ // successful static build or a route guard alone cannot catch these failures.
+ const routes=[
+  "/admin/acd",
+  "/admin/boites-email",
+  "/admin/centres",
+  "/admin/commerciaux",
+  "/admin/corbeille",
+  "/admin/emails",
+  "/admin/equipes",
+  "/admin/export",
+  "/admin",
+  "/admin/produits",
+  "/admin/profils-supprimes",
+  "/admin/reservoir",
+  "/adv/[id]",
+  "/adv/apporteurs/cotations",
+  "/adv/apporteurs/dossiers/[id]",
+  "/adv/apporteurs/portefeuille",
+  "/adv",
+  "/agenda",
+  "/belgique/encoder",
+  "/belgique",
+  "/commissions",
+  "/comptabilite/belgique",
+  "/conversion/[id]",
+  "/conversion/nouvelle",
+  "/conversion",
+  "/echeances",
+  "/email",
+  "/equipe",
+  "/journee",
+  "/mes-clients",
+  "/notifications",
+  "/outils/comparatif?prospect=[id]",
+  "/outils/resiliation?prospect=[id]",
+  "/",
+  "/parametres",
+  "/partenaires/cotations",
+  "/partenaires/dossiers/[id]",
+  "/partenaires/opportunites/nouvelle",
+  "/partenaires/opportunites",
+  "/partenaires",
+  "/partenaires/portefeuille",
+  "/partenaires/suivi-acd",
+  "/pilotage",
+  "/prospection/[id]/modifier",
+  "/prospection/[id]",
+  "/prospection/nouveau",
+  "/prospection",
+  "/prospection/terrain",
+  "/qualite/[id]",
+  "/qualite/agents",
+  "/qualite/agents/ventes",
+  "/qualite/nouveau",
+  "/qualite",
+  "/qualite/ventes",
+  "/suivi-acd",
+  "/changer-mot-de-passe",
+  "/connexion",
+  "/popup/comparatif/[id]",
+  "/popup/email/[id]",
+  "/popup/prospect/[id]",
+  "/popup/resiliation/[id]",
+  "/conversion?vue=comparatifs",
+  "/conversion?vue=resultats",
+  "/admin/reservoir?vue=distribution",
+  "/admin/reservoir?vue=import",
+  "/admin/reservoir?vue=attribuees",
+  "/admin/reservoir?echeance=8mois",
+  "/journee?vue=detail",
+  "/adv/[id]?vue=contact",
+  "/commissions?annee=2026&mois=3",
+  "/qualite/agents?centre=Centre",
+  "/prospection/terrain?vue=visites&status=NRP",
+  "/admin/reservoir?vue=sources",
+  "/qualite?vue=reviews",
+  "/qualite?vue=coaching",
+  "/commissions?vue=reglements",
+  "/comptabilite/belgique?tab=ledger",
+  "/comptabilite/belgique?tab=contracts",
+  "/comptabilite/belgique?tab=billing",
+  "/comptabilite/belgique?tab=cycles",
+  "/comptabilite/belgique?tab=imports",
+  "/adv?vue=cotations",
+  "/adv?vue=contrats",
+  "/adv?vue=historique",
+  "/adv?vue=commissions",
+  "/partenaires?etape=1",
+  "/partenaires?etape=3",
+  "/partenaires?vue=portefeuille",
+  "/partenaires?vue=commissions",
+  "/belgique?tab=clients",
+  "/belgique?tab=agents",
+  "/prospection/terrain?vue=visites",
+  "/prospection/terrain?vue=lot",
+  "/prospection/terrain?vue=acd",
+  "/prospection/terrain?vue=cotations",
+  "/prospection/terrain?vue=contrats",
+  "/prospection/terrain?vue=portefeuille",
+  "/prospection/terrain?vue=commissions",
+  "/prospection/terrain?vue=nouvelle",
+  "/prospection/terrain?vue=fiche&id=[id]",
+  "/prospection/terrain?vue=affaire&id=[id]",
+  "/prospection/terrain?vue=retours",
+  "/prospection?vue=detail",
+  "/prospection?vue=kanban",
+  "/prospection?q=Demo",
+  "/conversion?vue=detail",
+  "/echeances?vue=avenir",
+  "/echeances?vue=veille",
+  "/echeances?vue=detail",
+  "/belgique?tab=contracts",
+  "/belgique?view=month",
+  "/partenaires?vue=detail",
+  "/comptabilite/belgique?view=month",
+  "/comptabilite/belgique?view=global",
+  "/qualite/agents/ventes?vue=toutes",
+  "/qualite/agents/ventes?vue=controles",
+  "/adv?vue=detail"
+];
+ const redirects=new Set(['/admin','/belgique/encoder','/partenaires/suivi-acd','/qualite/agents/ventes','/qualite/ventes','/changer-mot-de-passe','/connexion','/belgique?tab=contracts','/qualite/agents/ventes?vue=toutes','/qualite/agents/ventes?vue=controles']);
+ const expectedTitles={'/commissions':'Commissions France','/comptabilite/belgique':'Comptabilité Belgique','/qualite/agents':'Suivi des agents','/commissions?vue=reglements':'Règlements des apporteurs'};
+ for(const route of routes) {
+   const result=await test(route);
+   assert.ok(!result.fail,JSON.stringify(result));
+   if(!redirects.has(route))assert.equal(result.status,200,route);
+   if(expectedTitles[route])assert.equal(result.h,expectedTitles[route],route);
+   if(route.startsWith('/admin/reservoir?vue=import')||route.startsWith('/admin/reservoir?vue=sources'))assert.ok(!calls.some(([k])=>k==='atlas_reservoir_powers'||k==='reservoir_disponible'),route);
+ }
+ for(const [keys,route] of [
+   [['comptabilite'],'/commissions'],[['comptabilite'],'/comptabilite/belgique'],
+   [['adv'],'/adv'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
+   [['crm','equipe'],'/pilotage'],[['terrain'],'/prospection/terrain?vue=acd'],
+   [['belgique_encodage'],'/belgique/encoder']
+ ]) {
+   profile.permissions=keys;
+   profile.role='commercial';
+   const result=await test(route);
+   assert.ok(result.status===200&&!result.fail,JSON.stringify(result));
+   assert.equal((await test('/admin/commerciaux')).status,307,route);
+ }
+ console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 8 parcours avec droits restreints.');
+ }finally{app.kill();api.close()}
+})().catch(err=>{console.error(err.stack?.slice(0,420));process.exitCode=1});

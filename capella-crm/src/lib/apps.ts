@@ -46,7 +46,28 @@ export function canSeeApp(profile: Profile, app: CrmApp): boolean {
 
 const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]): NavSection => ({ titre, href, icon, items });
 
+export function appDestination(profile:Profile, id:string, href:string) {
+  if(id==='ventes')return '/suivi-acd';
+  if(id==='belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration'))return '/belgique/encoder';
+  return href;
+}
+
 export const CRM_APPS: CrmApp[] = [
+  {
+    id:"equipes", label:"Équipes", description:"Activité des membres de mes équipes.",
+    href:"/equipe", routes:["/equipe"], icon:Users, iconClass:"text-blue-600", nav:[],
+    needs:p=>hasPermission(p,'equipe')&&!hasAnyPermission(p,['administration','crm']),
+  },
+  {
+    id:"exports", label:"Exports CRM", description:"Télécharger les données autorisées.",
+    href:"/admin/export", routes:["/admin/export"], icon:FileDown, iconClass:"text-blue-600", nav:[],
+    needs:p=>hasPermission(p,'export')&&!hasPermission(p,'administration'),
+  },
+  {
+    id:"corbeille", label:"Corbeille", description:"Gérer les dossiers supprimés.",
+    href:"/admin/corbeille", routes:["/admin/corbeille"], icon:BriefcaseBusiness, iconClass:"text-blue-600", nav:[],
+    needs:p=>hasPermission(p,'crm_gestion')&&!hasPermission(p,'administration'),
+  },
   {
     id: "terrain",
     label: "Terrain",

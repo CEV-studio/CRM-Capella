@@ -1,3 +1,5 @@
+import {collect,ownVisits} from '@/components/atlas/sales-data';
+import {hasAnyPermission} from '@/lib/permissions';
 import {SalesDay} from '@/components/atlas/sales-day';
 import Link from "next/link";
 import { AlarmClock, ArrowRight, CalendarDays, CircleAlert, Flame, Zap } from "lucide-react";
@@ -97,14 +99,14 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
   const profile = await requireProfile();
   const supabase = await createClient();
   const now = new Date();
-  const prospectColumns = "id, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, stage, stage_entered_at, next_action, next_action_date, last_action_at, date_fin_contrat, became_client_at, created_at, updated_at, segment, car_electricite, car_gaz, fournisseur_electricite, fournisseur_gaz, assigned_to, entreprise_id";
+  const detail=!!(await searchParams).vue;
+  const prospectColumns = "id, entered_conversion_at, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, stage, stage_entered_at, next_action, next_action_date, last_action_at, date_fin_contrat, became_client_at, created_at, updated_at, segment, car_electricite, car_gaz, fournisseur_electricite, fournisseur_gaz, assigned_to, entreprise_id";
 
   const prospectsQuery = (supabase as any)
     .from("prospects")
     .select(prospectColumns)
     .is("deleted_at", null)
-    .is("entered_conversion_at", null)
-    .eq("assigned_to", profile.id);
+    .eq("assigned_to", profile.id).order("id");
   let reminderEventsQuery = (supabase as any)
     .from("calendar_events")
     .select("prospect_id, kind, title, start_at, end_at")
@@ -126,11 +128,17 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
   reminderEventsQuery = reminderEventsQuery.eq("profile_id", profile.id);
   comparisonEventsQuery = comparisonEventsQuery.eq("profile_id", profile.id);
 
-  const [{ data: prospectData }, { data: reminderEventData, error: reminderError }, { data: comparisonEventData, error: comparisonError }] = await Promise.all([prospectsQuery, reminderEventsQuery, comparisonEventsQuery]);
-  const prospects = (prospectData ?? []) as Row[];
+  const [all,reminderEventData,comparisonEventData,visited]=await Promise.all([
+    collect<Row>(i=>prospectsQuery.range(i,i+499)),
+    collect<DisciplineEvent>(i=>reminderEventsQuery.order("id").range(i,i+499)),
+    collect<DisciplineEvent>(i=>comparisonEventsQuery.order("id").range(i,i+499)),
+    hasAnyPermission(profile,['administration','terrain'])?ownVisits(profile.id):new Set<string>()
+  ]);
+  const sales=all.filter(p=>!visited.has(p.id));
+  const prospects=sales.filter(p=>!p.entered_conversion_at);
   const prospectIds = prospects.map((prospect) => prospect.id);
   const meterChunks = Array.from({ length: Math.ceil(prospectIds.length / 200) }, (_, index) => prospectIds.slice(index * 200, (index + 1) * 200));
-  const meterResults = meterChunks.length
+  const meterResults = detail && meterChunks.length
     ? await Promise.all(meterChunks.map((ids) => (supabase as any).from("prospect_compteurs").select("prospect_id,type_energie,numero,date_echeance").in("prospect_id", ids).is("archived_at", null).not("date_echeance", "is", null)))
     : [];
   const meterData = meterResults.flatMap((result) => result.data ?? []);
@@ -154,12 +162,12 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
     if (prospect.date_fin_contrat <= alertHorizon) expiryItems.push({ prospect, date: prospect.date_fin_contrat, meter: null, days });
   }
   expiryItems.sort((a, b) => a.days - b.days || label(a.prospect).localeCompare(label(b.prospect), "fr"));
-  const prospectsIndex = new Map(prospects.map((prospect) => [prospect.id, prospect]));
+  const prospectsIndex = new Map(sales.map((prospect) => [prospect.id, prospect]));
   const events = ([...(reminderEventData ?? []), ...(comparisonEventData ?? [])]) as DisciplineEvent[];
-  const error = reminderError ?? comparisonError;
+
   const eventItems = events.map((event): WorkItem | null => {
     const prospect = prospectsIndex.get(event.prospect_id);
-    if (!prospect) return null;
+    if (!prospect || (prospect.entered_conversion_at && event.kind!=='rdv')) return null;
     const jour = dateKeyParis(event.start_at);
     const passe = new Date(event.start_at).getTime() < now.getTime();
     if (event.kind === "rappel") {
@@ -199,7 +207,7 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
   const comparatifs = items.filter((x) => x.bucket === "comparatifs");
   const retards = items.filter((x) => x.bucket === "retards");
   const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
-  if(!(await searchParams).vue&&!error&&!meterError){
+  if(!detail){
    return <SalesDay today={today} name={profile.full_name.split(' ')[0]} tasks={items.map(x=>({
     key:x.key,id:x.prospect.id,name:label(x.prospect),person:[x.prospect.prenom,x.prospect.nom].filter(Boolean).join(' '),
     next:x.detail||x.prospect.next_action||x.reason,reason:x.reason,phone:x.prospect.tel_mobile||x.prospect.tel_fixe||'',
@@ -214,7 +222,7 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
         actions={top && <Link href={`/prospection/${top.prospect.id}`} className="crm-action crm-action-primary"><Flame size={16} aria-hidden />Traiter le prospect prioritaire<ArrowRight size={15} aria-hidden /></Link>}
       />
 
-      {error || meterError ? <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Lecture impossible : {(error ?? meterError)?.message}</div> : null}
+      {meterError ? <div className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Lecture impossible : {meterError.message}</div> : null}
 
       {/* STAND-BY : section « Échéances à anticiper » et lien /echeances masqués (retour prévu). Code conservé ci-dessous, non rendu.
       <section className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm sm:p-5">

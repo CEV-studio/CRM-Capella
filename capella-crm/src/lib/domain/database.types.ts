@@ -204,6 +204,7 @@ export interface Database {
       be_create_invoice:{Args:{p_centre:string;p_period:string;p_reference:string};Returns:string};
       crm_deadlines_page:{Args:{p_period?:string;p_query?:string;p_page?:number};Returns:DeadlinePage};
       crm_prospect_summary:{Args:Record<never,never>;Returns:ProspectSummary};
+      atlas_reservoir_powers:{Args:Record<never,never>;Returns:Array<{puissance:string|null;total:number}>};
       crm_reservoir_counts:{Args:Record<never,never>;Returns:Array<{source_id:string|null;total:number}>};
       partner_command:{Args:{p_action:string;p_id:string;p_data?:Record<string,unknown>};Returns:string};
       transfer_prospect_to_quote:{Args:{p_prospect_id:string};Returns:string};

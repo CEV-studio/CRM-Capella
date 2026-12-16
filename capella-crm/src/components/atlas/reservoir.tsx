@@ -13,7 +13,7 @@ export function Reservoir({rows,reps,sources,powers,counts,total}:{rows:LeadRese
  const [result,act,pending]=useActionState(attribuerSelection,null);
  return <>
  <Heading title="Réservoir de prospects" sub="Sélectionnez des fiches ou distribuez un lot selon les filtres."><Jump css="primary" to={root+'?vue=import'}><FileUp size={16}/>Importer un fichier</Jump></Heading>
- <Stats items={[[ 'Disponibles',counts[0]??'—',<Database size={20}/>,root],['Attribuées',counts[1]??'—',<UserRoundCheck size={20}/>,'/prospection?vue=detail'],['Sources',counts[2],<Layers3 size={20}/>,root+'?vue=sources'],['Échéance sous 8 mois',counts[3]??'—',<CalendarClock size={20}/>,root+'?echeance=8mois']]}/>
+ <Stats items={[[ 'Disponibles',counts[0]??'—',<Database size={20}/>,root],['Attribuées',counts[1]??'—',<UserRoundCheck size={20}/>,root+'?vue=attribuees'],['Sources',counts[2],<Layers3 size={20}/>,root+'?vue=sources'],['Échéance sous 8 mois',counts[3]??'—',<CalendarClock size={20}/>,root+'?echeance=8mois']]}/>
  <form className="beFilters" action={root}>
  <label className="psearch"><Search size={15}/><input type="search" defaultValue={params.get('q')||''} name="q" placeholder="Entreprise, SIREN, téléphone…"/></label>
  <select aria-label="Source" name="source" defaultValue={params.get('source')||''}><option value="">Toutes les sources</option>{sources.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>

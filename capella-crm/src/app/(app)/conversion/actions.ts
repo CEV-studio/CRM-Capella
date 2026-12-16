@@ -107,6 +107,8 @@ export async function enregistrerAffaire(_prev: ActionResult | null, formData: F
 
   revalidatePath("/conversion");
   revalidatePath(`/conversion/${id}`);
+  revalidatePath('/prospection/terrain');
+  revalidatePath('/suivi-acd');
   revalidatePath("/adv");
   return { ok: true, message: "Affaire enregistrée." };
 }
@@ -150,6 +152,8 @@ export async function convertirProspect(_prev: ActionResult | null, formData: Fo
   revalidatePath("/prospection");
   revalidatePath("/clients");
   revalidatePath("/adv");
+  revalidatePath('/suivi-acd');
+  revalidatePath('/prospection/terrain');
   if(formData.get('espace')==='terrain')redirect('/prospection/terrain?vue=affaire&id='+affaireId);
   redirect(`/conversion/${affaireId}`);
 }

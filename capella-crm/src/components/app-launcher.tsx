@@ -1,6 +1,6 @@
 import {Art,Jump} from './atlas/ui';
 import { ArrowUpRight } from "lucide-react";
-import { CRM_APPS, canSeeApp } from "@/lib/apps";
+import { CRM_APPS, canSeeApp, appDestination } from "@/lib/apps";
 import type { Profile } from "@/lib/domain/database.types";
 
 const operationIds = new Set(["terrain","ventes", "apporteurs", "adv", "belgique", "qualite"]);
@@ -21,7 +21,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
     {groups.filter(g=>g.apps.length).map(g=><section key={g.id} aria-labelledby={g.id} className="atlasLaunch">
       <h2 id={g.id}>{g.label}</h2>
       <div>{g.apps.map(({icon:Icon,id,label,description,href})=>
-        <Jump key={id} css="panel" to={id==='ventes'?'/suivi-acd':id==='belgique'&&profile.permissions.includes('belgique_encodage')&&!profile.permissions.includes('administration')?'/belgique/encoder':href}>
+        <Jump key={id} css="panel" to={appDestination(profile,id,href)}>
           <span className="metricIcon blue"><Icon size={21}/></span><span>{label}<sub>{description}</sub></span><ArrowUpRight size={17}/>
         </Jump>)}</div>
     </section>)}

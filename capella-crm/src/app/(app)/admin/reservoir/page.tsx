@@ -1,3 +1,4 @@
+import {Heading,Panel,Grid} from '@/components/atlas/ops';
 import {Reservoir} from '@/components/atlas/reservoir';
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -20,18 +21,15 @@ export const dynamic = "force-dynamic";
 const PAR_PAGE = 100;
 async function chargerPuissances(supabase: Awaited<ReturnType<typeof createClient>>) {
   const counts = new Map<number, number>();
-  let inconnues = 0;
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await (supabase as any).from("reservoir_disponible").select("puissance,id")
-      .is("assigned_to", null).is("deleted_at", null).order("id").range(offset, offset + 999);
-    if (error) throw new Error(`Impossible de compter les puissances : ${error.message}`);
-    for (const p of data ?? []) {
-      if (!p.puissance?.trim()) inconnues++;
-      for (const n of puissancesDe(p.puissance)) counts.set(n, (counts.get(n) ?? 0) + 1);
-    }
-    if (!data || data.length < 1000) break;
+  let inconnues = 0, disponibles = 0;
+  const {data,error} = await supabase.rpc('atlas_reservoir_powers');
+  if (error || !data) throw new Error('Impossible de compter les puissances du réservoir.');
+  for (const {puissance,total} of data) {
+    disponibles+=total;
+    if (!puissance?.trim()) inconnues += total;
+    for (const n of puissancesDe(puissance)) counts.set(n, (counts.get(n) ?? 0) + total);
   }
-  return { valeurs: [...counts.entries()].sort((a, b) => a[0] - b[0]), inconnues };
+  return { valeurs: [...counts.entries()].sort((a, b) => a[0] - b[0]), inconnues, disponibles };
 }
 
 export default async function ReservoirPage({
@@ -44,7 +42,65 @@ export default async function ReservoirPage({
   const params = await searchParams;
   const requestedPage = Number(params.page ?? 1);
   const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, 1000000)) : 1;
-  const { valeurs: puissances, inconnues } = await chargerPuissances(supabase);
+  const reps = async () => {
+    const {data,error}=await supabase.from('profiles').select('id, full_name').eq('is_active',true).overlaps('permissions',['crm','administration']).order('full_name');
+    if(error)throw new Error('Liste des destinataires indisponible.');
+    return data.map(p=>({value:p.id,label:p.full_name}));
+  };
+  if (params.vue==='attribuees') {
+    const [{data,count,error},{data:people}]=await Promise.all([
+      supabase.from('prospects').select('id,ref,raison_sociale,prenom,nom,assigned_to,stage',{count:'exact'})
+        .not('assigned_to','is',null).is('deleted_at',null).order('raison_sociale').order('id')
+        .range((page-1)*PAR_PAGE,page*PAR_PAGE-1),
+      supabase.from('profiles').select('id,full_name')
+    ]);
+    if(error||!people)throw new Error('Lecture des fiches attribuées impossible.');
+    const owners=new Map(people.map(p=>[p.id,p.full_name]));
+    const pages=Math.max(1,Math.ceil((count??0)/PAR_PAGE));
+    const pageUrl=(n:number)=>'/admin/reservoir?vue=attribuees&page='+n;
+    if(page>pages)redirect(pageUrl(pages));
+    return <main className="wrap">
+      <Heading title="Fiches attribuées" sub={String(count??0)+' fiches · Page '+page+' / '+pages}>
+        <Link className="secondary" href="/admin/reservoir">Retour au réservoir</Link>
+      </Heading>
+      <Panel title="Répartition des dossiers"><Grid heads={['Entreprise','Contact','Commercial','Étape']}>
+        {data.map(d=><tr key={d.id}><td>{d.raison_sociale||d.ref}</td><td>{[d.prenom,d.nom].filter(Boolean).join(' ')||'—'}</td><td>{owners.get(d.assigned_to||'')||'—'}</td><td>{d.stage}</td></tr>)}
+      </Grid></Panel>
+      <nav className="row" style={{marginTop:16}}>{page>1&&<Link href={pageUrl(page-1)}>Précédent</Link>}{page<pages&&<Link href={pageUrl(page+1)}>Suivant</Link>}</nav>
+    </main>;
+  }
+  if(params.vue==='import'||params.vue==='distribution'||params.vue==='sources'){
+    const [listeSources,champsPerso,commerciaux,{valeurs:puissances,inconnues}]=await Promise.all([
+      params.vue==='import'?chargerSources():[],
+      params.vue!=='distribution'?chargerChampsPersonnalises():[],
+      params.vue!=='sources'?reps():[],
+      params.vue==='distribution'?chargerPuissances(supabase):{valeurs:[],inconnues:0},
+    ]);
+    return <main className="wrap">
+    <div className="beTitle"><h1>{params.vue==='import'?'Importer des fiches':params.vue==='sources'?'Sources et champs':'Distribuer un lot'}</h1></div>
+    {params.vue==='distribution'&&<section className="panel native atlasNative"><AttributionParPuissance
+          puissances={[...puissances.map(([n, total]) => ({ value: String(n), label: `${n} kVA`, disponibles: total })), { value: "inconnue", label: "Puissance non renseignée", disponibles: inconnues }]}
+          commerciaux={commerciaux}
+        />
+
+      </section>}
+    {params.vue==='import'&&<section className="panel native atlasNative"><ImportForm
+          sources={listeSources
+            .filter((s) => s.is_active)
+            .map((s) => ({ value: s.id, label: s.name }))}
+          commerciaux={commerciaux}
+          champsPerso={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
+        />
+
+      </section>}
+    {params.vue==='sources'&&<section className="panel native atlasNative"><NouvelleSource />
+
+        <NouveauChampPerso
+          champs={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
+        />
+    </section>}</main>;
+  }
+  const { valeurs: puissances, inconnues, disponibles } = await chargerPuissances(supabase);
   const kva =
     params.kva === "inconnue"
       ? "inconnue"
@@ -89,18 +145,14 @@ export default async function ReservoirPage({
   const [
     { data: leadsBruts, count: totalReservoir, error: leadsError },
     sources,
-    { data: profils },
-    champsPerso,
+    commerciaux,assigned,soon,
   ] = await Promise.all([
     requeteLeads
       .range((page - 1) * PAR_PAGE, page * PAR_PAGE - 1),
     chargerSources(),
-    supabase
-      .from("profiles")
-      .select("id, full_name")
-      .eq("is_active", true)
-      .order("full_name"),
-    chargerChampsPersonnalises(),
+    reps(),
+    supabase.from('prospects').select('id',{head:true,count:'exact'}).not('assigned_to','is',null).is('deleted_at',null),
+    (supabase as any).from('reservoir_echeances').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null).lte('echeance_reservoir',dansMois(8)),
   ]);
 
   const listeSources = sources;
@@ -121,44 +173,13 @@ export default async function ReservoirPage({
     return `/admin/reservoir?${query}`;
   }
 
-  const commerciaux = (profils ?? []).map((p) => ({
-    value: p.id,
-    label: p.full_name,
-  }));
+
 
   if (page > totalPages) redirect(lienPage(totalPages));
 
 
-  if(['import','distribution','sources'].includes(params.vue||''))return <main className="wrap">
-    <div className="beTitle"><h1>{params.vue==='import'?'Importer des fiches':params.vue==='sources'?'Sources et champs':'Distribuer un lot'}</h1></div>
-    {params.vue==='distribution'&&<section className="panel native atlasNative"><AttributionParPuissance
-          puissances={[...puissances.map(([n, total]) => ({ value: String(n), label: `${n} kVA`, disponibles: total })), { value: "inconnue", label: "Puissance non renseignée", disponibles: inconnues }]}
-          commerciaux={commerciaux}
-        />
-
-      </section>}
-    {params.vue==='import'&&<section className="panel native atlasNative"><ImportForm
-          sources={listeSources
-            .filter((s) => s.is_active)
-            .map((s) => ({ value: s.id, label: s.name }))}
-          commerciaux={commerciaux}
-          champsPerso={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
-        />
-
-      </section>}
-    {params.vue==='sources'&&<section className="panel native atlasNative"><NouvelleSource />
-
-        <NouveauChampPerso
-          champs={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
-        />
-    </section>}</main>;
-  const [dispo,assigned,soon]=await Promise.all([
-    supabase.from('prospects').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null),
-    supabase.from('prospects').select('id',{head:true,count:'exact'}).not('assigned_to','is',null).is('deleted_at',null),
-    (supabase as any).from('reservoir_echeances').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null).lte('echeance_reservoir',dansMois(8))
-  ]);
   return <main className="wrap">
-   <Reservoir key={lienPage(page)} rows={leads} reps={commerciaux} sources={sources.map(s=>({id:s.id,name:s.name}))} powers={puissances.map(([n])=>String(n))} counts={[dispo.count,assigned.count,sources.length,soon.count]} total={totalReservoir??0} />
+   <Reservoir key={lienPage(page)} rows={leads} reps={commerciaux} sources={sources.map(s=>({id:s.id,name:s.name}))} powers={puissances.map(([n])=>String(n))} counts={[disponibles,assigned.count,sources.length,soon.count]} total={totalReservoir??0} />
    <div className="lineup" style={{marginTop:16}}>Page {page} / {totalPages}<div className="row">{page>1&&<Link href={lienPage(page-1)}>Précédent</Link>}{page<totalPages&&<Link href={lienPage(page+1)}>Suivant</Link>}</div></div>
    <details className="native atlasNative"><summary>Attribution avancée et réattribution</summary>
    <TableauReservoir leads={leads} commerciaux={commerciaux} total={totalReservoir??0} kva={kva} echeance={echeance} aujourdHui={aujourdHui} puissancesKva={puissances} inconnues={inconnues}/></details>

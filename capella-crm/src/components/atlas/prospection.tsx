@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {ArrowRight,ArrowLeft,UserRound,ArrowUpRight,Kanban,ChevronLeft,ChevronRight,Phone,PhoneCall,FileText,CalendarClock,CalendarDays,Plus,Mail,X,Flame,Zap} from 'lucide-react';
 import type {Prospect} from '@/lib/domain/database.types';
@@ -15,8 +15,17 @@ const phases=['','À contacter','Rappel','NRP','Facture demandée','En veille','
 export function Prospection({leads,today,query}:{leads:Lead[];today:string;query:string}){
  const router=useRouter();
  const [q,setQ]=useState(query),[id,setId]=useState(''),[scope,setScope]=useState(0),[mode,setMode]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false),[limit,setLimit]=useState(100);
- const found=leads.filter(d=>!q||norm([name(d),person(d),d.mail,d.ville,d.tel_mobile,d.tel_fixe,d.ref].join(' ')).includes(norm(q)));
- const sets=labels.map((_,i)=>found.filter(d=>i?category(d)===i:category(d)<5));
+ const indexed=useMemo(()=>leads.map(d=>norm([name(d),person(d),d.mail,d.ville,d.tel_mobile,d.tel_fixe,d.ref].join(' '))),[leads]);
+ const sets=useMemo(()=>{
+   const term=norm(q),groups=labels.map(()=>[] as Lead[]);
+   leads.forEach((d,i)=>{
+     if(term&&!indexed[i].includes(term))return;
+     const group=category(d);
+     groups[group].push(d);
+     if(group<5)groups[0].push(d);
+   });
+   return groups;
+ },[leads,indexed,q]);
  const rows=sets[scope],i=Math.max(0,rows.findIndex(d=>d.id===id)),d=rows[i];
  const late=(x:Lead)=>!!x.next_action_date&&x.next_action_date<today&&category(x)<5;
  const select=(index:number)=>{if(!rows[index])return;setId(rows[index].id);setLimit(n=>Math.max(n,index+1));requestAnimationFrame(()=>{if(innerWidth<901)document.getElementById('working')?.scrollIntoView({block:'start'});else document.querySelector('.pickedLead')?.scrollIntoView({block:'nearest'})})};

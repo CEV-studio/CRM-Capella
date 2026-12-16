@@ -2,7 +2,7 @@ import {FieldBoard} from '@/components/atlas/field-board';
 import {FieldRecord} from '@/components/atlas/field-record';
 import FicheAffairePage from '../../conversion/[id]/page';
 import {FieldHome} from '@/components/atlas/field-home';
-import {fieldAmount,pipelineData} from '@/components/atlas/sales-data';
+import {ownVisits,fieldAmount,pipelineData} from '@/components/atlas/sales-data';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {requireProfile} from '@/lib/auth';
@@ -11,22 +11,35 @@ import {createClient} from '@/lib/supabase/server';
 import {KpiTile} from '@/components/ui';
 import {VisitForm} from './form';
 
-export default async function Terrain({searchParams}:{searchParams:Promise<{status?:string;vue?:string;id?:string;q?:string}>}){
+export default async function Terrain({searchParams}:{searchParams:Promise<{status?:string;vue?:string;id?:string;q?:string;retour?:string}>}){
  const profile=await requireProfile();
  if(!hasAnyPermission(profile,['administration','terrain']))notFound();
- const {status,vue,id,q}=await searchParams;
+ const {status,vue,id,q,retour}=await searchParams;
+ const origin=['acd','cotations','contrats','portefeuille','commissions','retours','visites'].find(v=>v===retour);
  const db=await createClient();
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
- if(vue==='fiche'&&id)return <FieldRecord id={id} owner={profile.id} today={today}/>;
+ if(vue==='fiche'&&id)return <FieldRecord id={id} owner={profile.id} today={today} origin={origin}/>;
  if(vue==='affaire'&&id){
    const {data:item}=await db.from('affaires').select('prospect_id').eq('commercial_id',profile.id).eq('id',id).is('deleted_at',null).maybeSingle();
    if(!item?.prospect_id)notFound();
    const {data:proof}=await db.from('field_visits').select('id').eq('author_id',profile.id).eq('prospect_id',item.prospect_id).limit(1).maybeSingle();
    if(!proof)notFound();
-   return <FicheAffairePage params={Promise.resolve({id})} searchParams={Promise.resolve({espace:'terrain'})}/>;
+   return <FicheAffairePage params={Promise.resolve({id})} searchParams={Promise.resolve({espace:'terrain',retour:origin})}/>;
  }
+ if(vue==='lot'||vue==='nouvelle')return <main className="wrap">
+  <div className="title row between"><h1>{vue==='lot'?'Saisie en lot':'Nouvelle visite'}</h1><Link href="/prospection/terrain">Retour au suivi</Link></div>
+  <div className="tourGrid"><section className="panel tBox"><h2>Adresses collectées</h2><div className="native"><VisitForm today={today}/></div></section>
+  <section className="panel tBox"><h3>Avant de créer les fiches</h3><p>Les doublons visibles sont ignorés. Chaque nouveau contact reçoit la prochaine action choisie. Aucun e-mail ne part automatiquement.</p><Link className="textLink" href="/prospection/terrain?vue=visites">Compléter mes fiches →</Link></section></div></main>;
+ const isBoard=!!vue&&['acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue);
+ const isHome=!vue&&!status;
+ const loadPipeline=()=>Promise.all([
+   pipelineData(false,true),
+   isHome||vue==='commissions'?fieldAmount():Promise.resolve(0)
+ ]);
  type Visit={prospect_id:string;outcome:string;visited_on:string;note:string};
+ const [visits,board]=await Promise.all([(async()=>{
  const visits=new Map<string,Visit[]>();
+ if(isBoard){for(const lead of await ownVisits(profile.id))visits.set(lead,[]);return visits;}
  for(let offset=0;;offset+=500){
   const {data,error}=await db.from('field_visits').select('prospect_id,outcome,visited_on,note').eq('author_id',profile.id).order('created_at',{ascending:false}).order('id').range(offset,offset+499);
   if(error)throw new Error('Lecture des visites impossible.');
@@ -36,6 +49,11 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
   }
   if(data.length<500)break;
  }
+ return visits;
+ })(),isBoard||isHome?loadPipeline():null]);
+ const [pipeline,amount]=board??[[],0];
+ const deals=pipeline.filter(d=>d.lead&&visits.has(d.lead)).map(d=>({...d,url:'/prospection/terrain?vue='+(d.request?'fiche&id='+d.lead:'affaire&id='+d.id)+(isBoard?'&retour='+vue:'')}));
+ if(isBoard&&vue)return <FieldBoard key={vue} vue={vue} rows={deals} amount={amount}/>;
  const keys=[...visits.keys()];
  const contacts=[];
  for(let i=0;i<keys.length;i+=100){
@@ -48,19 +66,12 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
   }
  }
  contacts.sort((a,b)=>(a.next_action_date||'9999').localeCompare(b.next_action_date||'9999'));
- if(!vue&&!status||vue&&['acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue)){
-  const deals=(await pipelineData(false,true)).filter(d=>d.lead&&visits.has(d.lead)).map(d=>({...d,url:'/prospection/terrain?vue='+(d.request?'fiche&id='+d.lead:'affaire&id='+d.id)}));
-  const amount=await fieldAmount();
-  if(vue)return <FieldBoard key={vue} vue={vue} rows={deals} amount={amount}/>;
+ if(isHome){
   return <FieldHome visits={contacts.filter(c=>c.open).map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/>;
  }
- if(vue==='lot'||vue==='nouvelle')return <main className="wrap">
-  <div className="title row between"><h1>{vue==='lot'?'Saisie en lot':'Nouvelle visite'}</h1><Link href="/prospection/terrain">Retour au suivi</Link></div>
-  <div className="tourGrid"><section className="panel tBox"><h2>Adresses collectées</h2><div className="native"><VisitForm today={today}/></div></section>
-  <section className="panel tBox"><h3>Avant de créer les fiches</h3><p>Les doublons visibles sont ignorés. Chaque nouveau contact reçoit la prochaine action choisie. Aucun e-mail ne part automatiquement.</p><Link className="textLink" href="/prospection/terrain?vue=visites">Compléter mes fiches →</Link></section></div></main>;
  const filtered=contacts.filter(c=>(!id||id===c.id)&&(!q||[c.raison_sociale,c.mail].join(' ').toLowerCase().includes(q.toLowerCase()))&&(!status||c.outcome===status));
  return <main className="mx-auto max-w-6xl space-y-5 px-5 py-8">
-  <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Ma journée.</p></header>
+  <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Mon suivi.</p></header>
   <section className="grid gap-3 sm:grid-cols-3">
    <KpiTile label="Contacts terrain" value={String(contacts.length)}/>
    <KpiTile label="À contacter" value={String(contacts.filter(c=>c.outcome==='À contacter').length)}/>
@@ -75,7 +86,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
   <section className="divide-y divide-navy-100 rounded-xl border border-navy-100 bg-white">
    {filtered.map(c=><article key={c.id} className="p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-     <div><Link className="break-all font-semibold text-star-700 hover:underline" href={'/prospection/terrain?vue=fiche&id='+c.id}>{c.raison_sociale||c.mail||'Compléter la fiche'} →</Link>
+     <div><Link className="break-all font-semibold text-star-700 hover:underline" href={'/prospection/terrain?vue=fiche&id='+c.id+'&retour=visites'}>{c.raison_sociale||c.mail||'Compléter la fiche'} →</Link>
       <p className="text-sm text-grey-brand">{c.outcome} · {c.history.length} visites</p></div>
      <div className="text-sm"><strong>{c.next_action_date?.split('-').reverse().join('/')}</strong> {c.next_action}</div>
     </div>
