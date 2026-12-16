@@ -1,5 +1,6 @@
 import {AdvDesk} from '@/components/atlas/adv-desk';
-import {pipelineData,paris} from '@/components/atlas/sales-data';
+import {AdvCommissions} from '@/components/atlas/adv-commissions';
+import {pipelineData,paris,collect} from '@/components/atlas/sales-data';
 import { hasAnyPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,10 +21,10 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  if(!hasAnyPermission(profil,['administration','adv']))notFound();
  const filtres=await searchParams;
  const supabase=await createClient();
+ if(filtres.vue==='commissions')return <AdvCommissions/>;
  if(!filtres.statut&&!filtres.commercial&&!filtres.relances&&!['detail','commissions'].includes(filtres.vue||'')){
-  const [rows,meters]=await Promise.all([pipelineData(true),supabase.from('acd_request_meters').select('request_id,energy_type,identifier,contract_expiry,city').order('position')]);
-  if(meters.error)throw new Error('Lecture des compteurs impossible.');
-  return <AdvDesk key={filtres.vue||'all'} vue={filtres.vue||''} rows={rows} meters={meters.data} today={paris()} query={filtres.q||''}/>;
+  const [rows,meters]=await Promise.all([pipelineData(true),collect(i=>supabase.from('acd_request_meters').select('request_id,energy_type,identifier,contract_expiry,city').order('request_id').order('position').range(i,i+499))]);
+  return <AdvDesk key={filtres.vue||'all'} vue={filtres.vue||''} rows={rows} meters={meters} today={paris()} query={filtres.q||''}/>;
  }
  const [{data:affaires,error},{data:profils}]=await Promise.all([
   supabase.from("affaires").select("id, ref, raison_sociale, commercial_id, prospect_id, stage, commission, date_signature, date_relance, date_entree, ko_reason").is("deleted_at",null).order("date_entree",{ascending:false}),

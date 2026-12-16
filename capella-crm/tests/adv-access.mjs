@@ -44,6 +44,6 @@ assert.deepEqual(profile.permissions,['administration'],'editing labels does not
 assert.throws(()=>accountLabels.readAccountLabels(new Map([['labels','x'.repeat(61)]])),/étiquettes/);
 const before=serviceCalls;assert.equal((await actions.creerCommercial(null,form(['invalid']))).ok,false);assert.equal(serviceCalls,before);
 failUpdate=true;assert.equal((await actions.creerCommercial(null,form(['adv']))).ok,false);assert.equal(deleted,true);
-profile={id:'delegate',permissions:['crm','crm_gestion'],is_active:true};assert.equal((await actions.creerCommercial(null,form(['adv']))).ok,false);await assert.rejects(()=>actions.modifierPermissions(null,form(['administration'])),/acces-refuse/);
+profile={id:'delegate',permissions:['crm','crm_gestion'],is_active:true};for(const keys of [['adv'],['crm'],['terrain'],[]])await assert.rejects(()=>actions.creerCommercial(null,form(keys)),/acces-refuse/);await assert.rejects(()=>actions.modifierPermissions(null,form(['administration'])),/acces-refuse/);
 profile.permissions=['adv','apporteur'];await assert.rejects(()=>actions.creerCommercial(null,form(['administration'])),/acces-refuse/);assert.equal(rpcCalls,2);
 console.log('PASS: labels independent from permissions, cumulative navigation/HTTP guards, inactive accounts, single profile lookup, account creation with trusted permissions, assignment and forbidden escalation');

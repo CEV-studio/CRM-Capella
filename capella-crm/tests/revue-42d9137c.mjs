@@ -135,11 +135,7 @@ assert.ok(
 
 // --- C13 · équivalence prouvée dans permissions.ts ------------------------
 const permissionsSrc = fs.readFileSync("src/lib/permissions.ts", "utf8");
-assert.ok(
-  /if\(match\('\/suivi-acd'\)\)return hasAnyPermission\(profile,\['crm','apporteur','adv'\]\)/.test(permissionsSrc),
-  "C13 : permissions.ts doit contenir la porte route /suivi-acd = hasAnyPermission(crm,apporteur,adv)",
-);
-
+assert.ok(permissionsSrc.includes("if(match('/suivi-acd'))return hasPermission(profile,'crm');"),"C13 : pipeline Vente réservé au droit crm");
 // --- C19 · prémisse prouvée : branche /adv et précédence administration ------
 // La garde inline des wrappers /adv/apporteurs/* (C7) suppose que
 // canAccessPath('/adv/*') exige la permission 'adv' ET qu'administration passe
@@ -167,10 +163,9 @@ assert.ok(
   /await requireProfile\(\)/.test(suiviWrapper),
   "C13 : requireProfile() explicite en tête du wrapper /partenaires/suivi-acd",
 );
-assert.ok(
-  /if\s*\(!hasAnyPermission\(profile,\s*\["crm",\s*"apporteur",\s*"adv"\]\)\)\s*notFound\(\)/.test(suiviWrapper),
-  "C13 : garde explicite hasAnyPermission(crm,apporteur,adv) → notFound() (transposition de canAccessPath('/suivi-acd'))",
-);
+assert.match(suiviWrapper,/hasAnyPermission\(profile,\["apporteur","administration"\]\)/);
+assert.match(suiviWrapper,/redirect\('\/partenaires\?etape=1'\)/);
+assert.doesNotMatch(suiviWrapper,/SuiviAcdPage/);
 
 // --- C16 · faux positif « perte de searchParams » fermé -------------------
 const suiviPageSrc = fs.readFileSync("src/app/(app)/suivi-acd/page.tsx", "utf8");
@@ -310,7 +305,7 @@ console.log("PASS C11 — bouton « + Nouvelle opportunité » masqué hors base
 console.log("PASS C12 — ADV en lecture seule sur le dossier (aucun OpportunityForm pour adv).");
 console.log("PASS C15 — OpportunityForm ouvert à apporteur + administration (soumission admin restaurée).");
 console.log("PASS C14 — lien « Ouvrir le dossier ADV » recâblé selon le contexte (adv vs conversion).");
-console.log("PASS C13 — wrapper /partenaires/suivi-acd : requireProfile() + garde hasAnyPermission(crm,apporteur,adv) → notFound(), et porte identique dans permissions.ts.");
+console.log("PASS C13 — suivi ACD interne à Apporteur, séparé du pipeline Vente.");
 console.log("PASS C16 — SuiviAcdPage déclare une signature sans paramètres : aucune perte de filtre (faux positif fermé).");
 console.log("PASS C7 — les trois wrappers /adv/apporteurs/* appliquent une garde inline hasAnyPermission(administration,adv) → notFound() (transposition exacte de canAccessPath('/adv')), sans 'apporteur'.");
 console.log("PASS C21 — app ADV = routes ['/adv','/admin/acd'] ; app-shell.tsx calcule currentApp par préfixe de routes sur le pathname : sous /adv/apporteurs/* la sidebar vient du shell global, aucune sidebar propre aux pages /partenaires/*.");

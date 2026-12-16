@@ -55,9 +55,9 @@ export const CRM_APPS: CrmApp[] = [
     routes: ["/prospection/terrain"],
     nav: [section("Terrain", "/prospection/terrain", MapPin, [
       {href:"/prospection/terrain",label:"Mes visites",icon:MapPin},
-      {href:"/suivi-acd",label:"Pipeline commercial",icon:FileCheck2},
+      {href:"/prospection/terrain?vue=acd",label:"Suivi ACD",icon:FileCheck2},
     ])],
-    needs: (p) => hasAnyPermission(p, ["crm","administration"]),
+    needs: (p) => hasAnyPermission(p, ["terrain","administration"]),
   },
   {
     id: "ventes",
@@ -66,7 +66,7 @@ export const CRM_APPS: CrmApp[] = [
     href: "/journee",
     icon: Target,
     iconClass: "bg-star-50 text-star-600",
-    routes: ["/journee", "/echeances", "/mes-clients", "/conversion", "/suivi-acd", "/prospection", "/parametres"],
+    routes: ["/journee", "/agenda", "/echeances", "/mes-clients", "/conversion", "/suivi-acd", "/prospection"],
     nav: [
       section("Vente", "/journee", Target, [
         { href: "/journee", label: "Ma journée", icon: Target },
@@ -97,7 +97,7 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/partenaires/portefeuille", label: "Portefeuille", icon: Building2 },
       ]),
     ],
-    needs: (p) => hasAnyPermission(p, ["apporteur", "adv", "administration"]),
+    needs: (p) => hasAnyPermission(p, ["apporteur", "administration"]),
   },
   {
     id: "adv",
@@ -132,7 +132,7 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/belgique/encoder", label: "Encoder une vente", icon: FileCheck2, needs: (p) => hasAnyPermission(p, ["belgique_encodage", "belgique_centre"]) },
       ]),
     ],
-    needs: (p) => hasAnyPermission(p, ["belgique_lecture", "belgique_centre", "belgique_encodage", "qualite", "administration"]),
+    needs: (p) => hasAnyPermission(p, ["belgique_lecture", "belgique_centre", "belgique_encodage", "administration"]),
   },
   {
     id: "qualite",
@@ -153,19 +153,18 @@ export const CRM_APPS: CrmApp[] = [
   {
     id: "comptabilite",
     label: "Comptabilité",
-    description: "Commissions, factures, exports et comptabilité Belgique.",
+    description: "France · commissions et règlements. Belgique · facturation et cycles MEGA.",
     href: "/commissions",
     icon: Calculator,
     iconClass: "bg-cyan-50 text-cyan-600",
-    routes: ["/commissions", "/comptabilite", "/admin/export"],
+    routes: ["/commissions", "/comptabilite"],
     nav: [
       section("Comptabilité", "/commissions", Calculator, [
         { href: "/commissions", label: "Commissions et comptes", icon: CircleDollarSign },
         { href: "/comptabilite/belgique", label: "Belgique : factures et commissions", icon: CircleDollarSign },
-        { href: "/admin/export", label: "Exports", icon: FileDown, needs: (p) => hasAnyPermission(p, ["administration", "crm_gestion", "export"]) },
       ]),
     ],
-    needs: (p) => hasPermission(p, "administration"),
+    needs: (p) => hasAnyPermission(p, ["administration", "comptabilite"]),
   },
   {
     id: "pilotage",
@@ -181,11 +180,11 @@ export const CRM_APPS: CrmApp[] = [
         { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
       ]),
     ],
-    needs: (p) => hasAnyPermission(p, ["administration", "crm"]),
+    needs: (p) => hasPermission(p, "administration") || (hasPermission(p,"equipe") && hasPermission(p,"crm")),
   },
   {
     id: "admin",
-    label: "Admin",
+    label: "Administration",
     description: "Comptes, accès, produits, centres et outils.",
     href: "/admin/commerciaux",
     icon: Settings,

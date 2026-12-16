@@ -1,36 +1,30 @@
-import { hasPermission } from '@/lib/permissions';
-import { requireProfile } from "@/lib/auth";
-import { redirect } from "next/navigation";
+import { requireAccounting } from "@/lib/auth";
+import {PaymentEditor,LedgerExport} from '@/components/atlas/settlement';
+import {Heading,Panel,Grid,Stats} from '@/components/atlas/ops';
+import {Users,ReceiptText,Wallet,Clock3} from 'lucide-react';
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardHeader } from "@/components/ui";
 import { fmtEuros, fmtPourcent, MOIS, MOIS_COURTS } from "@/lib/format";
 import { anneesDisponibles, filtrerAffaires } from "@/lib/domain/commissions";
 import { FiltresPeriode } from "../filtres-periode";
-import { chargerApporteurs } from "@/lib/referentiels";
+
 import type { Affaire, Profile } from "@/lib/domain/database.types";
 
 export const metadata = { title: "Commissions — Capella CRM" };
 export const dynamic = "force-dynamic";
 
-type Recherche = { annee?: string; mois?: string; commercial?: string; apporteur?: string };
+type Recherche = { vue?:string; annee?: string; mois?: string; commercial?: string; apporteur?: string };
 const TH = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-navy-300";
 
 export default async function CommissionsPage({ searchParams }: { searchParams: Promise<Recherche> }) {
-  const profil = await requireProfile();
-  const estAdmin = hasPermission(profil,'administration');
-  if (!estAdmin && (hasPermission(profil,'crm') || hasPermission(profil,'equipe'))) redirect("/?motif=acces-refuse");
-  const filtres = await searchParams;
-  const supabase = await createClient();
-
-  const [{ data: affairesBrutes }, { data: profils }, apporteurs] = await Promise.all([
-    supabase.from("affaires").select("commercial_id, apporteur_id, stage, date_signature, commission, raison_sociale, ref").is("deleted_at", null),
-    supabase.from("profiles").select("id, full_name, commission_rate"),
-    chargerApporteurs(),
-  ]);
-
-  const toutesAffaires = (affairesBrutes ?? []) as Affaire[];
-  const listeProfils = (profils ?? []) as Pick<Profile, "id" | "full_name" | "commission_rate">[];
-  const listeApporteurs = apporteurs;
+  await requireAccounting();
+  const filtres=await searchParams;
+  const supabase=await createClient();
+  const {data,error}=await supabase.rpc('atlas_france_ledger');
+  if(error||!data)throw Error('Chargement du registre français impossible.');
+  const toutesAffaires=data.affaires as Affaire[];
+  const listeProfils=data.profils;
+  const listeApporteurs=data.apporteurs;
   const profilParId = new Map(listeProfils.map((p) => [p.id, p]));
   const annees = anneesDisponibles(toutesAffaires);
   const annee = Number(filtres.annee) || annees[0];
@@ -55,7 +49,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
     ligne.nbTotal += 1;
   }
 
-  const lignesCommerciaux = [...parCommercial.values()].filter((l) => l.nbTotal > 0 || estAdmin).sort((a, b) => b.caTotal - a.caTotal);
+  const lignesCommerciaux = [...parCommercial.values()].filter((l) => l.nbTotal > 0).sort((a, b) => b.caTotal - a.caTotal);
   const totalCa = lignesCommerciaux.reduce((s, l) => s + l.caTotal, 0);
   const totalCommissions = lignesCommerciaux.reduce((s, l) => s + l.caTotal * l.taux, 0);
   const totalParMois = Array.from({ length: 12 }, (_, m) => lignesCommerciaux.reduce((s, l) => s + l.parMois[m], 0));
@@ -70,24 +64,33 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
   const totalAttenteGlobal = enAttente.reduce((s, a) => s + Number(a.commission ?? 0), 0);
   const totalAttenteCommercial = enAttente.reduce((s, a) => s + Number(a.commission ?? 0) * Number(profilParId.get(a.commercial_id)?.commission_rate ?? 0), 0);
 
-  return <main className="mx-auto w-full max-w-6xl px-6 py-8">
-    <header className="mb-5"><h1 className="font-display text-2xl font-bold text-navy-800">Commissions</h1></header>
+  if(filtres.vue==='reglements')return <main className="wrap">
+    <Heading title="Règlements des apporteurs" sub="France · Le statut de paiement s’applique à l’apporteur, toutes périodes confondues."/>
+    <Panel title="Suivi des paiements">{listeApporteurs.length?<Grid heads={['Apporteur','Taux','Statut','Mettre à jour']}>
+      {listeApporteurs.map(a=><tr key={a.id}><td>{a.name}</td><td>{fmtPourcent(Number(a.commission_rate))}</td><td>{a.payment_status}</td><td><PaymentEditor key={a.payment_status} id={a.id} previous={a.payment_status}/></td></tr>)}
+    </Grid>:<p>Aucun apporteur enregistré.</p>}</Panel></main>;
+  const exportRows=affairesFiltrees.map(a=>[a.ref,a.raison_sociale,a.stage,a.date_signature,profilParId.get(a.commercial_id)?.full_name,a.commission,listeApporteurs.find(ap=>ap.id===a.apporteur_id)?.name].map(x=>String(x??'')));
+  return <main className="wrap">
+    <Heading title="Commissions France" sub={periode+' · Suivi des dossiers commerciaux et des apporteurs'}><LedgerExport rows={exportRows}/></Heading>
+    <Stats items={[[ 'Montant validé',fmtEuros(totalCa),ReceiptText],['Commerciaux',fmtEuros(totalCommissions),Users],['Apporteurs',fmtEuros(parApporteur.reduce((n,a)=>n+a.du,0)),Wallet,'/commissions?vue=reglements'],['En attente',fmtEuros(totalAttenteGlobal),Clock3]]}/>
+    <div className="native">
 
-    <div className="mb-5"><FiltresPeriode chemin="/commissions" annees={annees} commerciaux={estAdmin ? listeProfils.map((p) => ({ value: p.id, label: p.full_name })) : []} apporteurs={estAdmin ? listeApporteurs.map((a) => ({ value: a.id, label: a.name })) : []}/></div>
+    <div className="mb-5"><FiltresPeriode chemin="/commissions" annees={annees} commerciaux={listeProfils.map((p) => ({ value: p.id, label: p.full_name }))} apporteurs={listeApporteurs.map((a) => ({ value: a.id, label: a.name }))}/></div>
 
     <Card className="mb-6 overflow-hidden">
-      <CardHeader title={estAdmin ? "Commissions en attente" : "Ma commission en attente"} hint={estAdmin ? `${fmtEuros(totalAttenteGlobal)} de commission globale Capella · ${fmtEuros(totalAttenteCommercial)} dus aux commerciaux après validation ADV.` : `${fmtEuros(totalAttenteCommercial)} déjà renseignés par l’ADV, en attente de validation finale.`}/>
-      {enAttente.length === 0 ? <p className="px-5 py-6 text-sm text-grey-brand">Aucune commission en attente.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[44rem] border-collapse text-sm"><thead className="bg-navy-800"><tr><th className={TH}>Dossier</th>{estAdmin ? <th className={TH}>Commercial</th> : null}<th className={`${TH} text-right`}>Commission globale</th><th className={`${TH} text-right`}>{estAdmin ? "Commission commercial" : "Ma commission"}</th><th className={TH}>Étape</th></tr></thead><tbody>{enAttente.map((a) => { const p=profilParId.get(a.commercial_id); const due=Number(a.commission??0)*Number(p?.commission_rate??0); return <tr key={`${a.commercial_id}-${a.ref}`} className="border-b border-navy-100"><td className="px-3 py-2"><div className="font-medium text-navy-800">{a.raison_sociale}</div><div className="text-[11px] text-grey-brand">{a.ref}</div></td>{estAdmin?<td className="px-3 py-2">{p?.full_name??"—"}</td>:null}<td className="tabular px-3 py-2 text-right font-semibold">{fmtEuros(Number(a.commission??0))}</td><td className="tabular px-3 py-2 text-right font-bold text-star-600">{fmtEuros(due)}</td><td className="px-3 py-2">{a.stage}</td></tr>; })}</tbody></table></div>}
+      <CardHeader title="Commissions en attente" hint={`${fmtEuros(totalAttenteGlobal)} de commission globale Capella · ${fmtEuros(totalAttenteCommercial)} dus aux commerciaux après validation ADV.`}/>
+      {enAttente.length === 0 ? <p className="px-5 py-6 text-sm text-grey-brand">Aucune commission en attente.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[44rem] border-collapse text-sm"><thead className="bg-navy-800"><tr><th className={TH}>Dossier</th><th className={TH}>Commercial</th><th className={`${TH} text-right`}>Commission globale</th><th className={`${TH} text-right`}>Commission commerciale</th><th className={TH}>Étape</th></tr></thead><tbody>{enAttente.map((a) => { const p=profilParId.get(a.commercial_id); const due=Number(a.commission??0)*Number(p?.commission_rate??0); return <tr key={`${a.commercial_id}-${a.ref}`} className="border-b border-navy-100"><td className="px-3 py-2"><div className="font-medium text-navy-800">{a.raison_sociale}</div><div className="text-[11px] text-grey-brand">{a.ref}</div></td><td className="px-3 py-2">{p?.full_name??"—"}</td><td className="tabular px-3 py-2 text-right font-semibold">{fmtEuros(Number(a.commission??0))}</td><td className="tabular px-3 py-2 text-right font-bold text-star-600">{fmtEuros(due)}</td><td className="px-3 py-2">{a.stage}</td></tr>; })}</tbody></table></div>}
     </Card>
 
     <Card className="mb-6 overflow-hidden">
-      <CardHeader title={estAdmin ? "Commissions validées par commercial" : "Ma commission validée"} hint={`Dossiers validés par l’ADV — ${periode}.`}/>
+      <CardHeader title="Commissions validées par commercial" hint={`Dossiers validés par l’ADV — ${periode}.`}/>
       <div className="scroll-slim overflow-x-auto"><table className="w-full min-w-[64rem] border-collapse text-sm"><thead className="bg-navy-800"><tr><th className={TH}>Commercial</th><th className={TH}>Taux</th>{MOIS_COURTS.map((m)=><th key={m} className={`${TH} text-right`}>{m}</th>)}<th className={`${TH} text-right`}>Montant validé</th><th className={`${TH} text-right`}>Commission due</th></tr></thead><tbody>
         {lignesCommerciaux.length === 0 ? <tr><td colSpan={16} className="px-3 py-8 text-center text-sm text-grey-brand">Aucun dossier validé sur cette période.</td></tr> : lignesCommerciaux.map((l)=><tr key={l.id} className="border-b border-navy-100"><td className="px-3 py-2 font-medium text-navy-800">{l.nom}</td><td className="tabular px-3 py-2 text-grey-brand">{fmtPourcent(l.taux)}</td>{l.parMois.map((v,i)=><td key={i} className={v>0?"tabular px-3 py-2 text-right text-navy-800":"tabular px-3 py-2 text-right text-navy-200"}>{v>0?Math.round(v).toLocaleString("fr-FR"):"—"}</td>)}<td className="tabular px-3 py-2 text-right font-semibold text-navy-800">{fmtEuros(l.caTotal)}</td><td className="tabular px-3 py-2 text-right font-bold text-star-600">{fmtEuros(l.caTotal*l.taux)}</td></tr>)}
         {lignesCommerciaux.length>0?<tr className="bg-navy-800 font-bold text-white"><td className="px-3 py-2">Total</td><td className="px-3 py-2"/>{totalParMois.map((v,i)=><td key={i} className="tabular px-3 py-2 text-right">{v>0?Math.round(v).toLocaleString("fr-FR"):"—"}</td>)}<td className="tabular px-3 py-2 text-right">{fmtEuros(totalCa)}</td><td className="tabular px-3 py-2 text-right">{fmtEuros(totalCommissions)}</td></tr>:null}
       </tbody></table></div>
     </Card>
 
-    {estAdmin ? <Card className="overflow-hidden"><CardHeader title="Par apporteur d'affaires" hint="Ce que tu dois à tes apporteurs sur les dossiers validés." />{parApporteur.length===0?<p className="px-5 py-6 text-sm text-grey-brand">Aucun dossier validé avec un apporteur sur cette période.</p>:<table className="w-full border-collapse text-sm"><thead className="bg-navy-800"><tr><th className={TH}>Apporteur</th><th className={TH}>Taux</th><th className={`${TH} text-right`}>Affaires</th><th className={`${TH} text-right`}>Montant généré</th><th className={`${TH} text-right`}>Commission due</th><th className={TH}>Statut</th></tr></thead><tbody>{parApporteur.map((a)=><tr key={a.id} className="border-b border-navy-100"><td className="px-3 py-2 font-medium text-navy-800">{a.name}</td><td className="tabular px-3 py-2 text-grey-brand">{fmtPourcent(Number(a.commission_rate))}</td><td className="tabular px-3 py-2 text-right">{a.nb}</td><td className="tabular px-3 py-2 text-right">{fmtEuros(a.ca)}</td><td className="tabular px-3 py-2 text-right font-bold text-star-600">{fmtEuros(a.du)}</td><td className="px-3 py-2">{a.payment_status}</td></tr>)}</tbody></table>}</Card>:null}
+    <Card className="overflow-hidden"><CardHeader title="Par apporteur d'affaires" hint="Ce que tu dois à tes apporteurs sur les dossiers validés." />{parApporteur.length===0?<p className="px-5 py-6 text-sm text-grey-brand">Aucun dossier validé avec un apporteur sur cette période.</p>:<table className="w-full border-collapse text-sm"><thead className="bg-navy-800"><tr><th className={TH}>Apporteur</th><th className={TH}>Taux</th><th className={`${TH} text-right`}>Affaires</th><th className={`${TH} text-right`}>Montant généré</th><th className={`${TH} text-right`}>Commission due</th><th className={TH}>Statut</th></tr></thead><tbody>{parApporteur.map((a)=><tr key={a.id} className="border-b border-navy-100"><td className="px-3 py-2 font-medium text-navy-800">{a.name}</td><td className="tabular px-3 py-2 text-grey-brand">{fmtPourcent(Number(a.commission_rate))}</td><td className="tabular px-3 py-2 text-right">{a.nb}</td><td className="tabular px-3 py-2 text-right">{fmtEuros(a.ca)}</td><td className="tabular px-3 py-2 text-right font-bold text-star-600">{fmtEuros(a.du)}</td><td className="px-3 py-2">{a.payment_status}</td></tr>)}</tbody></table>}</Card>
+    </div>
   </main>;
 }

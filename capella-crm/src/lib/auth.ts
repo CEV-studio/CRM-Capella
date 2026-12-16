@@ -49,6 +49,12 @@ export function peutTraiterAdv(profile: Profile): boolean {
   return profile.is_active && hasAnyPermission(profile,['administration','adv']);
 }
 
+export async function requireAccounting(): Promise<Profile> {
+  const profile = await requireProfile();
+  if (!hasAnyPermission(profile,['administration','comptabilite'])) redirect('/?motif=acces-refuse');
+  return profile;
+}
+
 export async function requireAdv(): Promise<Profile> {
   const profile = await requireProfile();
   if (!peutTraiterAdv(profile)) redirect("/?motif=acces-refuse");

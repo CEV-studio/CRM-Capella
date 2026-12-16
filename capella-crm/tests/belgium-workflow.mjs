@@ -239,4 +239,33 @@ assert.equal((await db.query('select is_active from be_access where user_id=$1',
 assert.equal((await db.query('select count(*)::int n from be_contracts')).rows[0].n,countBefore);
 await asUser(encoder);await assert.rejects(()=>db.query('select be_production_read()'));
 console.log('PASS: archive centres and agents, revoke scope, retain sales, deny non-admin.');
+
+// Une identité comptable peut gérer les deux pays sans l'administration.
+const financeUser='10000000-0000-4000-8000-000000000091';
+await db.exec(`reset role;insert into auth.users(id,email) values('${financeUser}','compta@test.example');
+update profiles set permissions=array['comptabilite'] where id='${financeUser}';
+insert into public.apporteurs(name,commission_rate,payment_status) values('Apport test',0.1,'En attente');`);
+await asUser(financeUser);
+assert.equal((await db.query('select public.is_admin() ok')).rows[0].ok,false);
+assert.equal((await db.query('select * from public.profiles')).rows.length,1);
+const ap=(await db.query('select atlas_france_ledger() data')).rows[0].data.apporteurs.find(a=>a.name==='Apport test');
+await db.query("select atlas_set_payment($1,'En attente','À payer')",[ap.id]);
+await assert.rejects(()=>db.query("select atlas_set_payment($1,'En attente','Payé')",[ap.id]));
+assert.equal((await db.query("select * from be_invoices where state='Payée' and id=$1",[invoice])).rows.length,1);
+await assert.rejects(()=>db.query("update be_invoices set amount_cents=1 where id=$1",[invoice]));
+const nov={...validStatement,period:'2026-11-01'};
+await imp([nov],'2026-11-30','statement','nov-finance');
+const bill=(await db.query("select be_create_invoice('Cimsourse','2026-11-01','COMPTA-001') id")).rows[0].id;
+assert.equal((await db.query("update be_invoices set state='Émise',issued_at='2026-12-01' where id=$1 returning id",[bill])).rows.length,1);
+await assert.rejects(()=>db.query("select set_profile_permissions($1,array['administration'])",[financeUser]));
+await asUser(admin);
+await db.query("select set_profile_permissions($1,array['comptabilite','qualite'])",[financeUser]);
+await asUser(financeUser);
+assert.equal((await db.query("select * from be_invoices where id=$1",[bill])).rows.length,1);
+await asUser(admin);
+await db.query("select set_profile_permissions($1,array['qualite'])",[financeUser]);
+await asUser(financeUser);
+assert.equal((await db.query("select * from be_invoices")).rows.length,0);
+await assert.rejects(()=>db.query('select atlas_france_ledger()'));
+console.log('PASS Comptabilité seule, règlements France, import MEGA, facture figée, révocation indépendante.');
 await db.close();console.log('PASS: parsing, dual EAN, periods, month-end clawback, atomic imports, no duplicates, stale reports, immutable invoices, payment states, admin-only RLS.');

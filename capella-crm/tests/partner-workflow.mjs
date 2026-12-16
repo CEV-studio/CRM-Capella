@@ -22,7 +22,7 @@ await db.exec('grant all on all sequences in schema public to authenticated,serv
 const admin='10000000-0000-4000-8000-000000000001',a='10000000-0000-4000-8000-000000000002',b='10000000-0000-4000-8000-000000000003',commercial='10000000-0000-4000-8000-000000000004';
 await db.exec(`insert into auth.users(id,email,raw_user_meta_data) values
 ('${admin}','jeremy@capellaenergy.fr','{"full_name":"Admin"}'),('${a}','a@example.org','{"full_name":"Partner A"}'),('${b}','b@example.org','{"full_name":"Partner B"}'),('${commercial}','commercial@example.org','{"full_name":"Commercial"}');
-update public.profiles set commission_rate=0.5;update public.profiles set permissions=ARRAY['crm','email'] where id='${commercial}';update public.profiles set permissions=ARRAY['administration'] where id='${admin}';update public.profiles set permissions=ARRAY['apporteur'] where id in ('${a}','${b}');`);
+update public.profiles set commission_rate=0.5;update public.profiles set permissions=ARRAY['crm','terrain','email'] where id='${commercial}';update public.profiles set permissions=ARRAY['administration'] where id='${admin}';update public.profiles set permissions=ARRAY['apporteur'] where id in ('${a}','${b}');`);
 async function asUser(id){await db.exec(`reset role;select set_config('request.jwt.claim.sub','${id}',false);set role authenticated;`);}
 async function cmd(action,id,data={}){const r=await db.query('select public.partner_command($1,$2,$3::jsonb) as id',[action,id,JSON.stringify(data)]);return r.rows[0].id;}
 async function rejects(fn,text){await assert.rejects(fn);console.log('PASS deny:',text);}
@@ -245,4 +245,51 @@ await asUser(admin);await db.query('update public.profiles set is_active=false w
 await asUser(adv);assert.equal((await db.query('select * from public.partner_dossiers')).rows.length,0,'inactive cumulative account denied');
 await rejects(()=>cmd('draft','20000000-0000-4000-8000-000000000089',payload),'inactive cumulative account cannot create');
 console.log('PASS: ADV+apporteur own activity and commissions, quality+CRM, independent revocation, no escalations, last-administration protection');
+
+// Les modules peuvent être combinés ou retirés sur le même compte.
+const field='10000000-0000-4000-8000-000000000077';
+await db.exec(`reset role;insert into auth.users(id,email) values('${field}','terrain@example.test');
+ update public.profiles set permissions=array['terrain'] where id='${field}';
+ insert into public.prospects(raison_sociale,assigned_to,created_by,stage) values('Exclusif Vente','${field}','${field}','Rappels');`);
+const saleOnly=(await db.query("select id from prospects where raison_sociale='Exclusif Vente'")).rows[0].id;
+await asUser(field);
+assert.equal((await db.query("select * from prospects where raison_sociale='Exclusif Vente'")).rows.length,0);
+assert.equal((await db.query(batch)).rows[0].n,2);
+const own=(await db.query('select * from prospects order by mail limit 1')).rows[0];
+assert.ok(own && own.assigned_to===field);
+const uploadField=id=>db.query("insert into storage.objects(bucket_id,name) values('pieces-jointes',$1)",['prospects/'+id+'/piece.pdf']);
+await uploadField(own.id);
+await assert.rejects(()=>uploadField(saleOnly));
+assert.equal((await db.query("select * from storage.objects where name like '%/piece.pdf'")).rows.length,1);
+assert.equal((await db.query('select * from field_visits')).rows.length,2);
+await assert.rejects(()=>db.query("select transfer_prospect_to_quote($1)",[own.id]));
+const terrainAcd=await db.query(`insert into public.acd_requests(prospect_id,requested_by,raison_sociale,siren,siret,company_address,company_postal_code,company_city,signatory_first_name,signatory_last_name,signatory_email,signatory_phone,signatory_capacity,signatory_role)
+ values($1,$2,'Commercial atomic test','123456789','12345678900011','1 rue Test','75002','Paris','Test','Client','client@example.org','0612345678','representant_legal','Gérant') returning id`,[own.id,field]);
+
+await db.query("update prospects set raison_sociale='Terrain',stage='Demande ACD' where id=$1",[own.id]);
+await asUser(admin);
+await db.query("select public.adv_acd_status($1,'terminee')",[terrainAcd.rows[0].id]);
+await asUser(field);
+const terrainDeal=(await db.query("select transfer_prospect_to_quote($1) id",[own.id])).rows[0].id;
+assert.ok(terrainDeal);
+assert.equal((await db.query('select * from affaires where id=$1',[terrainDeal])).rows.length,1);
+await assert.rejects(()=>db.query('select atlas_france_ledger()'));
+await assert.rejects(()=>db.query('select * from adv_directory()'));
+await asUser(admin);
+await db.query("select set_profile_permissions($1,array['crm'])",[field]);
+await asUser(field);
+await assert.rejects(()=>db.query(batch));
+assert.equal((await db.query('select * from field_visits')).rows.length,0);
+await asUser(admin);
+await db.query("select set_profile_permissions($1,array['qualite','adv'])",[field]);
+await asUser(field);
+await db.query("select * from adv_directory()");
+await assert.rejects(()=>cmd('quote',did,quote));
+await assert.rejects(()=>db.query("select set_profile_permissions($1,array['administration'])",[field]));
+await assert.rejects(()=>db.query('select atlas_france_ledger()'));
+await asUser(admin);
+await db.query("select set_profile_permissions($1,array['qualite'])",[field]);
+await asUser(field);
+await assert.rejects(()=>db.query('select * from adv_directory()'));
+console.log('PASS Terrain isolé, ACD obligatoire, transfert et révocation, Qualité + ADV sans privilèges de gestion.');
 await db.close();

@@ -1,17 +1,17 @@
 "use server";
 import {readAccountLabels} from "@/lib/account-labels";
-import { hasPermission, readPermissions } from "@/lib/permissions";
+import { readPermissions } from "@/lib/permissions";
 
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { requireAdmin, requireManage } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ActionResult } from "@/lib/action-result";
 
 /**
  * Toutes ces actions utilisent la clé de service, qui ignore RLS.
- * Chacune commence donc OBLIGATOIREMENT par requireManage() : seul un
- * admin ou un délégué « gérer l'équipe » peut les exécuter.
+ * Chacune commence donc OBLIGATOIREMENT par requireAdmin() : seul un
+ * administrateur peut gérer les utilisateurs.
  */
 
 /**
@@ -29,12 +29,11 @@ export async function creerCommercial(
   _prev: ActionResult | null,
   formData: FormData,
 ): Promise<ActionResult> {
-  const actor = await requireManage();
+  await requireAdmin();
   let labels:string[];
   try{labels=readAccountLabels(formData);}catch{return {ok:false,message:'Étiquettes invalides : 12 étiquettes de 60 caractères maximum.'};}
   let permissions:ReturnType<typeof readPermissions>;
   try{permissions=readPermissions(formData);}catch{return {ok:false,message:'Permission inconnue.'};}
-  if(!hasPermission(actor,'administration')&&permissions.some(p=>!['crm','email'].includes(p)))return {ok:false,message:'Permission d’administration requise.'};
 
   const nom = String(formData.get("full_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -56,7 +55,7 @@ export async function creerCommercial(
     email_confirm: true, // pas d'email de confirmation : Jeremy transmet lui-même
     user_metadata: {
       full_name: nom,
-      commission_rate: permissions.some(p=>['crm','apporteur'].includes(p)) ? taux / 100 : 0,
+      commission_rate: permissions.some(p=>['crm','terrain','apporteur'].includes(p)) ? taux / 100 : 0,
       must_change_password: true,
     },
   });
@@ -74,7 +73,7 @@ export async function creerCommercial(
   }
 
   if(created.user){
-    const {error:permissionError}=await admin.from('profiles').update({permissions,labels,commission_rate:permissions.some(p=>['crm','apporteur'].includes(p))?taux/100:0}).eq('id',created.user.id);
+    const {error:permissionError}=await admin.from('profiles').update({permissions,labels,commission_rate:permissions.some(p=>['crm','terrain','apporteur'].includes(p))?taux/100:0}).eq('id',created.user.id);
     if(permissionError){await admin.auth.admin.deleteUser(created.user.id);return {ok:false,message:`Création annulée : ${permissionError.message}`};}
   }
   revalidatePath("/admin/commerciaux");

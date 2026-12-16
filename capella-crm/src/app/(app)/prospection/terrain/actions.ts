@@ -6,7 +6,7 @@ import {revalidatePath} from 'next/cache';
 
 export async function registerVisit(_: {ok:boolean;message:string}|null, form:FormData){
  const actor=await requireProfile();
- if(!hasAnyPermission(actor,['administration','crm']))return {ok:false,message:'Accès refusé.'};
+ if(!hasAnyPermission(actor,['administration','terrain']))return {ok:false,message:'Accès refusé.'};
  const field=(k:string)=>String(form.get(k)??'').trim();
  const id=field('id')||null;
  const emails=[...new Set(field('emails').toLowerCase().split(/[\s,;]+/).filter(Boolean))];

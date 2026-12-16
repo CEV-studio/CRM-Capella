@@ -1,7 +1,7 @@
 import {AccountList} from '@/components/atlas/account-list';
 import { hasPermission } from '@/lib/permissions';
 import Link from 'next/link';
-import { requireManage } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardHeader } from "@/components/ui";
 import { CreerCommercialForm } from "./creer-form";
@@ -12,7 +12,7 @@ export const metadata = { title: "Comptes et permissions — Capella CRM" };
 export const dynamic = "force-dynamic";
 
 export default async function CommerciauxPage() {
-  const moi = await requireManage();
+  const moi = await requireAdmin();
 
   // Lecture avec la session admin : la politique RLS lui donne accès à tous
   // les profils, sans avoir besoin de la clé de service.

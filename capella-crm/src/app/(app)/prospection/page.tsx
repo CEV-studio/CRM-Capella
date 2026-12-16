@@ -1,5 +1,5 @@
 import {Prospection} from '@/components/atlas/prospection';
-import {paris,collect} from '@/components/atlas/sales-data';
+import {ownVisits,paris,collect} from '@/components/atlas/sales-data';
 import { hasPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -32,7 +32,8 @@ export default async function ProspectionPage({searchParams}:{searchParams:Promi
     if(!voitTout(profil)&&!peutGerer(profil))query=query.eq('assigned_to',profil.id);
     return query;
    });
-   return <Prospection leads={leads} today={paris()} query={filtres.q||''}/>;
+   const visited=estAdmin||hasPermission(profil,'terrain')?await ownVisits(profil.id):new Set<string>();
+   return <Prospection leads={leads.filter(d=>!visited.has(d.id))} today={paris()} query={filtres.q||''}/>;
   }
   const cleTri:CleTri=(filtres.tri??"action") in TRIS?(filtres.tri as CleTri)??"action":"action"; const tri=TRIS[cleTri]; const page=Math.max(1,Number(filtres.page??1)||1);
   let requete=db.from("prospects").select("id, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, siren, stage, next_action, next_action_date, notes, last_action_at, assigned_to, source_id, date_fin_contrat, legacy_sheet",{count:"exact"}).is("deleted_at",null).is("became_client_at",null);
