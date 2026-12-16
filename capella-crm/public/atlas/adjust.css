@@ -1,0 +1,62 @@
+@scope (.atlas) to (.native,.mount > :not(.wrap)) {
+ :scope {min-height:100dvh}
+ .mount {display:contents}
+ svg {stroke-width:1.75}
+ h1,h2,h3,h4,h5,h6,button,input,textarea,select {font-family:inherit}
+ sub {position:static;vertical-align:sub}
+ b,strong {font-weight:bolder}
+ button:disabled{cursor:default}
+ button:disabled:hover{color:inherit;box-shadow:none}
+ dialog {margin:auto;max-height:88dvh}
+ dialog:modal {overscroll-behavior:contain}
+ .atlasEntry{display:flex;width:100%;padding:14px 18px;border-bottom:1px solid var(--line);gap:12px}
+ .atlasEntry>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+ .atlasEntry:hover{background:#f6f9ff}
+ .atlasEntry .pill{flex-shrink:0}
+ .atlasDrop{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:10px}
+ .atlasDrop button{justify-content:flex-start;gap:12px;padding:12px;border:1px solid var(--line);border-radius:11px}
+ .atlasDrop button:hover{background:var(--low)}
+ .atlasNative{padding:18px}
+ .atlasNative>summary{cursor:pointer;color:var(--accent);font-weight:700}
+ .brand{cursor:pointer}
+ .menuLogo{line-height:1;text-align:left;justify-content:flex-start}
+ .flowTabs{display:flex;gap:8px;flex-wrap:wrap}
+ .flowTabs button{border:1px solid var(--line);padding:10px;border-radius:10px}
+ .flowTabs .selected{color:var(--accent);background:#edf3ff}
+ .formStack{display:grid;gap:14px}
+ .atlasList{overflow:auto;max-height:72vh}
+ .atlasList td{vertical-align:middle}
+ .atlasList td button{color:var(--accent)}
+ .atlasSelect{color:var(--accent);background:white;border:1px solid var(--line);border-radius:9px;font-size:13px;font-weight:650;min-height:36px;padding:6px 12px;width:auto;max-width:100%}
+ .panel{min-width:0}
+ .profile>span:nth-child(2){overflow-wrap:anywhere;white-space:normal}
+ .deal span,.company span{overflow-wrap:anywhere}
+ .deal .who{flex-wrap:wrap}
+ .native {font:500 14px/1.45 Capella,Arial,sans-serif}
+ @media(max-width:650px){.atlasEntry{padding:12px;gap:6px}.atlasEntry .mark{display:none}.atlasEntry .pill{max-width:115px;white-space:normal}}
+}
+.atlas .mount>.native,.atlas .native{font-family:Capella,Arial,sans-serif;color:#152542}
+.atlas .native main,.atlas .mount>main:not(.wrap){font-family:Capella,Arial,sans-serif}
+.atlas .native :is(h1,h2,h3),.atlas .mount>main:not(.wrap) :is(h1,h2,h3){font-family:inherit}
+.atlas .native :is(button,input,select),.atlas .mount>main:not(.wrap) :is(button,input,select){letter-spacing:normal}
+@scope (.atlas) to (.native,.mount > :not(.wrap)) {
+ .menuList nav,dialog nav{display:grid;gap:4px}
+ dialog nav button,.menuList>button{padding:10px;justify-content:flex-start}
+ .menuList h6{margin:14px 0;text-transform:uppercase;color:var(--muted)}
+ .mount > main.wrap{padding-bottom:60px}
+ .profile{justify-content:flex-start}
+ .profile>svg{margin-left:auto}
+}
+@scope (.atlas) to (.native,.mount > :not(.wrap)) {
+ .atlasLaunch h2{font-size:19px;margin:27px 0 15px}
+ .atlasLaunch>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px}
+ .atlasLaunch .panel{display:flex;padding:22px;gap:14px;align-items:flex-start;font-size:16px;text-align:left}
+ .atlasLaunch .panel:hover{border-color:var(--accent);box-shadow:0 6px 20px #3166c515}
+ .atlasLaunch .panel>svg{margin-left:auto;flex-shrink:0;color:var(--accent)}
+ .atlasLaunch sub{white-space:normal;line-height:1.55}
+ .atlasLaunch .metricIcon{display:grid;place-items:center;min-width:40px;height:40px;border-radius:12px;background:#edf4ff;color:var(--accent)}
+ .atlasPager{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0}
+ .atlasPager>span{margin-right:auto}
+ .table .event>span{overflow-wrap:anywhere;white-space:normal;min-width:0}
+ .table .event .end{flex-shrink:0}
+}

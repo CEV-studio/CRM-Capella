@@ -1,3 +1,5 @@
+import {AdvDesk} from '@/components/atlas/adv-desk';
+import {pipelineData,paris} from '@/components/atlas/sales-data';
 import { hasAnyPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +12,7 @@ import type { Profile } from "@/lib/domain/database.types";
 export const metadata={title:"ADV — Capella CRM"};
 export const dynamic="force-dynamic";
 
-type Recherche={q?:string;statut?:string;commercial?:string;relances?:string};
+type Recherche={vue?:string;q?:string;statut?:string;commercial?:string;relances?:string};
 type AffaireAdv={id:string;ref:string|null;raison_sociale:string;commercial_id:string;prospect_id:string|null;stage:string;commission:number|null;date_signature:string|null;date_relance:string|null;ko_reason:string|null};
 
 export default async function AdvPage({searchParams}:{searchParams:Promise<Recherche>}){
@@ -18,6 +20,11 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  if(!hasAnyPermission(profil,['administration','adv']))notFound();
  const filtres=await searchParams;
  const supabase=await createClient();
+ if(!filtres.statut&&!filtres.commercial&&!filtres.relances&&!['detail','commissions'].includes(filtres.vue||'')){
+  const [rows,meters]=await Promise.all([pipelineData(true),supabase.from('acd_request_meters').select('request_id,energy_type,identifier,contract_expiry,city').order('position')]);
+  if(meters.error)throw new Error('Lecture des compteurs impossible.');
+  return <AdvDesk key={filtres.vue||'all'} vue={filtres.vue||''} rows={rows} meters={meters.data} today={paris()} query={filtres.q||''}/>;
+ }
  const [{data:affaires,error},{data:profils}]=await Promise.all([
   supabase.from("affaires").select("id, ref, raison_sociale, commercial_id, prospect_id, stage, commission, date_signature, date_relance, date_entree, ko_reason").is("deleted_at",null).order("date_entree",{ascending:false}),
   supabase.rpc("adv_directory"),

@@ -1,3 +1,4 @@
+import {SalesPage} from '@/components/atlas/sales-page';
 import { PipelineTabs } from '@/components/pipeline-tabs';
 import { hasPermission } from '@/lib/permissions';
 import Link from "next/link";
@@ -14,7 +15,13 @@ export const metadata={title:"Demandes de cotation — Capella CRM"};
 export const dynamic="force-dynamic";
 const ETAPES_COMMERCIALES=AFFAIRE_STAGES.filter(s=>s.label!=="Signé");
 
-export default async function ConversionPage(){
+export default async function ConversionPage({searchParams}:{searchParams:Promise<{vue?:string;etape?:string}>}){
+ const params=await searchParams;
+
+ if(params.vue==='detail')return <FullView/>;
+ return <SalesPage section="conversion" vue={params.vue} group={Number(params.etape)}/>;
+}
+async function FullView(){
  const profil=await requireProfile();
  const supabase=await createClient();
  const affairesBrutes:Affaire[]=[];

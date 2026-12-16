@@ -1,7 +1,7 @@
 import { hasPermission } from '@/lib/permissions';
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
-import { AppShell } from "@/components/app-shell";
+import { AtlasFrame } from "@/components/atlas/frame";
 
 /**
  * Tout ce qui vit sous ce layout exige une session valide.
@@ -22,5 +22,5 @@ export default async function AppLayout({
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;
-  return <AppShell profile={shellProfile}>{children}</AppShell>;
+  return <AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame>;
 }

@@ -1,3 +1,4 @@
+import {SalesPage} from '@/components/atlas/sales-page';
 import { PipelineTabs } from '@/components/pipeline-tabs';
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +24,11 @@ const statusStyle: Record<string, string> = {
 };
 
 export default async function SuiviAcdPage() {
+ const user=await requireProfile();
+ if(hasPermission(user,'crm')||hasPermission(user,'administration'))return <SalesPage section="suivi-acd" group={0}/>;
+ return <FullView/>;
+}
+async function FullView() {
   const profile = await requireProfile();
   const supabase = await createClient();
   // La RLS limite ces lignes aux demandes créées par l’utilisateur ou à ses dossiers attribués.

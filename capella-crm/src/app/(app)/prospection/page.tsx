@@ -1,3 +1,5 @@
+import {Prospection} from '@/components/atlas/prospection';
+import {paris,collect} from '@/components/atlas/sales-data';
 import { hasPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -24,6 +26,14 @@ type Recherche={q?:string;etape?:string;categorie?:string;commercial?:string;sou
 
 export default async function ProspectionPage({searchParams}:{searchParams:Promise<Recherche>}){
   const profil=await requireProfile(); const estAdmin=hasPermission(profil,'administration'); const filtres=await searchParams; const supabase=await createClient(); const db=supabase;
+  if(!Object.keys(filtres).some(k=>k!=='q')){
+   const leads=await collect(i=>{
+    let query=db.from('prospects').select('id,ref,raison_sociale,prenom,nom,mail,tel_mobile,tel_fixe,ville,pdl,pce,car_electricite,car_gaz,stage,next_action,next_action_date,date_fin_contrat,notes,updated_at,assigned_to').not('assigned_to','is',null).is('deleted_at',null).is('became_client_at',null).is('entered_conversion_at',null).in('stage',PROSPECTION_STAGES.filter(s=>s.category!=='client').map(s=>s.label)).order('next_action_date',{nullsFirst:false}).order('id').range(i,i+499);
+    if(!voitTout(profil)&&!peutGerer(profil))query=query.eq('assigned_to',profil.id);
+    return query;
+   });
+   return <Prospection leads={leads} today={paris()} query={filtres.q||''}/>;
+  }
   const cleTri:CleTri=(filtres.tri??"action") in TRIS?(filtres.tri as CleTri)??"action":"action"; const tri=TRIS[cleTri]; const page=Math.max(1,Number(filtres.page??1)||1);
   let requete=db.from("prospects").select("id, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, siren, stage, next_action, next_action_date, notes, last_action_at, assigned_to, source_id, date_fin_contrat, legacy_sheet",{count:"exact"}).is("deleted_at",null).is("became_client_at",null);
   if(!voitTout(profil) && !peutGerer(profil)) requete=requete.eq("assigned_to",profil.id);
