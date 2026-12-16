@@ -4,6 +4,9 @@ import { PGlite } from '@electric-sql/pglite';
 const db=new PGlite();
 await db.exec(`
  create role authenticated;
+ create schema private;
+ grant usage on schema private to authenticated;
+ create function private.has_permission(text) returns boolean language sql as $$select $1='qualite' and current_setting('app.quality',true)='yes'$$;
  create role anon;
  create function public.is_admin() returns boolean language sql as $$select current_setting('app.admin',true)='yes'$$;
  create table public.be_products (id uuid primary key default gen_random_uuid(),label text not null,kind text,supplier text);
@@ -37,7 +40,9 @@ for(const table of tables){
 await db.exec(scope);
 await db.exec("set role authenticated");
 for(const table of tables){
- await db.exec("set app.admin='no'");
+ await db.exec("set app.admin='no';set app.quality='no'");
+ assert.equal((await db.query('select * from public.'+table)).rows.length,1);
+ await db.exec("set app.quality='yes'");
  assert.equal((await db.query('select * from public.'+table)).rows.length,0);
  await db.exec("set app.admin='yes'");
  assert.equal((await db.query('select * from public.'+table)).rows.length,1);

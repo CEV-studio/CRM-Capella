@@ -153,6 +153,7 @@ export interface Database {
       acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
       prospect_contacts:Table<{id:string;prospect_id:string;nom:string;prenom:string;telephone:string|null;email:string|null;fonction:string|null;is_primary:boolean;created_at:string;updated_at:string}>;
       prospect_notes:Table<ProspectNoteRow>;
+      field_visits:Table<{id:string;prospect_id:string;author_id:string;visited_on:string;outcome:string;note:string;created_at:string}>;
       prospects:Table<Prospect,ProspectInsert,ProspectUpdate>;
       entreprises:Table<Entreprise>;
       crm_contacts:Table<CrmContact>;
@@ -180,6 +181,7 @@ export interface Database {
     };
     Views:Record<never,never>;
     Functions:{
+      atlas_visit:{Args:{p_emails:string[];p_prospect:string|null;p_day:string;p_outcome:string;p_note:string;p_action:string;p_due:string|null};Returns:number};
       atlas_create_product:{Args:{p_label:string;p_kind:string;p_supplier:string;p_gross:number;p_centre:number};Returns:string};
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};
       set_profile_permissions:{Args:{p_id:string;p_permissions:string[]};Returns:undefined};

@@ -2,17 +2,14 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { CalendarDays } from "lucide-react";
 import { enregistrerAdv } from "./actions";
 import type { ActionResult } from "@/lib/action-result";
 import { AFFAIRE_STAGES } from "@/lib/domain/stages";
 import { fmtEuros, fmtDate } from "@/lib/format";
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
 
-type RdvComparatif={start_at:string;html_link:string|null;title:string};
-type AdvData={verificationAvailable?:boolean;verificationCalls?:boolean;partnerDossierId?:string;id:string;ref:string|null;raison_sociale:string;stage:string;commercial:string;taux:number;commission:number;date_signature:string|null;date_relance:string|null;ko_reason:string|null;prospectId:string|null;rdvComparatif:RdvComparatif|null;aujourdhui:string};
+type AdvData={verificationAvailable?:boolean;verificationCalls?:boolean;partnerDossierId?:string;id:string;ref:string|null;raison_sociale:string;stage:string;commercial:string;taux:number;commission:number;date_signature:string|null;date_relance:string|null;ko_reason:string|null;prospectId:string|null;aujourdhui:string};
 
-function fmtRdv(value:string){return new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",weekday:"short",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(value)).replace(","," à");}
 
 export function AdvRow({a}:{a:AdvData}){
  const [etat,action,enCours]=useActionState<ActionResult|null,FormData>(enregistrerAdv,null);
@@ -20,7 +17,6 @@ export function AdvRow({a}:{a:AdvData}){
  const valide=a.stage==="Signé";
  const ko=a.stage==="KO";
  const etapesAdv=AFFAIRE_STAGES.filter(s=>s.label!=="KO");
- const rdvPasse=Boolean(a.rdvComparatif&&new Date(a.rdvComparatif.start_at).getTime()<Date.now());
 
  return <article className="rounded-xl border border-navy-100 bg-white p-4 shadow-sm">
   <div className="flex items-start justify-between gap-3">
@@ -28,10 +24,7 @@ export function AdvRow({a}:{a:AdvData}){
    <span className={valide?"shrink-0 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-800":ko?"shrink-0 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800":"shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800"}>{valide?"Signé":ko?"KO":a.stage}</span>
   </div>
 
-  {a.rdvComparatif?<div className={`mt-3 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 ${rdvPasse?"border-navy-100 bg-navy-50":"border-sky-capella-200 bg-sky-capella-50"}`}>
-   <div className="flex min-w-0 items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-sky-capella-700 shadow-sm"><CalendarDays size={16}/></span><div className="min-w-0"><div className="text-[10px] font-bold uppercase tracking-wide text-navy-400">RDV comparatif{rdvPasse?" · passé":""}</div><div className="mt-0.5 text-xs font-bold text-navy-800">{fmtRdv(a.rdvComparatif.start_at)}</div></div></div>
-   {a.prospectId?<ProspectFichePopup prospectId={a.prospectId} prospectLabel={a.raison_sociale} className="shrink-0 text-[10px] font-bold text-sky-capella-700 hover:text-star-600">Voir fiche</ProspectFichePopup>:null}
-  </div>:null}
+  {a.prospectId?<ProspectFichePopup prospectId={a.prospectId} prospectLabel={a.raison_sociale} className="mt-3 text-xs font-semibold text-star-700">Voir la fiche</ProspectFichePopup>:null}
 
   {a.date_relance&&a.stage!=="Signé"&&a.stage!=="KO"?<p className={`mt-3 rounded-lg px-3 py-2 text-xs ${a.date_relance<a.aujourdhui?"bg-red-50 font-semibold text-red-800":"bg-navy-50 text-navy-700"}`}>Relance {a.date_relance<a.aujourdhui?"en retard · ":"prévue le "}{fmtDate(a.date_relance)}</p>:null}
 

@@ -73,6 +73,14 @@ assert.ok((await db.query('select read_at from public.crm_notifications where id
 await asUser(admin);await db.query('update public.profiles set is_active=false where id=$1',[a]);await asUser(a);assert.equal((await db.query('select * from public.partner_dossiers')).rows.length,0);await rejects(()=>cmd('message',did,{body:'Test'}),'disabled user');
 await asUser(commercial);
 const prospect=(await db.query(`insert into public.prospects(raison_sociale,stage,assigned_to,created_by,pdl,pce) values('Commercial atomic test','RDV comparatif',$1,$1,'12345678901234','12345678901235') returning id`,[commercial])).rows[0];
+await assert.rejects(()=>db.query('select public.transfer_prospect_to_quote($1)',[prospect.id]),/ACD signée/);
+async function signed(p){
+ await asUser(admin);await db.exec("reset role");
+ await db.query(`insert into public.acd_requests(prospect_id,requested_by,raison_sociale,siren,siret,company_address,company_postal_code,company_city,signatory_first_name,signatory_last_name,signatory_email,signatory_phone,signatory_capacity,signatory_role,status)
+ values($1,$2,'Commercial atomic test','123456789','12345678900011','1 rue Test','75002','Paris','Test','Client','client@example.org','0612345678','representant_legal','Gérant','terminee')`,[p,commercial]);
+ await asUser(commercial);
+}
+await signed(prospect.id);
 const affaireId=(await db.query('select public.transfer_prospect_to_quote($1) as id',[prospect.id])).rows[0].id;
 assert.equal((await db.query('select public.transfer_prospect_to_quote($1) as id',[prospect.id])).rows[0].id,affaireId,'retries reuse the same affaire');
 assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[prospect.id])).rows[0].n,1);
@@ -81,9 +89,14 @@ assert.ok((await db.query('select entered_conversion_at from public.prospects wh
 await db.exec(`reset role;create function public.fail_quote_test() returns trigger language plpgsql as $$ begin if new.raison_sociale='Rollback test' then raise exception 'forced insert failure'; end if;return new;end $$;create trigger fail_quote_test before insert on public.affaires for each row execute function public.fail_quote_test();`);
 await asUser(commercial);
 const rollbackProspect=(await db.query(`insert into public.prospects(raison_sociale,stage,assigned_to,created_by) values('Rollback test','RDV comparatif',$1,$1) returning id`,[commercial])).rows[0];
+await signed(rollbackProspect.id);
 await rejects(()=>db.query('select public.transfer_prospect_to_quote($1)',[rollbackProspect.id]),'failed affair insert rolls back the prospect transition');
 assert.equal((await db.query('select stage from public.prospects where id=$1',[rollbackProspect.id])).rows[0].stage,'RDV comparatif');
 assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[rollbackProspect.id])).rows[0].n,0);
+// End of the signed-ACD fixture. The next scenario needs an unrelated prospect.
+await db.exec("reset role");
+await db.query("delete from public.acd_requests where prospect_id in ($1,$2)",[prospect.id,rollbackProspect.id]);
+await asUser(commercial);
 console.log('PASS: apporteur isolation and ACD → quote → ADV flow; commercial quote transfer is atomic and retry-safe');
 
 // Dedicated ADV role: actual PostgreSQL RLS, Storage and transactional RPC tests.
@@ -137,6 +150,12 @@ await db.query('update public.crm_notifications set read_at=now() where id=$1',[
 assert.equal((await db.query('select read_at from public.crm_notifications where id=$1',[received[0].id])).rows[0].read_at!==null,true);
 // An ordinary ACD creates one quotation; failed creation rolls the entire transition back.
 await asUser(commercial);
+const batch="select public.atlas_visit(array['a@example.org','A@example.org','b@example.org'],null,current_date,'À contacter','','Envoyer un mail',current_date) as n";
+assert.equal((await db.query(batch)).rows[0].n,2);
+assert.equal((await db.query(batch)).rows[0].n,0);
+const visit=(await db.query("select * from public.field_visits limit 1")).rows[0];
+await assert.rejects(()=>db.query("select public.atlas_visit('{}',$1,current_date,'KO','','',null)",[visit.prospect_id]),/Motif/);
+await db.query("select public.atlas_visit('{}',$1,current_date,'Sans réponse','','Rappeler',current_date)",[visit.prospect_id]);
 const rawAcd=await db.query(`insert into public.acd_requests(prospect_id,requested_by,raison_sociale,siren,siret,company_address,company_postal_code,company_city,signatory_first_name,signatory_last_name,signatory_email,signatory_phone,signatory_capacity,signatory_role)
  values($1,$2,'Commercial atomic test','123456789','12345678900011','1 rue Test','75002','Paris','Test','Client','client@example.org','0612345678','representant_legal','Gérant') returning id`,[prospect.id,commercial]);
 const rawId=rawAcd.rows[0].id;
@@ -148,12 +167,16 @@ await db.query("select public.adv_acd_status($1,'en_cours')",[rawId]);
 await db.query("select public.adv_acd_status($1,'terminee')",[rawId]);await db.query("select public.adv_acd_status($1,'terminee')",[rawId]);
 assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[prospect.id])).rows[0].n,1,'idempotent non-partner ACD');
 assert.equal((await db.query('select processed_by from public.acd_requests where id=$1',[rawId])).rows[0].processed_by,adv);
-await rejects(()=>db.query("select public.adv_acd_status($1,'terminee')",[failingId]),'ACD failure rolls back entire command');
-assert.equal((await db.query('select status from public.acd_requests where id=$1',[failingId])).rows[0].status,'a_traiter');
+await db.query("select public.adv_acd_status($1,'terminee')",[failingId]);
+assert.equal((await db.query('select status from public.acd_requests where id=$1',[failingId])).rows[0].status,'terminee');
 assert.equal((await db.query('select stage from public.prospects where id=$1',[rollbackProspect.id])).rows[0].stage,'RDV comparatif');
 await asUser(admin);await db.query("update public.prospects set raison_sociale='Successful new ACD' where id=$1",[rollbackProspect.id]);
 await asUser(adv);await db.query("select public.adv_acd_status($1,'terminee')",[failingId]);await db.query("select public.adv_acd_status($1,'terminee')",[failingId]);
-assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[rollbackProspect.id])).rows[0].n,1,'creates one new quotation');
+await asUser(commercial);
+assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[rollbackProspect.id])).rows[0].n,0,'signature seule sans cotation');
+await db.query("select public.transfer_prospect_to_quote($1)",[rollbackProspect.id]);
+assert.equal((await db.query('select count(*)::int n from public.affaires where prospect_id=$1',[rollbackProspect.id])).rows[0].n,1,'cotation du commercial');
+await asUser(adv);
 // ACD signature on partner dossiers keeps the existing explicit quote workflow.
 const partnerAcd=(await db.query('select acd_request_id from public.partner_dossiers where id=$1',[did])).rows[0].acd_request_id;
 const before=(await db.query('select count(*)::int n from public.affaires')).rows[0].n;

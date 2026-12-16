@@ -1,3 +1,4 @@
+import { PipelineTabs } from '@/components/pipeline-tabs';
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fmtDateHeure } from "@/lib/format";
@@ -7,8 +8,8 @@ import { DemanderCotationButton } from "@/components/demander-cotation-button";
 export const dynamic = "force-dynamic";
 type RequestRow = { id: string; prospect_id: string; raison_sociale: string; status: string; submitted_at: string; processed_at: string | null };
 const statusLabel: Record<string, string> = {
-  a_traiter: "Transmise à l’ADV",
-  en_cours: "Traitement en cours",
+  a_traiter: "ACD demandée · prise en charge ADV",
+  en_cours: "ACD en cours · envoi attendu",
   envoyee: "ACD envoyée — en attente de signature",
   terminee: "ACD signée",
   annulee: "Demande annulée",
@@ -42,9 +43,9 @@ export default async function SuiviAcdPage() {
 
   return <main className="mx-auto w-full max-w-6xl px-6 py-8">
     <header className="mb-6">
-      <h1 className="font-display text-2xl font-bold text-navy-900">Suivi des demandes d’ACD</h1>
+      <h1 className="font-display text-2xl font-bold text-navy-900">Pipeline commercial</h1>
       
-    </header>
+    </header>{peutTransferer&&<PipelineTabs active="acd"/>}
     {error ? <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">Impossible de charger le suivi des demandes pour le moment.</div> : null}
     {rows.length === 0 ? <div className="rounded-2xl border border-navy-100 bg-white p-6 text-sm text-grey-brand">Aucune demande d’ACD à afficher.</div> :
       <div className="overflow-hidden rounded-2xl border border-navy-100 bg-white shadow-[var(--crm-shadow-sm)]">
@@ -53,7 +54,7 @@ export default async function SuiviAcdPage() {
         </div>
         <div className="divide-y divide-navy-100">
           {rows.map(row => <article key={row.id} className="grid grid-cols-1 gap-2 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_190px_170px] sm:items-center sm:gap-4">
-            <div className="min-w-0"><h2 className="truncate text-sm font-semibold text-navy-900">{row.raison_sociale}</h2><p className="mt-1 text-xs text-grey-brand">Demande transmise le {fmtDateHeure(row.submitted_at)}</p></div>
+            <div className="min-w-0"><h2 className="truncate text-sm font-semibold text-navy-900">{peutTransferer?<a className="hover:underline" href={'/prospection/'+row.prospect_id}>{row.raison_sociale}</a>:row.raison_sociale}</h2><p className="mt-1 text-xs text-grey-brand">Demande transmise le {fmtDateHeure(row.submitted_at)}</p></div>
             <span className={`w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${statusStyle[row.status] ?? "bg-navy-100 text-navy-700"}`}>{statusLabel[row.status] ?? "Statut inconnu"}</span>
             <time className="text-xs text-grey-brand">{fmtDateHeure(row.processed_at ?? row.submitted_at)}</time>
             {row.status === "terminee" && peutTransferer && !prospectsAvecAffaire.has(row.prospect_id) ? <div className="flex items-center justify-end gap-2 border-t border-navy-100 pt-3 sm:col-span-3"><DemanderCotationButton prospectId={row.prospect_id} /></div> : null}

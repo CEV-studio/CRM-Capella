@@ -1,0 +1,67 @@
+import Link from 'next/link';
+import {notFound} from 'next/navigation';
+import {requireProfile} from '@/lib/auth';
+import {hasAnyPermission} from '@/lib/permissions';
+import {createClient} from '@/lib/supabase/server';
+import {KpiTile} from '@/components/ui';
+import {VisitForm} from './form';
+
+export default async function Terrain({searchParams}:{searchParams:Promise<{status?:string}>}){
+ const profile=await requireProfile();
+ if(!hasAnyPermission(profile,['administration','crm']))notFound();
+ const {status}=await searchParams;
+ const db=await createClient();
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+ type Visit={prospect_id:string;outcome:string;visited_on:string;note:string};
+ const visits=new Map<string,Visit[]>();
+ for(let offset=0;;offset+=500){
+  const {data,error}=await db.from('field_visits').select('prospect_id,outcome,visited_on,note').eq('author_id',profile.id).order('created_at',{ascending:false}).order('id').range(offset,offset+499);
+  if(error)throw new Error('Lecture des visites impossible.');
+  for(const visit of data){
+   const history=visits.get(visit.prospect_id)||[];
+   history.push(visit);visits.set(visit.prospect_id,history);
+  }
+  if(data.length<500)break;
+ }
+ const keys=[...visits.keys()];
+ const contacts=[];
+ for(let i=0;i<keys.length;i+=100){
+  const {data,error}=await db.from('prospects').select('id,raison_sociale,mail,next_action,next_action_date,stage').in('id',keys.slice(i,i+100)).eq('assigned_to',profile.id).is('deleted_at',null);
+  if(error)throw new Error('Lecture des contacts impossible.');
+  for(const row of data){
+   const history=visits.get(row.id)!;
+   const open=['Rappels','NRP','Demande de facture'].includes(row.stage);
+   contacts.push({...row,history,open,outcome:open?history[0].outcome:row.stage});
+  }
+ }
+ contacts.sort((a,b)=>(a.next_action_date||'9999').localeCompare(b.next_action_date||'9999'));
+ const filtered=contacts.filter(c=>!status||c.outcome===status);
+ return <main className="mx-auto max-w-6xl space-y-5 px-5 py-8">
+  <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Ma journée.</p></header>
+  <section className="grid gap-3 sm:grid-cols-3">
+   <KpiTile label="Contacts terrain" value={String(contacts.length)}/>
+   <KpiTile label="À contacter" value={String(contacts.filter(c=>c.outcome==='À contacter').length)}/>
+   <KpiTile label="À suivre aujourd’hui ou en retard" value={String(contacts.filter(c=>c.open&&c.next_action_date&&c.next_action_date<=today).length)}/>
+  </section>
+  <details open={!contacts.length} className="rounded-xl border border-navy-100 bg-white p-5"><summary className="cursor-pointer font-semibold text-star-700">Ajouter une visite ou un lot d’adresses</summary>
+   <p className="mt-3 text-sm text-grey-brand">Les adresses déjà visibles dans le CRM sont ignorées. L’envoi des mails reste manuel.</p><VisitForm today={today}/>
+  </details>
+  <nav className="flex flex-wrap gap-2 text-sm">
+   {['',...new Set(contacts.map(c=>c.outcome))].map(s=><Link className={'rounded-lg px-3 py-2 '+((status||'')===s?'bg-navy-800 text-white':'bg-white')} key={s} href={'/prospection/terrain?status='+encodeURIComponent(s)}>{s||'Toutes les visites'}</Link>)}
+  </nav>
+  <section className="divide-y divide-navy-100 rounded-xl border border-navy-100 bg-white">
+   {filtered.map(c=><article key={c.id} className="p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+     <div><Link className="break-all font-semibold text-star-700 hover:underline" href={'/prospection/'+c.id}>{c.raison_sociale||c.mail||'Compléter la fiche'} →</Link>
+      <p className="text-sm text-grey-brand">{c.outcome} · {c.history.length} visites</p></div>
+     <div className="text-sm"><strong>{c.next_action_date?.split('-').reverse().join('/')}</strong> {c.next_action}</div>
+    </div>
+    <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">{c.open?'Suivi et historique':'Historique'}</summary>
+     {c.history.map((v,i)=><p key={i} className="mt-2 break-words">{v.visited_on.split('-').reverse().join('/')} · {v.outcome} {v.note}</p>)}
+     {c.open&&<VisitForm id={c.id} today={today}/>}
+    </details>
+   </article>)}
+   {!filtered.length&&<p className="p-5 text-grey-brand">Aucune visite dans cette vue.</p>}
+  </section>
+ </main>;
+}

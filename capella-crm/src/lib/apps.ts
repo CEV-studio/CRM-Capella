@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
-  Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
+  MapPin, Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
 } from "lucide-react";
 import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
@@ -48,6 +48,18 @@ const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]
 
 export const CRM_APPS: CrmApp[] = [
   {
+    id: "terrain",
+    label: "Terrain",
+    description: "Visites, contacts collectés et prochaines actions.",
+    href: "/prospection/terrain", icon: MapPin, iconClass: "bg-sky-50 text-sky-700",
+    routes: ["/prospection/terrain"],
+    nav: [section("Terrain", "/prospection/terrain", MapPin, [
+      {href:"/prospection/terrain",label:"Mes visites",icon:MapPin},
+      {href:"/suivi-acd",label:"Pipeline commercial",icon:FileCheck2},
+    ])],
+    needs: (p) => hasAnyPermission(p, ["crm","administration"]),
+  },
+  {
     id: "ventes",
     label: "Vente",
     description: "Suivi commercial et prospection : journée, échéances, clients, leads.",
@@ -61,9 +73,8 @@ export const CRM_APPS: CrmApp[] = [
         // STAND-BY : entrée Échéances retirée de la nav (retour prévu), même
         // traitement qu’Agenda — retirée, pas masquée par needs:false.
         { href: "/prospection", label: "Prospection", icon: Search },
-        { href: "/suivi-acd", label: "Suivi des ACD", icon: FileCheck2 },
-        { href: "/conversion", label: "Demande de cotation", icon: FileCheck2 },
-        { href: "/mes-clients", label: "Mes clients", icon: Building2 },
+        { href: "/suivi-acd", label: "Pipeline commercial", icon: FileCheck2 },
+        { href: "/mes-clients", label: "Portefeuille", icon: Building2 },
         { href: "/parametres", label: "Paramètres", icon: Settings },
       ]),
     ],
