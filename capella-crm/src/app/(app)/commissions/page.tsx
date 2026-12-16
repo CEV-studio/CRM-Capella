@@ -72,7 +72,7 @@ export default async function CommissionsPage({ searchParams }: { searchParams: 
   const exportRows=affairesFiltrees.map(a=>[a.ref,a.raison_sociale,a.stage,a.date_signature,profilParId.get(a.commercial_id)?.full_name,a.commission,listeApporteurs.find(ap=>ap.id===a.apporteur_id)?.name].map(x=>String(x??'')));
   return <main className="wrap">
     <Heading title="Commissions France" sub={periode+' · Suivi des dossiers commerciaux et des apporteurs'}><LedgerExport rows={exportRows}/></Heading>
-    <Stats items={[[ 'Montant validé',fmtEuros(totalCa),ReceiptText],['Commerciaux',fmtEuros(totalCommissions),Users],['Apporteurs',fmtEuros(parApporteur.reduce((n,a)=>n+a.du,0)),Wallet,'/commissions?vue=reglements'],['En attente',fmtEuros(totalAttenteGlobal),Clock3]]}/>
+    <Stats items={[[ 'Montant validé',fmtEuros(totalCa),<ReceiptText size={20}/>],['Commerciaux',fmtEuros(totalCommissions),<Users size={20}/>],['Apporteurs',fmtEuros(parApporteur.reduce((n,a)=>n+a.du,0)),<Wallet size={20}/>,'/commissions?vue=reglements'],['En attente',fmtEuros(totalAttenteGlobal),<Clock3 size={20}/>]]}/>
     <div className="native">
 
     <div className="mb-5"><FiltresPeriode chemin="/commissions" annees={annees} commerciaux={listeProfils.map((p) => ({ value: p.id, label: p.full_name }))} apporteurs={listeApporteurs.map((a) => ({ value: a.id, label: a.name }))}/></div>
