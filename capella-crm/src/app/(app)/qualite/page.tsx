@@ -1,3 +1,5 @@
+import {QualityDesk} from '@/components/atlas/quality-desk';
+import {isQualityEligibleSale,qualitySaleAgent} from '@/lib/quality';
 import { hasPermission, hasAnyPermission } from '@/lib/permissions';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -21,7 +23,7 @@ function parisBoundary(day:string,end=false){
  return `${day}T${end?'23:59:59.999':'00:00:00'}${hours<0?'-':'+'}${String(Math.abs(hours)).padStart(2,'0')}:00`;
 }
 
-export default async function QualityPage({searchParams}:{searchParams:Promise<{status?:string;from?:string;to?:string;activity?:string;agent?:string;centre?:string;sale?:string;controller?:string;page?:string}>}){
+export default async function QualityPage({searchParams}:{searchParams:Promise<{vue?:string;status?:string;from?:string;to?:string;activity?:string;agent?:string;centre?:string;sale?:string;controller?:string;page?:string}>}){
  const profile=await requireProfile();if(!hasAnyPermission(profile,['administration','qualite']))redirect('/?motif=acces-refuse');
  const params=await searchParams;const db=await createClient();const rows:QualityListReview[]=[];
  for(let offset=0;;offset+=1000){let query=db.from('quality_reviews').select('id,controller_id,controller_name,reviewed_at,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent,status').order('reviewed_at',{ascending:false}).range(offset,offset+999);
@@ -31,12 +33,20 @@ export default async function QualityPage({searchParams}:{searchParams:Promise<{
   if(hasPermission(profile,'administration')&&params.controller)query=query.eq('controller_id',params.controller);
   const {data,error}=await query;if(error)throw new Error(`Contrôles qualité : ${error.message}`);rows.push(...(data||[]) as QualityListReview[]);if(!data||data.length<1000)break;
  }
- const index=qualityIndex((await loadBelgiumProduction()).contracts);
+ const {contracts}=await loadBelgiumProduction();
+ const index=qualityIndex(contracts);
  for(const row of rows){
   const sale=index.resolve(row);
   if(sale)row.sale_reference=sale.key;
  }
  const aggregates=aggregateQualityScores(rows);const averageReview=rows.length?rows.reduce((sum,r)=>sum+Number(r.score_percent),0)/rows.length:null;
+ if(!Object.keys(params).length||params.vue==='coaching'||params.vue==='reviews'&&!params.page){
+  const reviewed=new Set(rows.map(r=>r.sale_reference));
+  const eligible=contracts.filter(c=>c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&isQualityEligibleSale(c.status_class));
+  return <QualityDesk score={aggregates.averageSaleScore} count={aggregates.saleCount} view={params.vue||'file'}
+    sales={eligible.map(c=>({id:c.key,name:c.client,agent:qualitySaleAgent(c.agent),centre:c.centre,stage:c.status_class,ref:c.reference||c.ean||c.mega_id,energy:c.energy,done:reviewed.has(c.key)}))}
+    reviews={rows.map(r=>({id:r.id,agent:r.agent_name,centre:r.agent_centre||'',name:index.resolve(r)?.client||r.sale_reference,score:Number(r.score_percent),date:r.reviewed_at}))}/>;
+ }
  const grave=rows.filter(r=>r.status==='Non conforme — faute grave').length;
  // Admin activity is counted over the date range, independent of score, sale and agent filters.
  const activityByController=new Map<string,{count:number;last:string}>();

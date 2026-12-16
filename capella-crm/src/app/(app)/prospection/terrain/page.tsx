@@ -1,3 +1,5 @@
+import {FieldHome} from '@/components/atlas/field-home';
+import {pipelineData} from '@/components/atlas/sales-data';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
 import {requireProfile} from '@/lib/auth';
@@ -6,10 +8,10 @@ import {createClient} from '@/lib/supabase/server';
 import {KpiTile} from '@/components/ui';
 import {VisitForm} from './form';
 
-export default async function Terrain({searchParams}:{searchParams:Promise<{status?:string}>}){
+export default async function Terrain({searchParams}:{searchParams:Promise<{status?:string;vue?:string;id?:string;q?:string}>}){
  const profile=await requireProfile();
  if(!hasAnyPermission(profile,['administration','crm']))notFound();
- const {status}=await searchParams;
+ const {status,vue,id,q}=await searchParams;
  const db=await createClient();
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
  type Visit={prospect_id:string;outcome:string;visited_on:string;note:string};
@@ -35,7 +37,17 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
   }
  }
  contacts.sort((a,b)=>(a.next_action_date||'9999').localeCompare(b.next_action_date||'9999'));
- const filtered=contacts.filter(c=>!status||c.outcome===status);
+ if(!vue&&!status){
+  const deals=(await pipelineData()).filter(d=>d.lead&&visits.has(d.lead));
+  const result=await db.from('affaires').select('prospect_id,commission').eq('commercial_id',profile.id).eq('stage','Signé').is('deleted_at',null);
+  const amount=(result.data||[]).filter(r=>r.prospect_id&&visits.has(r.prospect_id)).reduce((n,r)=>n+Number(r.commission||0),0)*Number(profile.commission_rate||0);
+  return <FieldHome visits={contacts.filter(c=>c.open).map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/>;
+ }
+ if(vue==='lot'||vue==='nouvelle')return <main className="wrap">
+  <div className="title row between"><h1>{vue==='lot'?'Saisie en lot':'Nouvelle visite'}</h1><Link href="/prospection/terrain">Retour au suivi</Link></div>
+  <div className="tourGrid"><section className="panel tBox"><h2>Adresses collectées</h2><div className="native"><VisitForm today={today}/></div></section>
+  <section className="panel tBox"><h3>Avant de créer les fiches</h3><p>Les doublons visibles sont ignorés. Chaque nouveau contact reçoit la prochaine action choisie. Aucun e-mail ne part automatiquement.</p><Link className="textLink" href="/prospection/nouveau">Saisir une fiche complète →</Link></section></div></main>;
+ const filtered=contacts.filter(c=>(!id||id===c.id)&&(!q||[c.raison_sociale,c.mail].join(' ').toLowerCase().includes(q.toLowerCase()))&&(!status||c.outcome===status));
  return <main className="mx-auto max-w-6xl space-y-5 px-5 py-8">
   <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Ma journée.</p></header>
   <section className="grid gap-3 sm:grid-cols-3">
@@ -47,7 +59,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
    <p className="mt-3 text-sm text-grey-brand">Les adresses déjà visibles dans le CRM sont ignorées. L’envoi des mails reste manuel.</p><VisitForm today={today}/>
   </details>
   <nav className="flex flex-wrap gap-2 text-sm">
-   {['',...new Set(contacts.map(c=>c.outcome))].map(s=><Link className={'rounded-lg px-3 py-2 '+((status||'')===s?'bg-navy-800 text-white':'bg-white')} key={s} href={'/prospection/terrain?status='+encodeURIComponent(s)}>{s||'Toutes les visites'}</Link>)}
+   {['',...new Set(contacts.map(c=>c.outcome))].map(s=><Link className={'rounded-lg px-3 py-2 '+((status||'')===s?'bg-navy-800 text-white':'bg-white')} key={s} href={'/prospection/terrain?vue=visites&status='+encodeURIComponent(s)}>{s||'Toutes les visites'}</Link>)}
   </nav>
   <section className="divide-y divide-navy-100 rounded-xl border border-navy-100 bg-white">
    {filtered.map(c=><article key={c.id} className="p-5">
@@ -56,7 +68,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
       <p className="text-sm text-grey-brand">{c.outcome} · {c.history.length} visites</p></div>
      <div className="text-sm"><strong>{c.next_action_date?.split('-').reverse().join('/')}</strong> {c.next_action}</div>
     </div>
-    <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">{c.open?'Suivi et historique':'Historique'}</summary>
+    <details open={!!id} className="mt-3 text-sm"><summary className="cursor-pointer font-medium">{c.open?'Suivi et historique':'Historique'}</summary>
      {c.history.map((v,i)=><p key={i} className="mt-2 break-words">{v.visited_on.split('-').reverse().join('/')} · {v.outcome} {v.note}</p>)}
      {c.open&&<VisitForm id={c.id} today={today}/>}
     </details>

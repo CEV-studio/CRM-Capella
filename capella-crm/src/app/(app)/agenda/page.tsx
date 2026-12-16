@@ -1,3 +1,7 @@
+import {Art,Jump,Empty} from '@/components/atlas/ui';
+import {paris} from '@/components/atlas/sales-data';
+import {Plus} from 'lucide-react';
+import {hasAnyPermission} from '@/lib/permissions';
 import Link from "next/link";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -15,19 +19,18 @@ function eventClasses(kind: CalendarEvent["kind"]) {
 }
 
 export default async function AgendaPage({ searchParams }: {
-  searchParams: Promise<{ calendar?: string; message?: string }>;
+  searchParams: Promise<{ vue?:string; calendar?: string; message?: string }>;
 }) {
   const query = await searchParams;
   const profile = await requireProfile();
   const supabase = await createClient();
   const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
 
+  const shared=query.vue==='comparatifs'&&hasAnyPermission(profile,['administration','crm_gestion']);
+  const source=supabase.from("calendar_events").select("id, prospect_id, profile_id, kind, title, start_at, end_at, location, invite_client, html_link, status");
   const [account, { data: eventData }] = await Promise.all([
     getCalendarAccount(profile.id).catch(() => null),
-    supabase
-      .from("calendar_events")
-      .select("id, prospect_id, kind, title, start_at, end_at, location, invite_client, html_link, status")
-      .eq("profile_id", profile.id)
+    (shared?source.eq('kind','rdv'):source.eq('profile_id',profile.id))
       .eq("status", "confirmed")
       .gte("end_at", since)
       .order("start_at", { ascending: true })
@@ -41,6 +44,20 @@ export default async function AgendaPage({ searchParams }: {
     : { data: [] as Array<{ id:string; raison_sociale:string|null; nom:string|null; prenom:string|null }> };
   const prospectMap = new Map((prospects ?? []).map((p) => [p.id, p]));
 
+  if(!query.calendar&&!query.message&&query.vue!=='detail'){
+    const tab=query.vue==='comparatifs'?2:query.vue==='avenir'?1:0;
+    const today=paris(),day=(d:string)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date(d));
+    const visible=events.filter(e=>tab===2?e.kind==='rdv':tab===0?day(e.start_at)<=today:day(e.start_at)>today);
+    const {data:owners}=shared&&visible.length?await supabase.from('profiles').select('id,full_name').in('id',[...new Set(visible.map(e=>e.profile_id))]):{data:[]};
+    return <main className="wrap">
+      <div className="title row between"><div><h1>Agenda</h1><p>{shared?'Vue des rendez-vous accessibles à votre équipe. Aucune invitation automatique.':'Vos rappels et rendez-vous confirmés.'}</p></div><div className="row"><Jump to="/agenda?vue=detail" css="secondary">Google Agenda</Jump><Jump to="/prospection" css="primary">Planifier un rappel <Plus size={17}/></Jump></div></div>
+      <div className="bar row switches">{['Aujourd’hui','À venir','RDV comparatifs'].map((l,i)=><Jump key={l} css={tab===i?'selected':''} to={['/agenda','/agenda?vue=avenir','/agenda?vue=comparatifs'][i]}>{l}</Jump>)}</div>
+      <div className="panel table">{visible.length?visible.map(e=>{
+        const prospect=prospectMap.get(e.prospect_id),name=prospect?.raison_sociale||nomComplet(prospect?.nom||'',prospect?.prenom||'')||e.title;
+        return <Jump key={e.id} to={prospect?'/prospection/'+e.prospect_id:'/agenda?vue=detail'} css="event"><Art name="mark" id={e.prospect_id}/><span>{name}<sub>{[e.title,owners?.find(o=>o.id===e.profile_id)?.full_name].filter(Boolean).join(' · ')}</sub></span><span className="end">{fmtDateHeure(e.start_at)}{new Date(e.end_at)<new Date()&&<sub className="late">À statuer</sub>}</span></Jump>
+      }):<Empty>Aucune action dans cette vue.</Empty>}</div>
+    </main>;
+  }
   return (
     <main className="mx-auto w-full max-w-5xl px-6 py-8">
       <div className="flex flex-wrap items-start justify-between gap-4">

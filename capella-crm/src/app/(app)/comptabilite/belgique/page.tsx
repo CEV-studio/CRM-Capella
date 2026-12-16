@@ -1,3 +1,4 @@
+import {Finance} from '@/components/atlas/finance';
 import Link from 'next/link';
 import { StatusBadge,ColorBadge } from '@/app/(app)/belgique/badges';
 import { ProductionAccounting } from './production-accounting';
@@ -26,6 +27,10 @@ export default async function BelgiumPage({searchParams}:{searchParams:Promise<{
  const years=[...new Set([Number(today.slice(0,4)),year,...contracts.flatMap(c=>[c.registered_date,c.period].filter(Boolean).map(d=>Number(d!.slice(0,4)))),...statements.map(s=>Number(s.period.slice(0,4)))])].sort((a,b)=>b-a);
  const centres=[...new Set([...contracts.map(c=>c.centre),...invoices.map(i=>i.centre),'TILIRA','Cimsourse','SG Contact'].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
  const scoped=contracts.filter(c=>!params.centre||c.centre===params.centre);
+ if(tab==='dashboard'&&!params.view&&!params.centre&&!params.period){
+  const m=financialModel(scoped,statements,tracking,billing,scope,today);
+  return <Finance summary={{forecast:m.forecastGross,confirmed:m.validatedGross,invoiced:m.invoicedGross,received:m.receivedGross,centre:m.validatedCentre,capella:m.validatedCapella,recover:m.centreToRecover,repay:m.megaToRepay,bonus:m.bonusDue}} periods={m.calendar.map(r=>({period:r.period,due:r.due,gross:r.gross,received:r.received,validated:r.validated,invoiced:r.invoiced}))}/>;
+ }
  const seenEans=new Map<string,string>();const conflictingEans=new Set<string>();for(const c of contracts){if(!c.ean)continue;const key=c.mega_id+':'+c.ean;if(seenEans.has(key)&&seenEans.get(key)!==c.energy)conflictingEans.add(key);seenEans.set(key,c.energy);}
  const eanConflicts=contracts.filter(c=>conflictingEans.has(c.mega_id+':'+c.ean)).length;
  const cohortScope:DashboardScope={...scope,view:params.cohortView==='year'?'year':params.cohortView==='month'?'month':'global'};

@@ -1,3 +1,4 @@
+import {SalesDay} from '@/components/atlas/sales-day';
 import Link from "next/link";
 import { AlarmClock, ArrowRight, CalendarDays, CircleAlert, Flame, Zap } from "lucide-react";
 import { requireProfile } from "@/lib/auth";
@@ -92,7 +93,7 @@ function WorkCard({ item, rank }: { item: WorkItem; rank?: number }) {
   );
 }
 
-export default async function JourneePage() {
+export default async function JourneePage({searchParams}:{searchParams:Promise<{vue?:string}>}) {
   const profile = await requireProfile();
   const supabase = await createClient();
   const now = new Date();
@@ -198,6 +199,13 @@ export default async function JourneePage() {
   const comparatifs = items.filter((x) => x.bucket === "comparatifs");
   const retards = items.filter((x) => x.bucket === "retards");
   const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
+  if(!(await searchParams).vue&&!error&&!meterError){
+   return <SalesDay today={today} name={profile.full_name.split(' ')[0]} tasks={items.map(x=>({
+    key:x.key,id:x.prospect.id,name:label(x.prospect),person:[x.prospect.prenom,x.prospect.nom].filter(Boolean).join(' '),
+    next:x.detail||x.prospect.next_action||x.reason,reason:x.reason,phone:x.prospect.tel_mobile||x.prospect.tel_fixe||'',
+    late:x.bucket==='retards',meeting:x.bucket==='comparatifs',time:x.event?formatParisDateTime(x.event.start_at):x.prospect.next_action_date?formatDate(x.prospect.next_action_date):''
+   }))}/>;
+  }
   const top = retards[0] ?? rappelsJour[0] ?? comparatifs[0] ?? null;
 
   return (

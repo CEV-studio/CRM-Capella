@@ -1,3 +1,4 @@
+import {SalesPage} from '@/components/atlas/sales-page';
 import { PipelineTabs } from '@/components/pipeline-tabs';
 import { hasPermission } from '@/lib/permissions';
 import { Building2, Search } from "lucide-react";
@@ -33,7 +34,13 @@ function libelle(client: Client) {
   return client.raison_sociale || [client.prenom, client.nom].filter(Boolean).join(" ") || "Client sans nom";
 }
 
-export default async function MesClientsPage({ searchParams }: { searchParams: Promise<Recherche> }) {
+export default async function MesClientsPage({searchParams}:{searchParams:Promise<{vue?:string;etape?:string}>}){
+ const params=await searchParams;
+
+ if(params.vue==='detail')return <FullView searchParams={searchParams as Promise<Recherche>}/>;
+ return <SalesPage section="mes-clients" vue={params.vue} group={Number(params.etape)}/>;
+}
+async function FullView({ searchParams }: { searchParams: Promise<Recherche> }) {
   const profile = await requireProfile();
   const showFinancial = !hasPermission(profile,'crm') && !hasPermission(profile,'equipe');
   const filtres = await searchParams;
@@ -87,7 +94,7 @@ export default async function MesClientsPage({ searchParams }: { searchParams: P
       <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-navy-800">Pipeline commercial</h1>
-          
+
         </div>
         <div className="rounded-full bg-navy-50 px-3 py-1.5 text-xs font-bold text-navy-700">{clients.length} client{clients.length > 1 ? "s" : ""}</div>
       </header><PipelineTabs active="clients"/>

@@ -1,3 +1,5 @@
+import {AdvDesk} from '@/components/atlas/adv-desk';
+import {pipelineData,paris} from '@/components/atlas/sales-data';
 import Link from "next/link";
 import { requireAdv } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -9,7 +11,8 @@ export const dynamic="force-dynamic";
 type RequestRow={id:string;prospect_id:string;requested_by:string|null;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string};
 type MeterRow={id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number};
 
-export default async function AcdATraiterPage(){
+export default async function AcdATraiterPage({searchParams}:{searchParams:Promise<{fiche?:string;vue?:string}>}){
+  const params=await searchParams;
   await requireAdv();const supabase=await createClient();const db=supabase;
   const [{data:requests,error},{data:meters},{data:profiles},{data:legacy}]=await Promise.all([
     db.from("acd_requests").select("*").order("submitted_at",{ascending:false}),
@@ -19,7 +22,8 @@ export default async function AcdATraiterPage(){
   ]);
   const {data:partnerDossiers}=await supabase.from("partner_dossiers").select("id,acd_request_id");
   const partnerMap=new Map((partnerDossiers??[]).map(d=>[d.acd_request_id,d.id]));
-  const allRows=(requests??[]) as RequestRow[];const rows=allRows;const meterRows=(meters??[]) as MeterRow[];const names=new Map<string,string>((profiles??[]).map((p:{id:string;full_name:string})=>[p.id,p.full_name]));const requestedProspects=new Set(allRows.map(r=>r.prospect_id));const incomplete=(legacy??[]).filter(p=>!requestedProspects.has(p.id));
+  if(!params.fiche&&!params.vue&&!error&&meters)return <AdvDesk vue="acd" rows={await pipelineData(true)} meters={meters} today={paris()} query=""/>;
+  const allRows=(requests??[]) as RequestRow[];const rows=params.fiche?allRows.filter(r=>r.id===params.fiche):allRows;const meterRows=(meters??[]) as MeterRow[];const names=new Map<string,string>((profiles??[]).map((p:{id:string;full_name:string})=>[p.id,p.full_name]));const requestedProspects=new Set(allRows.map(r=>r.prospect_id));const incomplete=(legacy??[]).filter(p=>!requestedProspects.has(p.id));
   return <main className="mx-auto w-full max-w-7xl px-6 py-8">
     <h1 className="font-display text-2xl font-bold text-navy-800">Demandes d&apos;ACD</h1>
     {error?<div className="mt-6 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Impossible de charger les demandes : {error.message}</div>:null}

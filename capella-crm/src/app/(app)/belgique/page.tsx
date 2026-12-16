@@ -1,3 +1,4 @@
+import {Production} from '@/components/atlas/production';
 import { hasPermission, hasAnyPermission } from '@/lib/permissions';
 import Link from 'next/link';
 import { BelgiumClients } from './clients';
@@ -29,6 +30,9 @@ export default async function BelgiumPage({searchParams}:{searchParams:Promise<R
   redirect('/belgique?'+new URLSearchParams(Object.entries(legacy).filter((p):p is [string,string]=>typeof p[1]==='string'&&p[0]!=='contract')));
  }
  const tab=hasPermission(profile,'belgique_encodage')||params.tab==='clients'?'clients':hasPermission(profile,'administration')&&params.tab==='agents'?'agents':'dashboard';
+ if(!Object.keys(params).length&&hasPermission(profile,'administration')||tab==='dashboard'&&!Object.keys(params).length){
+  return <Production rows={contracts.map(c=>({centre:c.centre,stage:c.status_class,month:c.registered_date?.slice(0,7)||''}))}/>;
+ }
  const url=(extra:Record<string,string>)=>'/belgique?'+new URLSearchParams({...Object.fromEntries(Object.entries(params).filter((p):p is [string,string]=>typeof p[1]==='string')),...extra});
  return <main className="mx-auto max-w-[1500px] space-y-6 px-6 py-8"><header className="flex flex-wrap items-end justify-between gap-4 border-b border-navy-200 pb-5"><div><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-navy-500">{hasPermission(profile,'belgique_encodage')?'Espace agent':'Espace Belgique'}</div><h1 className="font-display text-2xl font-bold text-navy-900">{hasPermission(profile,'belgique_encodage')?'Mes ventes':'Production'}</h1></div>{hasPermission(profile,'administration')&&<Link href="/comptabilite/belgique" className="rounded-lg border border-navy-200 bg-white px-4 py-2 text-sm font-semibold">Comptabilité Belgique</Link>}</header>
  {hasAnyPermission(profile,['belgique_encodage','belgique_centre'])&&<Link href="/belgique/encoder" className="inline-block rounded-xl bg-navy-800 px-4 py-3 text-sm font-semibold text-white">Encoder une vente</Link>}

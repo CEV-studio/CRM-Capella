@@ -1,3 +1,4 @@
+import {Reservoir} from '@/components/atlas/reservoir';
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
@@ -36,7 +37,7 @@ async function chargerPuissances(supabase: Awaited<ReturnType<typeof createClien
 export default async function ReservoirPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kva?: string; page?: string; echeance?: string }>;
+  searchParams: Promise<{ vue?:string; q?:string; source?:string; kva?: string; page?: string; echeance?: string }>;
 }) {
   await requireAdmin();
   const supabase = await createClient();
@@ -51,7 +52,7 @@ export default async function ReservoirPage({
         ? (params.kva ?? "")
         : "";
 
-  const filtresEcheance = ["connues", "depassees", "6mois", "12mois", "18mois", "sans"];
+  const filtresEcheance = ["connues", "depassees", "6mois","8mois", "12mois", "18mois", "sans"];
   const echeance = filtresEcheance.includes(params.echeance ?? "") ? params.echeance! : "";
   const aujourdHui = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   function dansMois(nombre: number) {
@@ -66,6 +67,9 @@ export default async function ReservoirPage({
     .is("assigned_to", null)
     .is("deleted_at", null);
 
+  const term=(params.q||'').replace(/[^\p{L}\p{N} -]/gu,'').trim().slice(0,90);
+  if(term)requeteLeads=requeteLeads.or(['raison_sociale','nom','prenom','tel_mobile','siren','ref'].map(k=>k+'.ilike.%'+term+'%').join(','));
+  if(params.source&&/^[a-f0-9-]{36}$/i.test(params.source))requeteLeads=requeteLeads.eq('source_id',params.source);
   if (kva === "inconnue") {
     requeteLeads = requeteLeads.or("puissance.is.null,puissance.eq.");
   } else if (kva) {
@@ -75,7 +79,7 @@ export default async function ReservoirPage({
   if (echeance === "sans") requeteLeads = requeteLeads.is("echeance_reservoir", null);
   else if (echeance === "connues") requeteLeads = requeteLeads.not("echeance_reservoir", "is", null);
   else if (echeance === "depassees") requeteLeads = requeteLeads.lt("echeance_reservoir", aujourdHui);
-  else if (echeance === "6mois" || echeance === "12mois" || echeance === "18mois") {
+  else if (echeance === "8mois" || echeance === "6mois" || echeance === "12mois" || echeance === "18mois") {
     requeteLeads = requeteLeads.lte("echeance_reservoir", dansMois(Number.parseInt(echeance, 10)));
   }
   requeteLeads = echeance && echeance !== "sans"
@@ -109,6 +113,8 @@ export default async function ReservoirPage({
   const totalPages = Math.max(1, Math.ceil((totalReservoir ?? 0) / PAR_PAGE));
   function lienPage(numero: number) {
     const query = new URLSearchParams();
+    if(params.source)query.set('source',params.source);
+    if(term)query.set('q',term);
     if (kva) query.set("kva", kva);
     if (echeance) query.set("echeance", echeance);
     query.set("page", String(numero));
@@ -122,47 +128,16 @@ export default async function ReservoirPage({
 
   if (page > totalPages) redirect(lienPage(totalPages));
 
-  return (
-    <main className="mx-auto w-full max-w-6xl px-6 py-8">
-      <header className="mb-6">
-        <h1 className="font-display text-2xl font-bold text-navy-800">
-          Réservoir &amp; attribution
-        </h1>
 
-      </header>
-
-      <div className="space-y-6">
-        <div id="liste-reservoir">
-        <TableauReservoir
-          key={`${kva}:${echeance}:${page}:${leads.map(l => l.id).join(",")}`}
-          leads={leads}
-          commerciaux={commerciaux}
-          total={totalReservoir ?? 0}
-          kva={kva}
-          echeance={echeance}
-          aujourdHui={aujourdHui}
-          puissancesKva={puissances}
-          inconnues={inconnues}
-        />
-
-        </div>
-
-        <nav aria-label="Pages du réservoir" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <span className="text-grey-brand">{leads.length} leads affichés sur {totalReservoir ?? 0} · Page {page} sur {totalPages}</span>
-          <div className="flex gap-2">
-            {page > 1 ? <Link href={lienPage(Math.min(page - 1, totalPages))} className="rounded-lg border border-navy-200 px-3 py-2">Précédent</Link> : null}
-            {page < totalPages ? <Link href={lienPage(page + 1)} className="rounded-lg border border-navy-200 px-3 py-2">Suivant</Link> : null}
-          </div>
-        </nav>
-
-
-
-        <AttributionParPuissance
+  if(['import','distribution','sources'].includes(params.vue||''))return <main className="wrap">
+    <div className="beTitle"><h1>{params.vue==='import'?'Importer des fiches':params.vue==='sources'?'Sources et champs':'Distribuer un lot'}</h1></div>
+    {params.vue==='distribution'&&<section className="panel native atlasNative"><AttributionParPuissance
           puissances={[...puissances.map(([n, total]) => ({ value: String(n), label: `${n} kVA`, disponibles: total })), { value: "inconnue", label: "Puissance non renseignée", disponibles: inconnues }]}
           commerciaux={commerciaux}
         />
 
-        <ImportForm
+      </section>}
+    {params.vue==='import'&&<section className="panel native atlasNative"><ImportForm
           sources={listeSources
             .filter((s) => s.is_active)
             .map((s) => ({ value: s.id, label: s.name }))}
@@ -170,14 +145,22 @@ export default async function ReservoirPage({
           champsPerso={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
         />
 
-        <NouvelleSource />
+      </section>}
+    {params.vue==='sources'&&<section className="panel native atlasNative"><NouvelleSource />
 
         <NouveauChampPerso
           champs={champsPerso.map((c) => ({ cle: c.cle, libelle: c.libelle }))}
         />
-
-
-      </div>
-    </main>
-  );
+    </section>}</main>;
+  const [dispo,assigned,soon]=await Promise.all([
+    supabase.from('prospects').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null),
+    supabase.from('prospects').select('id',{head:true,count:'exact'}).not('assigned_to','is',null).is('deleted_at',null),
+    (supabase as any).from('reservoir_echeances').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null).lte('echeance_reservoir',dansMois(8))
+  ]);
+  return <main className="wrap">
+   <Reservoir key={lienPage(page)} rows={leads} reps={commerciaux} sources={sources.map(s=>({id:s.id,name:s.name}))} powers={puissances.map(([n])=>String(n))} counts={[dispo.count,assigned.count,sources.length,soon.count]} total={totalReservoir??0} />
+   <div className="lineup" style={{marginTop:16}}>Page {page} / {totalPages}<div className="row">{page>1&&<Link href={lienPage(page-1)}>Précédent</Link>}{page<totalPages&&<Link href={lienPage(page+1)}>Suivant</Link>}</div></div>
+   <details className="native atlasNative"><summary>Attribution avancée et réattribution</summary>
+   <TableauReservoir leads={leads} commerciaux={commerciaux} total={totalReservoir??0} kva={kva} echeance={echeance} aujourdHui={aujourdHui} puissancesKva={puissances} inconnues={inconnues}/></details>
+  </main>
 }
