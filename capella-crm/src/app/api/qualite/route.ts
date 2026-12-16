@@ -2,7 +2,7 @@ import { hasAnyPermission } from '@/lib/permissions';
 import { NextRequest, NextResponse } from "next/server";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { applyQualityConditions, calculateQuality, QUALITY_RUBRICS, type QualityRubricKey, validateQualityAnswers, isQualityEligibleSale } from "@/lib/quality";
+import { applyQualityConditions, calculateQuality, QUALITY_RUBRICS, type QualityRubricKey, validateQualityAnswers, qualityIndex, isQualityEligibleSale } from "@/lib/quality";
 import { loadBelgiumProduction } from '@/lib/belgium/server';
 import { validatedTextMentions } from '@/lib/quality-mentions';
 import { norm } from '@/lib/belgium/domain';
@@ -24,18 +24,22 @@ export async function POST(request: NextRequest) {
   if(!sale)return NextResponse.json({error:"Cette vente n’est plus accessible dans la base clients."},{status:404});
   const clientKey=sale.client_id||sale.mega_id||sale.key;
   const db=await createClient();
+  const index=qualityIndex(production.contracts);
+  for(const column of ['sale_key','sale_reference'] as const){
+    const {data:prior,error:readError}=await db.from('quality_reviews').select('id').in(column,index.keys(sale.key)).limit(1).maybeSingle();
+    if(readError)return NextResponse.json({error:'Vérification du contrôle impossible.'},{status:500});
+    if(prior)return NextResponse.json({error:'Cette vente a déjà été contrôlée.'},{status:409});
+  }
   if(input.shared_call_already_reviewed===true){
     // A score may be reused only for the other energy of the same identifiable client and agent.
     const counterpart=production.contracts.find(c=>c.key!==sale.key&&c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&c.energy!==sale.energy&&
       ((sale.client_id&&c.client_id===sale.client_id)||(sale.mega_id&&c.mega_id===sale.mega_id))&&
       norm(c.client)===norm(sale.client)&&norm(c.agent)===norm(sale.agent)&&norm(c.centre)===norm(sale.centre));
     if(!counterpart)return NextResponse.json({error:'Aucune vente gaz/électricité correspondante pour ce client et cet agent. Choisissez « Non » pour contrôler cet appel.'},{status:400});
-    const {data:source,error:sourceError}=await db.from('quality_reviews').select('*').eq('sale_key',counterpart.key).order('reviewed_at',{ascending:false}).limit(1).maybeSingle();
+    const {data:source,error:sourceError}=await db.from('quality_reviews').select('*').in('sale_key',index.keys(counterpart.key)).order('reviewed_at',{ascending:false}).limit(1).maybeSingle();
     if(sourceError)return NextResponse.json({error:'Lecture du contrôle précédent impossible.'},{status:500});
     if(!source)return NextResponse.json({error:'L’autre énergie doit être contrôlée avant de pouvoir valider « Oui ».'},{status:400});
-    const {data:existing,error:existingError}=await db.from('quality_reviews').select('id').eq('sale_key',sale.key).limit(1).maybeSingle();
-    if(existingError)return NextResponse.json({error:'Vérification du contrôle impossible.'},{status:500});
-    if(existing)return NextResponse.json({error:'Cette vente figure déjà dans les ventes contrôlées.'},{status:409});
+
     const originalId=typeof source.identification?.shared_call_source_id==='string'?source.identification.shared_call_source_id:source.id;
     const {data,error}=await db.from('quality_reviews').insert({
       activity_name:'MEGA',rubric_key:source.rubric_key,agent_name:sale.agent,agent_centre:sale.centre,

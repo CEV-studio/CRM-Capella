@@ -20,7 +20,7 @@ export async function encoderVente(_prev:ActionResult|null,form:FormData):Promis
  if(hasPermission(profile,'belgique_centre')&&!/^[0-9a-f-]{36}$/i.test(agentId))return {ok:false,message:'Sélectionne un agent de ton centre.'};
  const db=await createClient();const {data,error}=hasPermission(profile,'belgique_centre')?await db.rpc('be_encode_sale_for_agent',{p_data:payload,p_agent_id:agentId}):await db.rpc('be_encode_sale',{p_data:payload});
  if(error)return {ok:false,message:error.code==='23505'?'Cette vente a déjà été encodée.':error.message};
- revalidatePath('/belgique');return {ok:true,message:'Vente enregistrée au statut Signé.',venteClientId:'CRM:'+data};
+ revalidatePath('/belgique');return {ok:true,message:'Vente enregistrée en salle d’attente.',venteClientId:'CRM:'+data};
 }
 
 export async function sauvegarderCommentaire(_prev:ActionResult|null,form:FormData):Promise<ActionResult>{

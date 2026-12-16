@@ -134,7 +134,7 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("Qualité", "/qualite", ShieldCheck, [
         { href: "/qualite", label: "Tableau qualité", icon: ShieldCheck },
-        { href: "/qualite/agents", label: "Qualité par agent", icon: BarChart3, needs: (p) => hasAnyPermission(p, ["administration", "qualite"]) },
+        { href: "/qualite/agents", label: "Centres et agents", icon: BarChart3, needs: (p) => hasAnyPermission(p, ["administration", "qualite"]) },
       ]),
     ],
     needs: (p) => hasAnyPermission(p, ["qualite", "administration"]),

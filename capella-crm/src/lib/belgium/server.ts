@@ -77,5 +77,5 @@ export async function loadBelgiumProduction(options:{historyClient?:string}={}){
  const db=await createClient();const {data,error}=await db.rpc('be_production_read_scoped',{p_include_history:false,p_history_client:options.historyClient||null});
  if(error)throw new Error(error.message);
  const result=data as unknown as {contracts:(Contract&{period_confirmed:boolean;phone?:string;postal_code?:string;product?:string;agent_reference?:string;client_id?:string})[];tracking:CycleTracking[];last_report:string|null;encoding:{centre:string;agent_ref:string}|null;history:import('./clients').ProductionHistory[]};
- return {profile,...result,contracts:result.contracts.map(c=>({...c,gross_cents:0,centre_cents:0,payment:''}))};
+ return {profile,...result,contracts:result.contracts.map(c=>({...c,...(c.status_class==='Signé'?{status:'Salle d’attente',status_class:'Salle d’attente'}:{}),gross_cents:0,centre_cents:0,payment:''}))};
 }

@@ -123,6 +123,7 @@ export interface Database {
     Tables: {
       partner_teams:Table<PartnerTeam>;
       audit_log:Table<AuditLogRow>;
+      be_product_commissions:Table<{product_id:string; gross_cents:number; centre_cents:number; capella_cents:number; updated_at:string}>;
       be_products:Table<import('@/lib/belgium/products').SaleProduct>;
       be_client_comments:Table<import('@/lib/belgium/comments').ClientComment>;
       be_comment_history:Table<import('@/lib/belgium/comments').CommentRevision>;
@@ -179,6 +180,7 @@ export interface Database {
     };
     Views:Record<never,never>;
     Functions:{
+      atlas_create_product:{Args:{p_label:string;p_kind:string;p_supplier:string;p_gross:number;p_centre:number};Returns:string};
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};
       set_profile_permissions:{Args:{p_id:string;p_permissions:string[]};Returns:undefined};
       has_permission:{Args:{p_permission:string};Returns:boolean};
