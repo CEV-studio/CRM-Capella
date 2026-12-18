@@ -37,7 +37,7 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
  const title=names[zone];
  const appHref=(id:string,href:string)=>appDestination(profile,id,href);
  const baseGroups:Group[]=path==='/admin/reservoir'?[...admin,...reservoir]:menus[zone]||[['Applications',apps.map(a=>[appHref(a.id,a.href),a.label,a.icon])]];
- const groups:Group[]=hasPermission(profile,'email')&&!baseGroups.some(([,items])=>items.some(([href])=>href==='/email'))?[...baseGroups,['Mon suivi',[['/email','Messagerie',Mail]]]]:baseGroups;
+ const groups:Group[]=canAccessPath(profile,'/email')&&!baseGroups.some(([,items])=>items.some(([href])=>href==='/email'))?[...baseGroups,['Mon suivi',[['/email','Messagerie',Mail]]]]:baseGroups;
  const allowed=([href]:Item)=>canAccessPath(profile,href.split('?')[0])&&!(href==='/belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration'))&&!(href==='/belgique/encoder'&&!hasAnyPermission(profile,['belgique_encodage','belgique_centre']))&&!(href==='/belgique/encoder'&&!hasPermission(profile,'belgique_centre')&&!hasPermission(profile,'belgique_encodage'))&&!(href==='/belgique?tab=agents'&&!hasPermission(profile,'administration'));
  const nav=groups.flatMap(([,items])=>items).filter(allowed);
  const matches=([href]:Item)=>{const [base,q]=href.split('?');return path===base&&(!q||[...new URLSearchParams(q)].every(([k,v])=>params.get(k)===v))};

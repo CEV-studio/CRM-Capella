@@ -45,10 +45,12 @@ export function EmailClient({
   messages: EmailMessage[];
   pieces: PieceLite[];
   mailboxId: string | null;
-  sender: {id:string;email:string;provider:"gmail"|"outlook"} | null;
+  sender: {id:string;email:string;provider:"gmail"|"outlook"|"ovh"} | null;
 }) {
   const router = useRouter();
-  const maxMb = sender?.provider === "outlook" ? 2 : 18;
+  const free = prospectId==="nouveau";
+  const [recipient,setRecipient]=useState("");
+  const maxMb = sender?.provider === "outlook" ? 2 : sender?.provider === "ovh" ? 11 : 18;
   const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -57,6 +59,7 @@ export function EmailClient({
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const [uploadFiles, setUploadFiles] = useState<File[]>([]);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [reply,setReply]=useState<EmailMessage|null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [inReplyTo, setInReplyTo] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -70,7 +73,7 @@ export function EmailClient({
     if (!mailboxId || !prospectEmail || syncing) return;
     if (!silencieux) setSyncing(true);
     try {
-      const response = await fetch(`/api/outlook/prospects/${prospectId}/sync`, { method: "POST" });
+      const response = await fetch(`/api/ovh/prospects/${prospectId}/sync`, { method: "POST" });
       const data = await response.json() as { ok?: boolean; newCount?: number; error?: string };
       if (!response.ok) throw new Error(data.error || "Synchronisation impossible.");
       if ((data.newCount || 0) > 0) {
@@ -98,6 +101,7 @@ export function EmailClient({
 
   function choisirTemplate(id: string) {
     setTemplateId(id);
+    setReply(null);
     setThreadId(null);
     setInReplyTo(null);
     const template = templates.find((t) => t.id === id);
@@ -108,6 +112,7 @@ export function EmailClient({
 
   function repondre(message: EmailMessage) {
     setTemplateId("");
+    setReply(message);
     setThreadId(message.gmail_thread_id || null);
     setInReplyTo(message.header_message_id || null);
     const current = message.subject || "";
@@ -125,11 +130,12 @@ export function EmailClient({
   }
 
   async function envoyer() {
-    if (!prospectEmail || !sender || sending) return;
+    if (!(free?recipient.trim():prospectEmail) || !sender || sending) return;
     setSending(true);
     setStatus(null);
     try {
       const form = new FormData();
+      if(free)form.set("recipient",recipient);
       form.set("subject", subject);
       form.set("body", body);
       form.set("cc", cc);
@@ -138,16 +144,19 @@ export function EmailClient({
       form.set("accountId", sender.id);
       form.set("attachmentIds", JSON.stringify(attachmentIds));
       form.set("threadId", threadId || "");
+      form.set("replyId",reply?.id||"");
       form.set("inReplyTo", inReplyTo || "");
       uploadFiles.forEach((file) => form.append("files", file, file.name));
 
-      const response = await fetch(`/api/outlook/prospects/${prospectId}/send`, {
+      const response = await fetch(`/api/ovh/prospects/${prospectId}/send`, {
         method: "POST",
         body: form,
       });
-      const data = await response.json() as { ok?: boolean; error?: string };
+      const data = await response.json() as { ok?: boolean; error?: string;warning?:string };
       if (!response.ok) throw new Error(data.error || "Envoi impossible.");
-      setStatus({ ok: true, text: response.status === 202 ? "Envoi accepté par Outlook. La copie apparaîtra après synchronisation." : "Email envoyé." });
+      setStatus({ ok: true, text: response.status === 202 ? "Envoi accepté par Outlook. La copie apparaîtra après synchronisation." : "E-mail envoyé. "+(data.warning||"") });
+      if(free&&!data.warning){router.push("/email?vue=envois");return;}
+      setReply(null);
       setBody("");
       setSubject("");
       setCc("");
@@ -182,11 +191,11 @@ export function EmailClient({
         ) : null}
       </div>
 
-      {!prospectEmail ? (
+      {!prospectEmail && !free ? (
         <p className="p-5 text-sm text-grey-brand">Ajoute une adresse email à cette fiche pour utiliser la messagerie.</p>
-      ) : !sender ? (
+      ) : !sender || (free && sender.provider!=="ovh") ? (
         <div className="p-5 text-sm text-grey-brand">
-          {mailboxId ? "Lecture seule." : "Aucune adresse d’envoi connectée."} <a href="/email?vue=comptes" className="font-semibold text-navy-700 underline">Connecter Outlook</a>
+          {mailboxId ? "Lecture seule." : "Aucune adresse d’envoi connectée."} <a href="/email?vue=comptes" className="font-semibold text-navy-700 underline">Connecter ma boîte OVH</a>
         </div>
       ) : (
         <>
@@ -205,7 +214,7 @@ export function EmailClient({
               </div>
 
               <div className="rounded-lg border border-navy-100 bg-navy-50/30 p-3">
-                <div className="mb-2 text-xs text-grey-brand">À : <strong className="text-navy-700">{prospectEmail}</strong></div>
+                {free?<label className="mb-3 grid gap-1 text-sm font-semibold">Destinataire<input type="email" placeholder="contact@entreprise.fr" value={recipient} onChange={event=>setRecipient(event.target.value)} className="h-10 w-full rounded-lg border border-navy-200 px-3 font-normal"/></label>:<div className="mb-2 text-xs text-grey-brand">À : <strong className="text-navy-700">{reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails[0])||prospectEmail:prospectEmail}</strong>{reply&&<button type="button" className="ml-3 underline" onClick={()=>{setReply(null);setInReplyTo(null);setThreadId(null);}}>Annuler la réponse</button>}</div>}
                 <div className="grid gap-2 md:grid-cols-2">
                   <input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="CC — une ou plusieurs adresses" className="h-9 rounded-lg border border-navy-200 bg-white px-3 text-sm" />
                   <input value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="CCI — une ou plusieurs adresses" className="h-9 rounded-lg border border-navy-200 bg-white px-3 text-sm" />
@@ -259,7 +268,7 @@ export function EmailClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => void envoyer()} disabled={sending || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
+                <button type="button" onClick={() => void envoyer()} disabled={sending || (free&&!recipient.trim()) || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
                   {sending ? "Envoi…" : threadId ? "Envoyer la réponse" : "Envoyer l’email"}
                 </button>
                 {uploadSize > maxMb * 1024 * 1024 ? <span className="text-sm text-red-700">Les fichiers sélectionnés dépassent {maxMb} Mo.</span> : null}
@@ -276,7 +285,7 @@ export function EmailClient({
             {!messages.length ? null : (
               <div className="space-y-3">
                 {messages.map((message) => (
-                  <article key={message.id} className={`rounded-xl border p-4 ${message.direction === "incoming" ? "border-star-200 bg-star-50/30" : "border-navy-100 bg-navy-50/30"}`}>
+                  <article id={"mail-"+message.id} key={message.id} className={`rounded-xl border p-4 ${message.direction === "incoming" ? "border-star-200 bg-star-50/30" : "border-navy-100 bg-navy-50/30"}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -290,7 +299,7 @@ export function EmailClient({
                           {message.cc_emails.length ? ` · CC : ${message.cc_emails.join(", ")}` : ""}
                         </div>
                       </div>
-                      <button type="button" onClick={() => repondre(message)} className="text-xs font-semibold text-navy-700 underline underline-offset-2">Répondre</button>
+                      {sender?.id===message.email_account_id?<button type="button" onClick={() => repondre(message)} className="text-xs font-semibold text-navy-700 underline underline-offset-2">Répondre</button>:<a className="text-xs underline" href="/email?vue=comptes">Changer de boîte pour répondre</a>}
                     </div>
                     <div className="mt-3 whitespace-pre-wrap text-sm leading-6 text-navy-800">{message.body_text || message.snippet || "(contenu non disponible)"}</div>
                     {Array.isArray(message.attachments) && message.attachments.length ? (
@@ -300,7 +309,7 @@ export function EmailClient({
                           {message.attachments.map((attachment, index) => attachment.filename ? (
                             <a
                               key={`${attachment.filename}-${index}`}
-                              href={`/api/outlook/messages/${message.id}/attachments/${index}`}
+                              href={`/api/ovh/messages/${message.id}/attachments/${index}`}
                               className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-navy-100 bg-white px-3 py-1.5 text-xs font-semibold text-navy-700 hover:border-star-300 hover:text-star-700"
                               title={`Télécharger ${attachment.filename}`}
                             >

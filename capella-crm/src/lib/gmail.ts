@@ -2,13 +2,14 @@ import "server-only";
 
 import { decryptRefreshToken } from "@/lib/mail-secrets";
 export { decryptRefreshToken, encryptRefreshToken } from "@/lib/mail-secrets";
+import { sendOvh } from "@/lib/ovh-mail";
 import { sendOutlook } from "@/lib/outlook";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getGmailAccountForProfile } from "@/lib/gmail-account";
 
-export type GmailAccount = Pick<import("@/lib/domain/database.types").EmailAccount, "provider" | "connection_version"> & {
+export type GmailAccount = Pick<import("@/lib/domain/database.types").EmailAccount, "provider" | "connection_version" | "owner_profile_id" | "is_shared" | "connection_error" | "ovh_cursor"> & {
   id: string;
   email: string;
   display_name: string | null;
@@ -308,6 +309,7 @@ export async function sendGmailMessage(input: {
     ].join("\r\n");
   }
 
+  if (account.provider === "ovh") return sendOvh(account,mime,[input.to]);
   if (account.provider === "outlook") return sendOutlook(account, mime);
   const raw = Buffer.from(mime, "utf8").toString("base64url");
   return await gmailRequest<{ id: string; threadId?: string }>(account, "/messages/send", {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import crypto from "node:crypto";
+import { downloadOvh, sendOvh } from "@/lib/ovh-mail";
 import { downloadOutlook, sendOutlook } from "@/lib/outlook";
 import { decryptRefreshToken, type GmailAttachment } from "@/lib/gmail";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -167,15 +168,17 @@ export async function sendGmailMessageAdvanced(input: {
   inReplyTo?: string | null;
   profileId: string;
   expectedAccountId: string;
-}): Promise<{ id: string; threadId?: string; accountId: string; accepted?: boolean }> {
-  const account = await getGmailAccountForProfile(input.profileId, "send");
+  ovhOnly?: boolean;
+  target: {prospect_id:string|null;affaire_id:string|null;template:string|null};
+}): Promise<{ id: string; threadId?: string; accountId: string; accepted?: boolean;ovh?:boolean;warning?:string }> {
+  const account = await getGmailAccountForProfile(input.profileId, "send",input.ovhOnly);
   if (!account) {
     throw new Error("Aucune boîte mail n’est connectée ou autorisée pour ton compte CRM. Ouvre « Mon email » pour la configurer.");
   }
 
-  if (account.id !== input.expectedAccountId) throw new Error("La boîte d’envoi a changé. Actualise la fiche pour la vérifier.");
+  if ((input.ovhOnly && account.provider!=="ovh") || account.id !== input.expectedAccountId) throw new Error("La boîte d’envoi a changé. Actualise la fiche pour la vérifier.");
   const crmSignature = await getCrmSignature(input.profileId);
-  const signatureHtml = crmSignature || (account.provider === "outlook" ? "" : await getGmailSignature(account));
+  const signatureHtml = crmSignature || (account.provider !== "gmail" ? "" : await getGmailSignature(account));
   const mixedBoundary = `capella_mixed_${crypto.randomBytes(12).toString("hex")}`;
   const alternativeBoundary = `capella_alt_${crypto.randomBytes(12).toString("hex")}`;
   const headers = [
@@ -183,7 +186,7 @@ export async function sendGmailMessageAdvanced(input: {
     `To: ${input.to}`,
   ];
   if (input.cc?.length) headers.push(`Cc: ${input.cc.join(", ")}`);
-  if (input.bcc?.length) headers.push(`Bcc: ${input.bcc.join(", ")}`);
+  if (account.provider!=="ovh" && input.bcc?.length) headers.push(`Bcc: ${input.bcc.join(", ")}`);
   headers.push(`Subject: ${encodeHeader(input.subject)}`);
   headers.push("MIME-Version: 1.0");
 
@@ -227,6 +230,9 @@ export async function sendGmailMessageAdvanced(input: {
     ].join("\r\n");
   }
 
+  if (account.provider === "ovh") return sendOvh(account,mime,[input.to,...(input.cc||[]),...(input.bcc||[])],{
+    ...input.target,profile:input.profileId,thread:input.threadId,
+  });
   if (account.provider === "outlook") return sendOutlook(account, mime);
   const raw = Buffer.from(mime, "utf8").toString("base64url");
   const sent = await gmailJson<{ id: string; threadId?: string }>(account, "/messages/send", {
@@ -258,6 +264,7 @@ export async function downloadGmailAttachment(
 ): Promise<{ data: Buffer; fileName: string; mime: string }> {
   const account = await getGmailAccountById(emailAccountId);
   if (!account?.is_active) throw new Error("Cette boîte n’est plus connectée.");
+  if (account.provider === "ovh") return downloadOvh(account,messageId,attachmentIndex);
   if (account.provider === "outlook") return downloadOutlook(account, messageId, attachmentIndex);
 
   const message = await gmailJson<GmailMessage>(account, `/messages/${encodeURIComponent(messageId)}?format=full`);

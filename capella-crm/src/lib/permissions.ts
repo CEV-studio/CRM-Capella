@@ -73,7 +73,8 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  if(match('/qualite')||match('/api/qualite'))return hasPermission(profile,'qualite')||/^\/qualite\/[0-9a-f-]{36}$/i.test(path)||/^\/qualite\/signalements\/[0-9a-f-]{36}$/i.test(path)||/^\/api\/qualite\/(?:signalements\/)?[0-9a-f-]{36}\/commentaires$/i.test(path)&&method==='POST';
  if(match('/belgique')||match('/api/belgique'))return path.includes('/encoder')?hasAnyPermission(profile,['belgique_centre','belgique_encodage']):hasAnyPermission(profile,['belgique_lecture','belgique_centre','belgique_encodage']);
  if(match('/equipe'))return hasPermission(profile,'equipe');
- if(match('/email')||match('/api/gmail')||match('/api/outlook')||match('/popup/email'))return hasPermission(profile,'email');
+ if(match('/email')||match('/api/ovh')||match('/popup/email'))return hasAnyPermission(profile,['email','crm','terrain']);
+ if(match('/api/gmail')||match('/api/outlook'))return hasPermission(profile,'email');
  if(match('/pilotage'))return hasPermission(profile,'crm');
  if(match('/suivi-acd'))return hasPermission(profile,'crm');
  if(match('/api/calendar'))return hasPermission(profile,'crm');
