@@ -28,8 +28,9 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
  }
  if(vue==='lot'||vue==='nouvelle')return <main className="wrap">
   <div className="title row between"><h1>{vue==='lot'?'Saisie en lot':'Nouvelle visite'}</h1><Link href="/prospection/terrain">Retour au suivi</Link></div>
-  <div className="tourGrid"><section className="panel tBox"><h2>Adresses collectées</h2><div className="native"><VisitForm today={today}/></div></section>
-  <section className="panel tBox"><h3>Avant de créer les fiches</h3><p>Les doublons visibles sont ignorés. Chaque nouveau contact reçoit la prochaine action choisie. Aucun e-mail ne part automatiquement.</p><Link className="textLink" href="/prospection/terrain?vue=visites">Compléter mes fiches →</Link></section></div></main>;
+  <div className="tourGrid"><section className="panel tBox"><h2>{vue==='lot'?'Adresses collectées':'Nouveau contact'}</h2><div className="native"><VisitForm key={vue} today={today} single={vue==='nouvelle'}/></div></section>
+  <section className="panel tBox"><h3>Après la visite</h3><p>Chaque nouveau contact est enregistré dans Mes visites avec son rappel. Les adresses déjà dans vos fiches sont ignorées. Aucun e-mail ne part automatiquement.</p>
+   <Link className="textLink" href={'/prospection/terrain?vue='+(vue==='lot'?'nouvelle':'lot')}>{vue==='lot'?'Créer une seule fiche':'Saisir plusieurs adresses'} →</Link></section></div></main>;
  const isBoard=!!vue&&['acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue);
  const isHome=!vue&&!status;
  const loadPipeline=()=>Promise.all([
@@ -78,7 +79,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{stat
    <KpiTile label="À suivre aujourd’hui ou en retard" value={String(contacts.filter(c=>c.open&&c.next_action_date&&c.next_action_date<=today).length)}/>
   </section>
   <details open={!contacts.length} className="rounded-xl border border-navy-100 bg-white p-5"><summary className="cursor-pointer font-semibold text-star-700">Ajouter une visite ou un lot d’adresses</summary>
-   <p className="mt-3 text-sm text-grey-brand">Les adresses déjà visibles dans le CRM sont ignorées. L’envoi des mails reste manuel.</p><VisitForm today={today}/>
+   <p className="mt-3 text-sm text-grey-brand">Les adresses déjà dans vos fiches sont ignorées. L’envoi des mails reste manuel.</p><VisitForm today={today}/>
   </details>
   <nav className="flex flex-wrap gap-2 text-sm">
    {['',...new Set(contacts.map(c=>c.outcome))].map(s=><Link className={'rounded-lg px-3 py-2 '+((status||'')===s?'bg-navy-800 text-white':'bg-white')} key={s} href={'/prospection/terrain?vue=visites&status='+encodeURIComponent(s)}>{s||'Toutes les visites'}</Link>)}

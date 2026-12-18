@@ -1,26 +1,55 @@
 'use client';
+import Link from 'next/link';
 import {useActionState,useState} from 'react';
 import {registerVisit} from './actions';
+import {parseContacts} from './contacts';
 const style='mt-1 block w-full rounded-lg border border-navy-200 bg-white px-3 py-2 text-sm';
-export function VisitForm({id,today}:{id?:string;today:string}){
+type Props={id?:string;today:string;single?:boolean};
+
+export function VisitForm(props:Props){
+ const [entry,setEntry]=useState(0);
+ return <Entry key={entry} {...props} reset={()=>setEntry(n=>n+1)}/>;
+}
+
+function Entry({id,today,single,reset}:Props & {reset:()=>void}){
  const [state,submit,pending]=useActionState(registerVisit,null);
  const [outcome,setOutcome]=useState('Contacté');
  const [addresses,setAddresses]=useState('');
- const count=new Set(addresses.toLowerCase().split(/[\s,;]+/).filter(Boolean)).size;
+ const [day,setDay]=useState(today);
+ const [due,setDue]=useState(today);
+ const [action,setAction]=useState(id?'':'Envoyer le mail de suivi');
+ const [note,setNote]=useState('');
+ const {emails,duplicates,error}=parseContacts(addresses);
+ if(!id&&state?.ok)return <div className="mt-4 space-y-3 text-sm">
+  <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-900">{state.message}</p>
+  <div className="flex flex-wrap gap-4 font-semibold text-star-700">
+   {state.lead&&<Link href={'/prospection/terrain?vue=fiche&retour=visites&id='+state.lead}>Ouvrir la fiche →</Link>}
+   <Link href="/prospection/terrain?vue=visites">Voir mes visites →</Link>
+   <button type="button" onClick={reset}>{single?'Ajouter une autre fiche':'Saisir un autre lot'}</button>
+  </div>
+ </div>;
  return <form action={submit} className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
   {id?<><input type="hidden" name="id" value={id}/><label>Résultat<select className={style} name="outcome" value={outcome} onChange={e=>setOutcome(e.target.value)}>
    {['Contacté','Sans réponse','Rappel','Rendez-vous','KO'].map(o=><option key={o}>{o}</option>)}
-  </select></label></>:<label className="col-span-full">Adresses e-mail · {count} contacts distincts
-   <textarea className={style} rows={4} required name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="Collez les adresses séparées par un espace, une virgule ou un retour à la ligne."/>
-  </label>}
-  <label>Date de visite<input className={style} type="date" name="day" required defaultValue={today} max={today}/></label>
+  </select></label></>:single?<label className="col-span-full">Adresse e-mail du contact
+   <input type="hidden" name="mode" value="single"/>
+   <input className={style} required type="email" name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="contact@entreprise.fr"/>
+  </label>:<div className="col-span-full min-w-0">
+   <label>Adresses e-mail
+    <textarea className={style} rows={6} required name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="Collez les adresses depuis Excel ou Outlook, séparées par un espace, une virgule, un point-virgule ou un retour à la ligne."/>
+   </label>
+   <p aria-live="polite" className="mt-2">{emails.length} {emails.length===1?'adresse distincte':'adresses distinctes'} sur 100{duplicates>0?' · '+duplicates+(duplicates===1?' doublon ignoré':' doublons ignorés'):''}</p>
+   {addresses&&error&&<p role="alert" className="break-all text-red-700">{error}</p>}
+  </div>}
+  <label>Date de visite<input className={style} type="date" name="day" required value={day} onChange={e=>setDay(e.target.value)} max={today}/></label>
   {outcome!=='KO'&&<>
-   <label>Prochaine action<input className={style} name="action" required maxLength={200} defaultValue={id?'':'Envoyer le mail de suivi'} placeholder="Rappeler, confirmer le rendez-vous…"/></label>
-   <label>À faire le<input className={style} name="due" required type="date" defaultValue={today}/></label>
+   <label>Prochaine action<input className={style} name="action" required maxLength={200} value={action} onChange={e=>setAction(e.target.value)} placeholder="Rappeler, confirmer le rendez-vous…"/></label>
+   <label>À faire le<input className={style} name="due" required type="date" value={due} onChange={e=>setDue(e.target.value)}/></label>
   </>}
-  <label className="col-span-full">{outcome==='KO'?'Motif obligatoire':'Note de visite'}<input className={style} name="note" maxLength={1500} required={outcome==='KO'}/></label>
-  <div className="col-span-full flex flex-wrap items-center gap-3"><button className="rounded-lg bg-star-600 px-4 py-2 font-semibold text-white" disabled={pending}>{pending?'Enregistrement…':id?'Enregistrer le suivi':'Créer les fiches et les rappels'}</button>
-   {state&&<span role={state.ok?'status':'alert'} className={state.ok?'text-emerald-800':'text-red-700'}>{state.message}</span>}
+  <label className="col-span-full">{outcome==='KO'?'Motif obligatoire':'Note de visite'}<input className={style} name="note" maxLength={1500} required={outcome==='KO'} value={note} onChange={e=>setNote(e.target.value)}/></label>
+  <div className="col-span-full flex flex-wrap items-center gap-3">
+   <button className="rounded-lg bg-star-600 px-4 py-2 font-semibold text-white disabled:opacity-50" disabled={pending||(!id&&!single&&!!error)}>{pending?'Enregistrement…':id?'Enregistrer le suivi':single||emails.length===1?'Créer la fiche et le rappel':'Créer les fiches et les rappels'}</button>
+   {state&&<span role={state.ok?'status':'alert'} className={state.ok?'text-emerald-800':'break-all text-red-700'}>{state.message}</span>}
   </div>
  </form>;
 }
