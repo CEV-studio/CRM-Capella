@@ -5,7 +5,7 @@ import {partnerContext} from '@/lib/partners/server';
 import {acdLabels} from '@/lib/partners/types';
 async function partnerRows(){
  const {profile,db}=await partnerContext();
- const dossiers=await collect(i=>db.from('partner_dossiers').select('id,company_name,acd_status,details,siret,created_at').eq('owner_id',profile.id).order('id').range(i,i+499));
+ const dossiers=await collect(i=>db.from('partner_dossiers').select('id,company_name,acd_status,details,siret,created_at').eq('owner_id',profile.id).neq('acd_status','archivee').order('id').range(i,i+499));
  const quotes:Pick<import('@/lib/partners/types').Quote,'id'|'dossier_id'|'status'|'signed_at'|'partner_commission'|'quote_date'|'end_date'>[]=[];
  for(let i=0;i<dossiers.length;i+=100){
   const res=await collect(n=>db.from('partner_quotes').select('id,dossier_id,status,signed_at,partner_commission,quote_date,end_date').in('dossier_id',dossiers.slice(i,i+100).map(d=>d.id)).order('created_at').order('id').range(n,n+499));
@@ -14,9 +14,9 @@ async function partnerRows(){
  const byDossier=new Map(quotes.map(q=>[q.dossier_id,q]));
  const rows:Deal[]=dossiers.map(d=>{
   const q=byDossier.get(d.id);
-  const step=q?q.signed_at?4:q.status==='KO'?5:/contrat|RIB|accord/i.test(q.status)?3:2:d.acd_status==='brouillon'?0:d.acd_status==='annulee'?5:1;
+  const step=q?q.signed_at?4:q.status==='KO'?5:/contrat|RIB|accord/i.test(q.status)?3:2:d.acd_status==='annulee'?5:1;
   return {id:d.id,name:d.company_name,step,stage:q?.status||acdLabels[d.acd_status],ref:d.siret,lead:null,
-   next:['Compléter le dossier',d.acd_status==='signee'?'Demander la cotation':'Suivre l’ACD','Suivre la cotation','Finaliser le contrat','Contrat signé','Clôturé'][step],
+   next:['',d.acd_status==='signee'?'Demander la cotation':'Suivre l’ACD','Suivre la cotation','Finaliser le contrat','Contrat signé','Clôturé'][step],
    owner:step===1?'ADV Capella':'À vous',person:'',city:String(d.details?.company_city||''),energy:'',mwh:0,
    hour:'',signed:q?.signed_at||'',date:q?.quote_date||'',expiry:q?.end_date||'',url:'/partenaires/dossiers/'+d.id,phone:'',mail:'',identifier:d.siret,notes:'',supplier:'',pdf:null,created:d.created_at,request:'',acdId:undefined};
  });

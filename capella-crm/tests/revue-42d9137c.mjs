@@ -121,11 +121,11 @@ assert.ok(
 // --- C12 / C14 / C15 · dossier partenaire --------------------------------
 const dossierPage = fs.readFileSync("src/app/(app)/partenaires/dossiers/[id]/page.tsx", "utf8");
 assert.ok(
-  /\{hasAnyPermission\(profile,\['apporteur','administration'\]\)&&d\.acd_status==='brouillon'/.test(dossierPage),
+  /\{hasAnyPermission\(profile,\['apporteur','administration'\]\)&&d\.acd_status==='archivee'/.test(dossierPage),
   "C15 : OpportunityForm ouvert à apporteur + administration (l'admin conserve la création/soumission)",
 );
 assert.ok(
-  !/hasAnyPermission\(profile,\['apporteur','adv','administration'\]\)&&d\.acd_status==='brouillon'/.test(dossierPage),
+  !/hasAnyPermission\(profile,\['apporteur','adv','administration'\]\)&&d\.acd_status==='archivee'/.test(dossierPage),
   "C12/C15 : l'ADV ne doit pas obtenir OpportunityForm (lecture seule) — ancienne condition à trois rôles retirée",
 );
 assert.ok(

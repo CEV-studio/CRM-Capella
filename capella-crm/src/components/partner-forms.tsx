@@ -7,9 +7,10 @@ import {BUCKET_PIECES,cheminPiece,TAILLE_MAX,mimeAutorise} from '@/lib/supabase/
 export const inputClass='mt-1 w-full rounded-lg border border-navy-200 bg-white px-3 py-2 text-sm';
 const buttonClass='rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const emptyMeter=():Meter=>({energy_type:'electricite',identifier:'',contract_expiry:'',address:'',postal_code:'',city:''});
+class CommandRejected extends Error {}
 async function command(action:string,id:string,data:Record<string,unknown>={}){
  const r=await fetch('/api/partenaires/commandes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,id,data})});
- const result=await r.json();if(!r.ok)throw new Error(result.error||'Enregistrement impossible');return result;
+ const result=await r.json();if(r.status===400)throw new CommandRejected(result.error||'Demande refusée.');if(!r.ok)throw new Error('Transmission non confirmée. Vérifiez le suivi ACD avant de réessayer.');return result;
 }
 function Feedback({text}:{text:string}){return text?<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-navy-900">{text}</p>:null;}
 export function Field({label,...props}:React.InputHTMLAttributes<HTMLInputElement>&{label:string}){return <label className="block text-sm text-navy-700">{label}<input {...props} className={inputClass}/></label>;}
@@ -51,7 +52,7 @@ async function uploadFiles(prospectId:string,files:File[],type:'Facture'|'ACD'|'
   if(insertError){await db.storage.from(BUCKET_PIECES).remove([path]);throw new Error(insertError.message);}
  }
 }
-function draftValues(dossier?:Dossier):Record<string,string>{
+function opportunityValues(dossier?:Dossier):Record<string,string>{
  const fields=Object.fromEntries(Object.entries(dossier?.details??{}).filter(([,v])=>typeof v==='string')) as Record<string,string>;
  // Older drafts kept the signatory under the prospect field names.
  return {
@@ -78,13 +79,11 @@ const contactFields=[
 export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossier?:Dossier;base?:string;invoices?:string[]}){
  const router=useRouter();
  const [id]=useState(()=>dossier?.id??crypto.randomUUID());
- const [values,setValues]=useState(()=>draftValues(dossier));
+ const [values,setValues]=useState(()=>opportunityValues(dossier));
  const [meters,setMeters]=useState<Meter[]>(()=>dossier?.details.meters?.length
   ?dossier.details.meters.map(m=>({...emptyMeter(),...m})):[emptyMeter()]);
  const [busy,setBusy]=useState(false),[lookup,setLookup]=useState(false),[status,setStatus]=useState('');
- const [prospect,setProspect]=useState(dossier?.prospect_id);
- const [attached,setAttached]=useState(invoices);
- const [fileKey,setFileKey]=useState(0);
+ const attached=invoices;
  const set=(name:string,value:string)=>setValues(v=>({...v,[name]:value}));
  async function search(){
   setLookup(true);setStatus('');
@@ -99,15 +98,14 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
   e.preventDefault();
   if(busy||lookup)return;
   const form=e.currentTarget;
-  const acd=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-acd')==='1';
   const fileInput=form.elements.namedItem('factures') as HTMLInputElement;
   const files=Array.from(fileInput.files??[]);
   const invalid=Array.from(form.querySelectorAll('input[required]')).filter((el):el is HTMLInputElement=>
-   el instanceof HTMLInputElement&&(acd||el.name==='raison_sociale'||el.name==='siret')&&(!el.value.trim()||!el.validity.valid));
+   el instanceof HTMLInputElement&&(!el.value.trim()||!el.validity.valid));
   if(invalid.length){
    const labels=invalid.map(el=>(el.closest('[data-meter]')?.getAttribute('data-meter')||'')+
      (el.labels?.[0]?.textContent?.replace(' *','')||el.name));
-   setStatus('À compléter ou corriger pour '+(acd?'la demande d’ACD':'le brouillon')+' · '+labels.join(', ')+'.');
+   setStatus('À compléter ou corriger pour la demande d’ACD · '+labels.join(', ')+'.');
    invalid[0].focus();
    invalid[0].setCustomValidity('Champ obligatoire ou format incorrect.');
    invalid[0].reportValidity();
@@ -118,35 +116,34 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
    setStatus('Vérifiez les factures. Chaque fichier doit être un PDF, JPG ou PNG non vide de 10 Mo maximum.');return;
   }
   setBusy(true);setStatus('');
+  const uploads:{path:string;name:string}[]=[];
+  let submitted=false;
   try{
    const clean=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v.trim()]));
    const data={...clean,siren:clean.siret.slice(0,9),signatory_capacity:clean.signatory_capacity||'representant_legal',
     meters:meters.map(m=>({...m,address:m.address?.trim(),city:m.city?.trim()}))};
-   let pid=prospect;
-   if(!pid||!acd){
-    await command('draft',id,data);
-    if(!pid){
-     const result=await createClient().from('partner_dossiers').select('prospect_id').eq('id',id).single();
-     if(result.error)throw result.error;
-     pid=result.data.prospect_id;setProspect(pid);
-    }
-   }
+   // Upload before the single atomic command. New prospects use the request UUID.
    for(const file of files){
-    try{
-     await uploadFiles(pid,[file],'Facture');
-     setAttached(list=>[...list,file.name]);
-    }catch{
-     setFileKey(k=>k+1);
-     throw new Error('Brouillon conservé. Ajout impossible pour '+file.name+'. Sélectionnez à nouveau les factures qui ne figurent pas dans la liste des pièces jointes.');
-    }
+    const extension=file.type==='application/pdf'?'pdf':file.type==='image/png'?'png':'jpg';
+    const path='prospects/'+(dossier?.prospect_id??id)+'/acd/'+crypto.randomUUID()+'.'+extension;
+    const {error}=await createClient().storage.from(BUCKET_PIECES).upload(path,file,{contentType:file.type,upsert:false});
+    if(error)throw new Error('Ajout impossible pour '+file.name+'. Aucune demande transmise. Réessayez.');
+    uploads.push({path,name:file.name});
    }
-   setFileKey(k=>k+1);
-   const result=acd?await command('submit',id,data):null;
-   setStatus(acd?'Demande transmise à l’ADV.':'Brouillon enregistré. Vous pouvez le compléter avant de demander l’ACD.');
-   const url=base+'/dossiers/'+id+(result?.email?.failed?'?alerte=email':'');
-   if(!dossier||acd)router.replace(url);
+   submitted=true;
+   const result=await command('submit',id,{...data,invoices:uploads});
+   setStatus('Demande transmise à l’ADV.');
+   router.replace(base+'/dossiers/'+id+(result.email?.failed?'?alerte=email':''));
    router.refresh();
-  }catch(e){setStatus((e as Error).message); }finally{setBusy(false);}
+  }catch(e){
+   // A missing HTTP response can mean a successful commit. Never remove a
+   // potentially attached invoice in that case. The same id makes retries safe.
+   if(!submitted||e instanceof CommandRejected){
+    if(uploads.length)await createClient().storage.from(BUCKET_PIECES).remove(uploads.map(f=>f.path)).catch(()=>null);
+    setStatus((e as Error).message);
+   }else setStatus('Transmission non confirmée. Vérifiez le suivi ACD avant de réessayer.');
+   setBusy(false);
+  }
  }
  function field([name,label]:string[]){
   const postal=name==='company_postal_code';
@@ -157,8 +154,8 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
    value={values[name]??''} onChange={e=>set(name,e.target.value)}/>;
  }
  return <form noValidate onSubmit={submit} className="space-y-5 rounded-2xl border border-navy-100 bg-white p-4 sm:p-6">
-  <h2 className="font-semibold">{dossier?'Compléter le brouillon':'Préparer la demande d’ACD'}</h2>
-  <p className="text-sm text-navy-700">Le SIRET et la raison sociale suffisent pour enregistrer un brouillon. Pour transmettre la demande à l’ADV, complétez les champs marqués * et joignez une facture.</p>
+  <h2 className="font-semibold">{dossier?'Demander une ACD à partir de cette archive':'Demander une ACD'}</h2>
+  <p className="text-sm text-navy-700">Complétez les champs marqués * et joignez une facture. La fiche est enregistrée uniquement lors de la transmission à l’ADV.</p>
   <fieldset disabled={busy||lookup} className="min-w-0 space-y-5">
    <div className="flex flex-wrap items-end gap-3">
     <div className="min-w-36 flex-1"><Field name="siret" label="SIRET (14 chiffres) *" inputMode="numeric" required pattern="[0-9]{14}" value={values.siret} onChange={e=>set('siret',e.target.value.replace(/\s/g,''))}/></div>
@@ -175,13 +172,12 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
    </div>
    <MeterFields full meters={meters} setMeters={setMeters} company={values}/>
    {attached.length>0&&<p className="break-all text-sm text-emerald-800">Factures jointes · {attached.join(', ')}</p>}
-   <Field key={fileKey} label={attached.length?'Ajouter une autre facture':'Facture (PDF, JPG ou PNG, 10 Mo maximum) *'} type="file" name="factures" multiple accept="application/pdf,image/png,image/jpeg" required={!attached.length}/>
+   <Field label={attached.length?'Ajouter une autre facture':'Facture (PDF, JPG ou PNG, 10 Mo maximum) *'} type="file" name="factures" multiple accept="application/pdf,image/png,image/jpeg" required={!attached.length}/>
    <label className="block text-sm">Commentaire<textarea className={inputClass} value={values.notes??''} onChange={e=>set('notes',e.target.value)}/></label>
   </fieldset>
   <Feedback text={status}/>
   <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
-   <button type="submit" disabled={busy||lookup} className="rounded-lg border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-800 disabled:opacity-50">Enregistrer le brouillon</button>
-   <button type="submit" data-acd="1" disabled={busy||lookup} className={buttonClass}>{busy?'Enregistrement…':'Demander l’envoi de l’ACD'}</button>
+   <button type="submit" disabled={busy||lookup} className={buttonClass}>{busy?'Transmission…':'Demander l’envoi de l’ACD'}</button>
   </div>
  </form>;
 }
