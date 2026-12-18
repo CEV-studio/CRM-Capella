@@ -123,6 +123,8 @@ export type BeSaleEntry = { id:string; owner_id:string; owner_name:string; agent
 export type AuditLogRow = { id:number; table_name:string; row_id:string; action:"INSERT"|"UPDATE"|"DELETE"; changed_by:string|null; before_data:Record<string,unknown>|null; after_data:Record<string,unknown>|null; created_at:string };
 
 export type AtlasLead=Pick<Prospect,'id'|'ref'|'raison_sociale'|'prenom'|'nom'|'mail'|'tel_mobile'|'tel_fixe'|'ville'|'pdl'|'pce'|'car_electricite'|'car_gaz'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'notes'|'updated_at'>;
+export type TerrainMailItem={id:string;batch_id:string;owner_id:string;prospect_id:string;recipient:string;
+  state:"ready"|"sending"|"sent"|"failed"|"uncertain";created_at:string;attempt_at:string|null;sent_at:string|null};
 export type VisitItem={id:string;raison_sociale:string|null;mail:string|null;next_action:string|null;next_action_date:string|null;visits:number;open:boolean;outcome:string};
 export type VisitPage={total:number;active:number;fresh:number;due:number;late:number;matches:number;pages:number;page:number;statuses:string[];items:VisitItem[]};
 export type PipelinePacket={
@@ -193,6 +195,7 @@ export interface Database {
       atlas_mail_events:Table<{id:string;account_id:string;event:string;at_time:string}>;
       email_accounts:Table<EmailAccount,EmailAccountInsert>;
       email_account_members:Table<EmailAccountMember,EmailAccountMemberInsert>;
+      terrain_mail_items:Table<TerrainMailItem>;
       email_templates:Table<EmailTemplate,EmailTemplateInsert>;
       email_signatures:Table<EmailSignature,EmailSignatureInsert>;
       email_messages:Table<EmailMessage,EmailMessageInsert>;
@@ -203,6 +206,8 @@ export interface Database {
     Functions:{
       ovh_mail_matches:{Args:{p_addresses:string[]};Returns:{address:string;target:string}[]};
       ovh_connection_allowed:{Args:{p_profile:string};Returns:boolean};
+      terrain_mail_import:{Args:{p_rows:{email:string;company:string;first:string;last:string;phone:string;city:string}[];p_day:string;p_note:string;p_action:string;p_due:string|null};Returns:{count:number;batch:string|null}};
+      terrain_mail_sent:{Args:{p_item:string;p_owner:string;p_version:string;p_due:string;p_action:string};Returns:boolean};
       atlas_visit:{Args:{p_emails:string[];p_prospect:string|null;p_day:string;p_outcome:string;p_note:string;p_action:string;p_due:string|null};Returns:number};
       atlas_create_product:{Args:{p_label:string;p_kind:string;p_supplier:string;p_gross:number;p_centre:number};Returns:string};
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};

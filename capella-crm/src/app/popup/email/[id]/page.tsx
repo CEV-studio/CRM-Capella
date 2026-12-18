@@ -1,3 +1,4 @@
+import { mailVariables } from "@/lib/mail-merge";
 import { resolveMailTarget, type MailTarget } from "@/lib/mail-target";
 import { MailChoice } from "@/components/atlas/mail-choice";
 import { hasAnyPermission,hasPermission } from '@/lib/permissions';
@@ -50,11 +51,7 @@ export default async function EmailPopupPage({ params,searchParams }: { params: 
   }
   const pieces=(piecesData??[]) as PieceJointe[];
   const piecesVisibles=hasPermission(profile,"administration")?pieces:pieces.filter(piece=>piece.type!=="ACD");
-  const variables:Record<string,string>={
-    prenom:target.prenom||"",nom:target.nom||"",societe:target.name,email:target.mail||"",
-    commercial:profile.full_name,ref:target.ref||"",siren:target.siren||"",pdl:target.pdl||"",pce:target.pce||"",
-    fournisseur:target.fournisseur||"",date_echeance:target.expiry||"",
-  };
+  const variables=mailVariables(target,profile.full_name);
   return <main className="mx-auto min-h-screen max-w-5xl bg-white p-4 md:p-5">
     <a className="text-sm font-semibold text-star-600" href="/email">← Messagerie</a>
     <h1 className="my-4 break-words text-xl font-bold text-navy-800">{target.name}</h1>

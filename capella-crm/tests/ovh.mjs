@@ -1,4 +1,5 @@
 // Local-only fixtures. Production hosts, mailbox passwords and external delivery are never used.
+import {testMailLots} from "./mail-lots.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -141,4 +142,6 @@ try {
   assert.ok(smtpData[1].includes("In-Reply-To: "+list[1].header_message_id));
   await assert.rejects(ovh.syncOvh({...box,is_active:false}));
   console.log("PASS OVH · SMTP local, IMAP simulé, chiffrement, refus, copie, CCI, pièces, fils, alias, clients et doublons");
+  failCopy=false;
+  await testMailLots({compile,modules,box,me,rows,smtpData,rcpt,db});
 }finally{server.close();}

@@ -1,3 +1,4 @@
+import { hasRawTags } from "@/lib/mail-merge";
 import { ovhOrigin } from "@/lib/ovh-origin";
 import { validEmail } from "@/lib/ovh-connection";
 import { resolveMailTarget, targetIds, type MailTarget } from "@/lib/mail-target";
@@ -60,12 +61,16 @@ export async function POST(
     threadId=source.message.gmail_thread_id;
     inReplyTo=source.message.header_message_id;
   } else { threadId=null; inReplyTo=null; }
+  const previewAddress=String(form.get("previewAddress")||"").trim().toLowerCase();
+  if(previewAddress&&recipient.toLowerCase()!==previewAddress)
+    return NextResponse.json({error:"Le destinataire a changé. Actualisez la fiche avant l’envoi."},{status:409});
   const cc = parseRecipients(String(form.get("cc") || ""));
   const bcc = parseRecipients(String(form.get("bcc") || ""));
 
   if (!EMAIL_RE.test(recipient) || /[\r\n]/.test(inReplyTo || "")) {
     return NextResponse.json({error:"Adresse ou référence de réponse invalide."},{status:400});
   }
+  if (hasRawTags(subject+"\n"+body))return NextResponse.json({error:"Complétez les balises manquantes avant l’envoi."},{status:400});
   if (!subject) return NextResponse.json({ error: "L’objet est obligatoire." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Le contenu du mail est obligatoire." }, { status: 400 });
 
