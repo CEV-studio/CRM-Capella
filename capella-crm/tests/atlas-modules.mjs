@@ -136,3 +136,25 @@ console.log('PASS combinaisons de permissions',2**keys.length,'x',matrix.length)
 assert.equal(canAccessPath(profileOf('adv','crm_gestion'),'/admin/commerciaux'),false);
 assert.equal(canAccessPath(profileOf('qualite'),'/api/belgique/export'),false);
 console.log('PASS Atlas modules · '+checked+' contrôles de routage, '+samples.length+' profils · menus et modèles');
+
+const {parseContacts}=compile('src/app/(app)/prospection/terrain/contacts.ts');
+const addresses=Array.from({length:27},(_,i)=>'contact'+i+'@example.fr');
+const pasted=addresses.map((email,i)=>'"Test, '+i+'" <'+email+'>').join(';\n');
+assert.deepEqual(parseContacts(pasted+';\tCONTACT0@example.fr'),{emails:addresses,duplicates:1,error:''});
+assert.deepEqual(parseContacts('a@example.fr, b@example.fr\tc@example.fr\r\nd@example.fr').emails,['a@example.fr','b@example.fr','c@example.fr','d@example.fr']);
+assert.match(parseContacts('erreur, Nom <valide@example.fr>').error,/erreur/);
+assert.match(parseContacts('test@@example.fr').error,/test@@/);
+assert.match(parseContacts(Array.from({length:101},(_,i)=>i+'@example.fr').join(';')).error,/100/);
+const mixedProfile=profileOf('terrain','apporteur','qualite','belgique_lecture');
+assert.equal(homePath(mixedProfile),'/prospection/terrain');
+const {OpportunityForm}=compile('src/components/partner-forms.tsx',{...mocks,'@/lib/supabase/client':{},'@/lib/supabase/storage':{}});
+const draft=renderToStaticMarkup(React.createElement(OpportunityForm,{dossier:{id:'draft',details:{
+ nom:'Exemple',prenom:'Jean',mail:'ancien@example.fr',tel_mobile:'0600000000',meters:[{identifier:'01234567890123',energy_type:'electricite'}]
+}}}));
+for(const key of ['company_address','company_postal_code','company_city','signatory_role','signatory_first_name','signatory_last_name','signatory_email','signatory_phone','factures'])
+ assert.ok(draft.includes('name="'+key+'"'),key);
+for(const value of ['Exemple','Jean','ancien@example.fr','0600000000','01234567890123'])
+ assert.ok(draft.includes('value="'+value+'"'),value);
+assert.doesNotMatch(draft,/Retirer|name="(naf|segment|tel_fixe)"/);
+assert.match(draft,/Enregistrer le brouillon/);assert.match(draft,/Demander l’envoi de l’ACD/);
+console.log('PASS Terrain - contacts and legacy partner draft, signatory and invoices');

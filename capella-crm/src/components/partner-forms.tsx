@@ -13,9 +13,31 @@ async function command(action:string,id:string,data:Record<string,unknown>={}){
 }
 function Feedback({text}:{text:string}){return text?<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-navy-900">{text}</p>:null;}
 export function Field({label,...props}:React.InputHTMLAttributes<HTMLInputElement>&{label:string}){return <label className="block text-sm text-navy-700">{label}<input {...props} className={inputClass}/></label>;}
-function MeterFields({meters,setMeters,full=false}:{meters:Meter[];setMeters:(m:Meter[])=>void;full?:boolean}){
- const update=(i:number,key:keyof Meter,value:string)=>setMeters(meters.map((m,n)=>n===i?{...m,[key]:value}:m));
- return <section className="space-y-3"><h2 className="font-semibold">Compteurs — PDL / PCE</h2>{meters.map((m,i)=><div key={i} className="grid gap-3 rounded-xl border border-navy-100 bg-navy-50 p-4 sm:grid-cols-2 lg:grid-cols-3"><label className="text-sm">Énergie<select className={inputClass} value={m.energy_type} onChange={e=>update(i,'energy_type',e.target.value)}><option value="electricite">Électricité</option><option value="gaz">Gaz</option></select></label><Field label={m.energy_type==='electricite'?'PDL *':'PCE *'} required pattern="[0-9]{14}" maxLength={14} value={m.identifier} onChange={e=>update(i,'identifier',e.target.value.replace(/\D/g,''))}/>{full?<><Field label="Fin du contrat actuel *" type="date" required value={m.contract_expiry} onChange={e=>update(i,'contract_expiry',e.target.value)}/><Field label="Adresse du compteur *" required value={m.address} onChange={e=>update(i,'address',e.target.value)}/><Field label="Code postal *" pattern="[0-9]{5}" required value={m.postal_code} onChange={e=>update(i,'postal_code',e.target.value)}/><Field label="Ville *" required value={m.city} onChange={e=>update(i,'city',e.target.value)}/></>:null}<button type="button" disabled={meters.length===1} onClick={()=>setMeters(meters.filter((_,n)=>n!==i))} className="text-left text-xs text-red-700 disabled:opacity-30">Retirer ce compteur</button></div>)}<button type="button" className="rounded-lg border border-navy-200 px-3 py-2 text-sm" onClick={()=>setMeters([...meters,emptyMeter()])}>+ Ajouter un compteur</button></section>;
+function MeterFields({meters,setMeters,full=false,company}:{meters:Meter[];setMeters:(m:Meter[])=>void;full?:boolean;company?:Record<string,string>}){
+ const update=(i:number,patch:Partial<Meter>)=>setMeters(meters.map((m,n)=>n===i?{...m,...patch}:m));
+ return <section className="space-y-3">
+  <h2 className="font-semibold">Compteurs — PDL / PCE</h2>
+  {meters.map((m,i)=><div key={i} data-meter={'Compteur '+(i+1)+' · '} className="grid gap-3 rounded-xl border border-navy-100 bg-navy-50 p-4 sm:grid-cols-2 lg:grid-cols-3">
+   <div className="col-span-full flex flex-wrap items-center justify-between gap-2 text-sm">
+    <strong>Compteur {i+1}</strong>
+    {meters.length>1&&<button type="button" onClick={()=>setMeters(meters.filter((_,n)=>n!==i))} className="text-xs text-red-700">Retirer le compteur {i+1}</button>}
+   </div>
+   <label className="text-sm">Énergie
+    <select className={inputClass} value={m.energy_type} onChange={e=>update(i,{energy_type:e.target.value as Meter['energy_type']})}>
+     <option value="electricite">Électricité</option><option value="gaz">Gaz</option>
+    </select>
+   </label>
+   <Field name={'identifier_'+i} label={(m.energy_type==='electricite'?'PDL':'PCE')+' (14 chiffres) *'} required inputMode="numeric" pattern="[0-9]{14}" value={m.identifier} onChange={e=>update(i,{identifier:e.target.value.replace(/\s/g,'')})}/>
+   {full&&<>
+    <Field label="Fin du contrat actuel *" type="date" required value={m.contract_expiry} onChange={e=>update(i,{contract_expiry:e.target.value})}/>
+    {company?.company_address&&company.company_city&&company.company_postal_code&&<button type="button" className="col-span-full text-left text-sm font-medium text-star-700" onClick={()=>update(i,{address:company.company_address,postal_code:company.company_postal_code,city:company.company_city})}>Utiliser l’adresse du siège</button>}
+    <Field label="Adresse du compteur *" required value={m.address} onChange={e=>update(i,{address:e.target.value})}/>
+    <Field label="Code postal *" pattern="[0-9]{5}" inputMode="numeric" required value={m.postal_code} onChange={e=>update(i,{postal_code:e.target.value})}/>
+    <Field label="Ville *" required value={m.city} onChange={e=>update(i,{city:e.target.value})}/>
+   </>}
+  </div>)}
+  <button type="button" className="rounded-lg border border-navy-200 px-3 py-2 text-sm" onClick={()=>setMeters([...meters,emptyMeter()])}>+ Ajouter un compteur</button>
+ </section>;
 }
 async function uploadFiles(prospectId:string,files:File[],type:'Facture'|'ACD'|'Contrat'|'Offre'){
  const db=createClient();
@@ -29,28 +51,139 @@ async function uploadFiles(prospectId:string,files:File[],type:'Facture'|'ACD'|'
   if(insertError){await db.storage.from(BUCKET_PIECES).remove([path]);throw new Error(insertError.message);}
  }
 }
-export function OpportunityForm({dossier,base='/partenaires'}:{dossier?:Dossier;base?:string}){
- const router=useRouter();const [id]=useState(()=>dossier?.id??crypto.randomUUID());
- const [values,setValues]=useState<Record<string,string>>(()=>Object.fromEntries(Object.entries(dossier?.details??{}).filter(([,v])=>typeof v==='string')) as Record<string,string>);
- const [meters,setMeters]=useState<Meter[]>(dossier?.details.meters?.length?dossier.details.meters:[emptyMeter()]);
+function draftValues(dossier?:Dossier):Record<string,string>{
+ const fields=Object.fromEntries(Object.entries(dossier?.details??{}).filter(([,v])=>typeof v==='string')) as Record<string,string>;
+ // Older drafts kept the signatory under the prospect field names.
+ return {
+  ...fields,
+  raison_sociale:fields.raison_sociale||dossier?.company_name||'',
+  siret:fields.siret||dossier?.siret||'',
+  company_postal_code:fields.company_postal_code??fields.code_postal??'',
+  signatory_first_name:fields.signatory_first_name??fields.prenom??'',
+  signatory_last_name:fields.signatory_last_name??fields.nom??'',
+  signatory_email:fields.signatory_email??fields.mail??'',
+  signatory_phone:fields.signatory_phone??fields.tel_mobile??fields.tel_fixe??'',
+ };
+}
+
+const companyFields=[
+ ['raison_sociale','Raison sociale'],['company_address','Adresse du siège'],
+ ['company_postal_code','Code postal du siège'],['company_city','Ville du siège']
+];
+const contactFields=[
+ ['signatory_first_name','Prénom'],['signatory_last_name','Nom'],['signatory_email','E-mail'],
+ ['signatory_phone','Téléphone'],['signatory_role','Fonction du signataire']
+];
+
+export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossier?:Dossier;base?:string;invoices?:string[]}){
+ const router=useRouter();
+ const [id]=useState(()=>dossier?.id??crypto.randomUUID());
+ const [values,setValues]=useState(()=>draftValues(dossier));
+ const [meters,setMeters]=useState<Meter[]>(()=>dossier?.details.meters?.length
+  ?dossier.details.meters.map(m=>({...emptyMeter(),...m})):[emptyMeter()]);
  const [busy,setBusy]=useState(false),[lookup,setLookup]=useState(false),[status,setStatus]=useState('');
- const [created,setCreated]=useState<Dossier|undefined>(dossier);const [uploaded,setUploaded]=useState(false);
+ const [prospect,setProspect]=useState(dossier?.prospect_id);
+ const [attached,setAttached]=useState(invoices);
+ const [fileKey,setFileKey]=useState(0);
  const set=(name:string,value:string)=>setValues(v=>({...v,[name]:value}));
- async function search(){setLookup(true);setStatus('');try{const r=await fetch(`/api/partenaires/entreprise?siret=${values.siret??''}`);const data=await r.json();if(!r.ok)throw new Error(data.error);setValues(v=>({...v,...data}));}catch(e){setStatus((e as Error).message);}finally{setLookup(false);}}
- async function submit(e:React.FormEvent<HTMLFormElement>,acd=false){
-  e.preventDefault();const form=e.currentTarget;setBusy(true);setStatus('');
+ async function search(){
+  setLookup(true);setStatus('');
   try{
-   const files=(new FormData(form).getAll('factures') as File[]).filter(f=>f.size>0);
-   if(acd&&!created&&!files.length)throw new Error('Ajoutez au moins une facture.');
-   const data={...values,signatory_capacity:values.signatory_capacity||'representant_legal',meters};
-   let current=created;
-   if(!current){await command('draft',id,data);const db=createClient();const result=await db.from('partner_dossiers').select('*').eq('id',id).single();if(result.error)throw result.error;current=result.data;setCreated(current);}
-   if(acd&&!uploaded&&files.length){await uploadFiles(current.prospect_id,files,'Facture');setUploaded(true);}
-   if(acd){const result=await command('submit',id,data);router.push(`${base}/dossiers/${id}${result.email?.failed?'?alerte=email':''}`);router.refresh();}else{router.push(`${base}/dossiers/${id}`);router.refresh();}
-  }catch(e){setStatus((e as Error).message);}finally{setBusy(false);}
+   const r=await fetch('/api/partenaires/entreprise?siret='+values.siret);
+   const data=await r.json();if(!r.ok)throw new Error(data.error);
+   setValues(v=>({...v,...data}));
+  }catch(e){setStatus((e as Error).message);}finally{setLookup(false);}
  }
- const fields=[['raison_sociale','Raison sociale *'],['siren','SIREN'],['naf','Code NAF'],['code_postal','Code postal'],['segment','Segment'],['nom','Nom'],['prenom','Prénom'],['mail','Email'],['tel_mobile','Téléphone mobile'],['tel_fixe','Téléphone fixe']];
- return <form onSubmit={e=>submit(e,(e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-acd')==='1')} className="space-y-6 rounded-2xl border border-navy-100 bg-white p-6"><div className="flex items-end gap-3"><div className="flex-1"><Field label="SIRET *" required pattern="[0-9]{14}" maxLength={14} value={values.siret??''} onChange={e=>set('siret',e.target.value.replace(/\D/g,''))}/></div><button type="button" disabled={lookup} className={buttonClass} onClick={search}>{lookup?'Recherche…':'Rechercher'}</button></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{fields.map(([name,label])=><Field key={name} name={name} label={label} required type={name==='signatory_email'?'email':'text'} pattern={name==='company_postal_code'?'[0-9]{5}':undefined} value={values[name]??''} onChange={e=>set(name,e.target.value)}/>)}<label className="text-sm">Qualité du signataire<select className={inputClass} value={values.signatory_capacity??'representant_legal'} onChange={e=>set('signatory_capacity',e.target.value)}><option value="representant_legal">Représentant légal</option><option value="mandataire">Mandataire</option></select></label></div><MeterFields full meters={meters} setMeters={setMeters}/><Field label="Facture(s) — PDF, JPG, PNG, 10 Mo par fichier" type="file" name="factures" multiple accept="application/pdf,image/png,image/jpeg" required={!created} onChange={()=>setUploaded(false)}/><label className="block text-sm">Commentaire<textarea className={inputClass} value={values.notes??''} onChange={e=>set('notes',e.target.value)}/></label><Feedback text={status}/><div className="flex flex-col gap-3 sm:flex-row sm:justify-end"><button type="submit" formNoValidate disabled={busy} className={buttonClass}>Créer une opportunité</button><button type="submit" data-acd="1" disabled={busy} className="rounded-lg border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-800 disabled:opacity-50">Demande d’ACD</button></div></form>;
+
+ async function submit(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  if(busy||lookup)return;
+  const form=e.currentTarget;
+  const acd=(e.nativeEvent as SubmitEvent).submitter?.getAttribute('data-acd')==='1';
+  const fileInput=form.elements.namedItem('factures') as HTMLInputElement;
+  const files=Array.from(fileInput.files??[]);
+  const invalid=Array.from(form.querySelectorAll('input[required]')).filter((el):el is HTMLInputElement=>
+   el instanceof HTMLInputElement&&(acd||el.name==='raison_sociale'||el.name==='siret')&&(!el.value.trim()||!el.validity.valid));
+  if(invalid.length){
+   const labels=invalid.map(el=>(el.closest('[data-meter]')?.getAttribute('data-meter')||'')+
+     (el.labels?.[0]?.textContent?.replace(' *','')||el.name));
+   setStatus('À compléter ou corriger pour '+(acd?'la demande d’ACD':'le brouillon')+' · '+labels.join(', ')+'.');
+   invalid[0].focus();
+   invalid[0].setCustomValidity('Champ obligatoire ou format incorrect.');
+   invalid[0].reportValidity();
+   invalid[0].setCustomValidity('');
+   return;
+  }
+  if(files.some(f=>!f.size||f.size>TAILLE_MAX||!mimeAutorise(f.type))){
+   setStatus('Vérifiez les factures. Chaque fichier doit être un PDF, JPG ou PNG non vide de 10 Mo maximum.');return;
+  }
+  setBusy(true);setStatus('');
+  try{
+   const clean=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v.trim()]));
+   const data={...clean,siren:clean.siret.slice(0,9),signatory_capacity:clean.signatory_capacity||'representant_legal',
+    meters:meters.map(m=>({...m,address:m.address?.trim(),city:m.city?.trim()}))};
+   let pid=prospect;
+   if(!pid||!acd){
+    await command('draft',id,data);
+    if(!pid){
+     const result=await createClient().from('partner_dossiers').select('prospect_id').eq('id',id).single();
+     if(result.error)throw result.error;
+     pid=result.data.prospect_id;setProspect(pid);
+    }
+   }
+   for(const file of files){
+    try{
+     await uploadFiles(pid,[file],'Facture');
+     setAttached(list=>[...list,file.name]);
+    }catch{
+     setFileKey(k=>k+1);
+     throw new Error('Brouillon conservé. Ajout impossible pour '+file.name+'. Sélectionnez à nouveau les factures qui ne figurent pas dans la liste des pièces jointes.');
+    }
+   }
+   setFileKey(k=>k+1);
+   const result=acd?await command('submit',id,data):null;
+   setStatus(acd?'Demande transmise à l’ADV.':'Brouillon enregistré. Vous pouvez le compléter avant de demander l’ACD.');
+   const url=base+'/dossiers/'+id+(result?.email?.failed?'?alerte=email':'');
+   if(!dossier||acd)router.replace(url);
+   router.refresh();
+  }catch(e){setStatus((e as Error).message); }finally{setBusy(false);}
+ }
+ function field([name,label]:string[]){
+  const postal=name==='company_postal_code';
+  return <Field key={name} name={name} label={label+' *'} required
+   type={name==='signatory_email'?'email':name==='signatory_phone'?'tel':'text'}
+   inputMode={postal?'numeric':undefined} pattern={postal?'[0-9]{5}':name==='signatory_email'?'.+@.+[.].+':undefined}
+   placeholder={name==='signatory_role'?'Gérant, présidente…':undefined}
+   value={values[name]??''} onChange={e=>set(name,e.target.value)}/>;
+ }
+ return <form noValidate onSubmit={submit} className="space-y-5 rounded-2xl border border-navy-100 bg-white p-4 sm:p-6">
+  <h2 className="font-semibold">{dossier?'Compléter le brouillon':'Préparer la demande d’ACD'}</h2>
+  <p className="text-sm text-navy-700">Le SIRET et la raison sociale suffisent pour enregistrer un brouillon. Pour transmettre la demande à l’ADV, complétez les champs marqués * et joignez une facture.</p>
+  <fieldset disabled={busy||lookup} className="min-w-0 space-y-5">
+   <div className="flex flex-wrap items-end gap-3">
+    <div className="min-w-36 flex-1"><Field name="siret" label="SIRET (14 chiffres) *" inputMode="numeric" required pattern="[0-9]{14}" value={values.siret} onChange={e=>set('siret',e.target.value.replace(/\s/g,''))}/></div>
+    <button type="button" className={buttonClass} onClick={search}>{lookup?'Recherche…':'Rechercher'}</button>
+   </div>
+   <div className="grid gap-4 sm:grid-cols-2">{companyFields.map(field)}</div>
+   <h3 className="font-semibold">Signataire</h3>
+   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{contactFields.map(field)}
+    <label className="text-sm">Qualité du signataire *
+     <select className={inputClass} value={values.signatory_capacity||'representant_legal'} onChange={e=>set('signatory_capacity',e.target.value)}>
+      <option value="representant_legal">Représentant légal</option><option value="mandataire">Mandataire</option>
+     </select>
+    </label>
+   </div>
+   <MeterFields full meters={meters} setMeters={setMeters} company={values}/>
+   {attached.length>0&&<p className="break-all text-sm text-emerald-800">Factures jointes · {attached.join(', ')}</p>}
+   <Field key={fileKey} label={attached.length?'Ajouter une autre facture':'Facture (PDF, JPG ou PNG, 10 Mo maximum) *'} type="file" name="factures" multiple accept="application/pdf,image/png,image/jpeg" required={!attached.length}/>
+   <label className="block text-sm">Commentaire<textarea className={inputClass} value={values.notes??''} onChange={e=>set('notes',e.target.value)}/></label>
+  </fieldset>
+  <Feedback text={status}/>
+  <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
+   <button type="submit" disabled={busy||lookup} className="rounded-lg border border-navy-200 bg-white px-4 py-2 text-sm font-semibold text-navy-800 disabled:opacity-50">Enregistrer le brouillon</button>
+   <button type="submit" data-acd="1" disabled={busy||lookup} className={buttonClass}>{busy?'Enregistrement…':'Demander l’envoi de l’ACD'}</button>
+  </div>
+ </form>;
 }
 export function QuoteForm({dossier,base='/partenaires'}:{dossier:Dossier;base?:string}){
  const router=useRouter();const [meters,setMeters]=useState<Meter[]>(dossier.details.meters?.length?dossier.details.meters:[emptyMeter()]);
