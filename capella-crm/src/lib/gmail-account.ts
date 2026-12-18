@@ -8,22 +8,25 @@ export type GmailPurpose = "read" | "send";
 export async function getGmailAccountForProfile(
   profileId: string,
   purpose: GmailPurpose = "read",
+  ovhOnly = false,
 ): Promise<EmailAccount | null> {
   const admin = createAdminClient();
 
   // Une boîte personnelle du profil est toujours prioritaire.
-  const { data: personal, error: personalError } = await admin
+  const personalQuery = admin
     .from("email_accounts")
     .select("*")
     .eq("owner_profile_id", profileId)
     .eq("is_shared", false)
-    .eq("is_active", true)
+    .eq("is_active", true);
+  if(ovhOnly)personalQuery.eq("provider","ovh");
+  const { data: personal, error: personalError } = await personalQuery
     .order("selected_at",{ascending:false,nullsFirst:false})
     .order("connected_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (personalError) throw new Error(`Lecture de la boîte mail personnelle impossible : ${personalError.message}`);
-  if (personal) return personal as EmailAccount;
+  if (personal || ovhOnly) return personal as EmailAccount | null;
 
   // Si le profil est propriétaire d'une boîte partagée, il peut également l'utiliser.
   const { data: ownedShared, error: sharedOwnerError } = await admin

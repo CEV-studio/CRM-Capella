@@ -58,6 +58,14 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    const route=(path,method="GET")=>fetch(base+path,{method,redirect:"manual",headers:{cookie:cookie.name+"="+cookie.value}});
    const permissions=profile.permissions;
    profile.permissions=["email","terrain"];
+   for(const role of ["crm","terrain"]){
+     profile.permissions=[role];
+     const result=await fetch(base+"/api/ovh/connect",{method:"POST",headers:{cookie:cookie.name+"="+cookie.value,origin:base},body:new URLSearchParams({address:"invalid@example.test",password:"fixture"})});
+     assert.equal(result.status,400);
+     assert.match((await result.json()).error,/smart-electricite/);
+     assert.equal((await route("/api/ovh/connect","POST")).status,403);
+   }
+   profile.permissions=["email","terrain"];
    const start=await route("/api/outlook/connect");
    const authorize=new URL(start.headers.get("location"));
    assert.equal(authorize.host,"login.microsoftonline.com");

@@ -50,7 +50,7 @@ export type FormSubmission = { id:string; source:string; external_id:string; sub
 export type ImportRun = { id:string; kind:string; source_name:string; mode:"dry-run"|"apply"; status:"started"|"completed"|"failed"; stats:Record<string,unknown>; error:string|null; created_by:string|null; created_at:string; completed_at:string|null };
 
 export type EmailAccount = {
-  provider:"gmail"|"outlook"; microsoft_user_id:string|null; connection_version:string;
+  provider:"gmail"|"outlook"|"ovh"; ovh_cursor:Record<string,{path:string;validity:string;last:number;first:number}>|null; microsoft_user_id:string|null; connection_version:string;
   selected_at:string|null; checked_at:string|null; disconnected_at:string|null;
   connection_error:"reauth"|"configuration"|"temporary"|null;
   id:string; email:string; display_name:string|null; refresh_token_enc:string; scope:string; is_active:boolean;
@@ -69,7 +69,8 @@ export type EmailSignature = {
   created_by:string|null; created_at:string; updated_at:string;
 };
 export type EmailMessage = {
-  id:string; prospect_id:string; email_account_id:string|null; gmail_message_id:string; gmail_thread_id:string|null;
+  imap_ref:{path:string;validity:string;uid:number}|null;
+  id:string; prospect_id:string|null; affaire_id:string|null; email_account_id:string|null; gmail_message_id:string; gmail_thread_id:string|null;
   header_message_id:string|null; direction:"incoming"|"outgoing"; from_email:string|null; to_emails:string[]; cc_emails:string[];
   subject:string|null; body_text:string|null; body_html:string|null; snippet:string|null; sent_at:string|null;
   template_id:string|null; triggered_by:string|null; attachments:Array<{filename?:string;mimeType?:string;size?:number}>; created_at:string;
@@ -96,7 +97,7 @@ export type EmailAccountInsert = Partial<Writable<EmailAccount,"id"|"created_at"
 export type EmailAccountMemberInsert = Partial<EmailAccountMember> & { email_account_id:string; profile_id:string };
 export type EmailTemplateInsert = Partial<Writable<EmailTemplate,"id"|"created_at"|"updated_at">> & { name:string };
 export type EmailSignatureInsert = Partial<Writable<EmailSignature,"id"|"created_at"|"updated_at">>;
-export type EmailMessageInsert = Partial<Writable<EmailMessage,"id"|"created_at">> & { prospect_id:string; gmail_message_id:string; direction:"incoming"|"outgoing" };
+export type EmailMessageInsert = Partial<Writable<EmailMessage,"id"|"created_at">> & { prospect_id:string|null; gmail_message_id:string; direction:"incoming"|"outgoing" };
 export type CalendarAccountInsert = Partial<Writable<CalendarAccount,"id"|"updated_at">> & { profile_id:string; email:string; refresh_token_enc:string; scope:string };
 export type CalendarEventInsert = Partial<Writable<CalendarEvent,"id"|"created_at"|"updated_at">> & { prospect_id:string; profile_id:string; google_event_id:string; title:string; start_at:string; end_at:string };
 
@@ -200,6 +201,8 @@ export interface Database {
     };
     Views:Record<never,never>;
     Functions:{
+      ovh_mail_matches:{Args:{p_addresses:string[]};Returns:{address:string;target:string}[]};
+      ovh_connection_allowed:{Args:{p_profile:string};Returns:boolean};
       atlas_visit:{Args:{p_emails:string[];p_prospect:string|null;p_day:string;p_outcome:string;p_note:string;p_action:string;p_due:string|null};Returns:number};
       atlas_create_product:{Args:{p_label:string;p_kind:string;p_supplier:string;p_gross:number;p_centre:number};Returns:string};
       set_profile_labels:{Args:{p_id:string;p_labels:string[]};Returns:undefined};

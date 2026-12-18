@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { syncOvh } from "@/lib/ovh-mail";
 import { syncOutlook } from "@/lib/outlook";
 import { decryptRefreshToken } from "@/lib/gmail";
 import { getGmailAccountForProfile } from "@/lib/gmail-account";
@@ -178,6 +179,7 @@ export async function syncProspectEmailsFast(
   const account = await getGmailAccountForProfile(profileId, "read");
   if (!account) return { newCount: 0, total: 0 };
 
+  if (account.provider === "ovh") return syncOvh(account,"recent",prospectEmail);
   if (account.provider === "outlook") return syncOutlook(account, prospectId, prospectEmail);
   const accessToken = await getAccessToken(decryptRefreshToken(account.refresh_token_enc));
   const q = `{from:${prospectEmail} to:${prospectEmail}}`;

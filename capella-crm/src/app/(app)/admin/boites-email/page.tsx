@@ -26,26 +26,26 @@ export default async function BoitesEmailPage({searchParams}:{searchParams:Promi
     outlookSettings(),
   ]);
   const all = accountsResult.data ?? [];
-  const profiles = (profilesResult.data ?? []).filter(p=>hasAnyPermission(p,["email","administration"]));
+  const profiles = (profilesResult.data ?? []).filter(p=>hasAnyPermission(p,["email","administration","crm","terrain"]));
   const members = membersResult.data ?? [];
   const profileById = new Map((profilesResult.data ?? []).map(p=>[p.id,p]));
   const accountById = new Map(all.map(box=>[box.id,box]));
   const personal = all.filter(box=>!box.is_shared);
   const accounts = all.filter(box=>box.is_shared);
-  const microsoft = all.filter(box=>box.provider==="outlook");
-  const attention = microsoft.filter(box=>box.is_active && (box.connection_error || !config)).length;
-  const active = microsoft.filter(box=>box.is_active).length - attention;
-  const missing = profiles.filter(p=>!personal.some(box=>box.provider==="outlook" && box.is_active && box.owner_profile_id===p.id));
+  const tracked = all.filter(box=>box.provider==="outlook"||box.provider==="ovh");
+  const attention = tracked.filter(box=>box.is_active && (box.connection_error || (box.provider==="outlook"&&!config))).length;
+  const active = tracked.filter(box=>box.is_active).length - attention;
+  const missing = profiles.filter(p=>hasAnyPermission(p,["crm","terrain"])&&!personal.some(box=>box.provider==="ovh" && box.is_active && box.owner_profile_id===p.id));
   const configured = !!config;
   return <main className="mx-auto w-full max-w-5xl px-5 py-7">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="font-display text-2xl font-bold text-navy-800">Connexions Outlook</h1>
+      <h1 className="font-display text-2xl font-bold text-navy-800">Connexions e-mail</h1>
       <a className="text-sm font-semibold text-star-600 underline" href="/email?vue=comptes">Mes adresses</a>
     </div>
     <p className="mt-1 text-sm text-grey-brand">Accès des boîtes à Atlas · heures de Paris. Vérification à la connexion, à l’usage ou à la demande.</p>
     <Notice code={query.outlook}/>
-    <details className={panel} open={!configured}>
-      <summary className="cursor-pointer font-semibold text-navy-800">Microsoft 365 · {configured?"Configuration enregistrée":"Activer Outlook"}</summary>
+    <details className={panel} open={false}>
+      <summary className="cursor-pointer font-semibold text-navy-800">Ancienne intégration Microsoft 365 · {configured?"Configuration enregistrée":"Activer Outlook"}</summary>
       <div className="mt-4 space-y-3 text-sm">
         <p>Dans <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer" className="font-semibold underline">Microsoft Entra</a>, créez ou ouvrez l’application Atlas. Ajoutez cette URL de redirection Web.</p>
         <code className="block break-all rounded-lg bg-navy-50 p-3">{redirect}</code>
@@ -62,16 +62,16 @@ export default async function BoitesEmailPage({searchParams}:{searchParams:Promi
     {accountsResult.error || profilesResult.error || membersResult.error || eventsResult.error ?
       <p className={panel} role="alert">Impossible de charger le suivi des boîtes. Actualisez la page.</p> : <>
     <div className="mt-5 grid gap-3 sm:grid-cols-3">
-      {[[active,"Boîtes connectées"],[attention,"Accès à vérifier"],[microsoft.length-active-attention,"Boîtes déconnectées"]].map(([n,label])=>
+      {[[active,"Boîtes connectées"],[attention,"Accès à vérifier"],[tracked.length-active-attention,"Boîtes déconnectées"]].map(([n,label])=>
         <div className="rounded-xl border border-navy-100 bg-white p-4" key={label}><strong className="text-2xl text-navy-800">{n}</strong><p className="text-sm text-grey-brand">{label}</p></div>)}
     </div>
     <details className={panel}>
-      <summary className="cursor-pointer font-semibold text-navy-800">Utilisateurs sans Outlook personnel · {missing.length}</summary>
+      <summary className="cursor-pointer font-semibold text-navy-800">Utilisateurs sans boîte OVH · {missing.length}</summary>
       <ul className="mt-3 space-y-1 text-sm">{missing.map(p=><li className="break-all" key={p.id}>{p.full_name} · {p.email}</li>)}</ul>
     </details>
     <section className={panel}>
       <h2 className="font-semibold text-navy-800">Adresses personnelles</h2>
-      <p className="mt-1 text-sm text-grey-brand">Chaque titulaire autorise sa propre boîte dans Messagerie → Gérer mes adresses.</p>
+      <p className="mt-1 text-sm text-grey-brand">Chaque commercial connecte sa boîte @smart-electricite.fr depuis Messagerie → Gérer mes adresses, sans intervention de l’administration.</p>
       {personal.map(box=><div key={box.id} className="mt-4 border-t border-navy-100 pt-4">
         <p className="mb-1 text-sm text-grey-brand">{profileById.get(box.owner_profile_id || "")?.full_name || "Sans titulaire"}</p>
         <MailboxStatus box={box} admin configured={configured}/>
@@ -85,7 +85,7 @@ export default async function BoitesEmailPage({searchParams}:{searchParams:Promi
     <div className="mt-5 space-y-5">
       {accounts.map((account) => {
         const accountMembers = members.filter(member => member.email_account_id === account.id);
-        const availableProfiles = profiles.filter(profile => !accountMembers.some(member=>member.profile_id===profile.id));
+        const availableProfiles = profiles.filter(profile => hasAnyPermission(profile,["email","administration"]) && !accountMembers.some(member=>member.profile_id===profile.id));
         return (<section key={account.id} className="rounded-xl border border-navy-100 bg-white p-5">
           <MailboxStatus box={account} admin configured={configured}/>
               {accountMembers.length ? (
@@ -133,7 +133,7 @@ export default async function BoitesEmailPage({searchParams}:{searchParams:Promi
 
     </div>
     <section className={panel}>
-      <h2 className="font-semibold text-navy-800">Historique des connexions Outlook</h2>
+      <h2 className="font-semibold text-navy-800">Historique des connexions OVH et Outlook</h2>
       {!eventsResult.data?.length && <p className="mt-2 text-sm text-grey-brand">Aucun événement enregistré.</p>}
       {eventsResult.data?.map(e=><div key={e.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-navy-100 pt-3 text-sm">
         <span className="break-all">{accountById.get(e.account_id)?.email}</span><strong>{eventText[e.event]}</strong>

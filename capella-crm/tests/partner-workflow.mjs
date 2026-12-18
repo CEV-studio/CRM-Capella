@@ -71,6 +71,44 @@ assert.equal((await db.query('select event from atlas_mail_events')).rows.length
 await rejects(()=>db.query('select secret_enc from atlas_microsoft_settings'),'Microsoft app secret');
 await rejects(()=>db.query('select refresh_token_enc from email_accounts'),'mail secrets even for admin browser');
 await db.exec("reset role");
+// L'accès OVH est personnel, même si le commercial n'a pas le droit Messagerie historique.
+await db.exec(`begin;
+  update profiles set permissions=array['crm'] where id='${commercial}';
+  insert into public.email_accounts(email,provider,owner_profile_id,scope,refresh_token_enc) values
+    ('mock@smart-electricite.fr','ovh','${commercial}','imap smtp','encrypted');
+  insert into public.email_messages(email_account_id,prospect_id,gmail_message_id,direction,subject)
+    select id,null,'ovh:1','incoming','Message privé' from email_accounts where provider='ovh';
+  insert into public.prospects(raison_sociale,assigned_to,created_by,mail) values
+    ('Unique','${commercial}','${commercial}',' One@Demo.Example '),
+    ('Double A','${commercial}','${commercial}','both@demo.example'),
+    ('Double B','${commercial}','${commercial}','both@demo.example'),
+    ('Hors périmètre','${admin}','${admin}','external@demo.example');
+  insert into public.affaires(raison_sociale,commercial_id,created_by,mail) values
+    ('Client indépendant','${commercial}','${commercial}','client@demo.example');
+  insert into public.affaires(raison_sociale,commercial_id,created_by,mail,prospect_id)
+    select 'Contrat','${commercial}','${commercial}','one@demo.example',id from prospects where raison_sociale='Unique';`);
+for(let i=0;i<6;i++)assert.equal((await db.query('select public.ovh_connection_allowed($1) as ok',[commercial])).rows[0].ok,i<5);
+await asUser(commercial);
+const matches=(await db.query("select * from public.ovh_mail_matches(array['one@demo.example','both@demo.example','client@demo.example','external@demo.example']) order by address")).rows;
+assert.deepEqual(matches.map(m=>m.address),['client@demo.example','one@demo.example']);
+assert.ok(matches[0].target.startsWith('affaire-'));
+assert.ok(!matches[1].target.startsWith('affaire-'));
+for(const perms of ['crm','terrain']){
+  await db.exec(`reset role;select set_config('request.jwt.claim.sub','${admin}',false);update profiles set permissions=array['${perms}'] where id='${commercial}';`);
+  await asUser(commercial);
+  assert.equal((await db.query("select email from public.email_accounts where provider='ovh'")).rows.length,1);
+  assert.equal((await db.query("select subject from public.email_messages where gmail_message_id='ovh:1'")).rows.length,1);
+}
+await asUser(admin);
+assert.equal((await db.query("select email from email_accounts where provider='ovh'")).rows.length,1);
+assert.equal((await db.query("select e.id from atlas_mail_events e join email_accounts a on a.id=e.account_id where a.provider='ovh' and e.event='connected'")).rows.length,1);
+assert.equal((await db.query("select subject from email_messages where gmail_message_id='ovh:1'")).rows.length,0);
+await db.exec(`reset role;update profiles set permissions=array['email'] where id='${a}';`);
+await asUser(a);
+assert.equal((await db.query("select subject from email_messages where gmail_message_id='ovh:1'")).rows.length,0);
+await db.exec("rollback; reset role");
+console.log('PASS OVH · droits Vente et Terrain, isolation admin, doublons, clients et contrats liés');
+
 const did='20000000-0000-4000-8000-000000000001';
 await db.exec('grant all on storage.objects to authenticated');
 async function uploadInvoice(key,owner){

@@ -3,7 +3,7 @@ import {usePathname} from 'next/navigation';
 import {useRef,type ReactNode} from 'react';
 import {ArrowLeft,Phone,Mail,CalendarClock,FileText,ArrowRight,LockKeyhole,History} from 'lucide-react';
 import {Art,Jump,dateFR} from './ui';
-type Sheet={name:string;person:string;phone:string;mail:string;refCode:string;stage:string;group:number;next:string;due:string;energy:string;volume:number;expiry:string;notes:string;files:{id:string;name:string}[];back:string;expanded?:boolean;children:ReactNode;action?:ReactNode};
+type Sheet={mailTarget:string;name:string;person:string;phone:string;mail:string;refCode:string;stage:string;group:number;next:string;due:string;energy:string;volume:number;expiry:string;notes:string;files:{id:string;name:string}[];back:string;expanded?:boolean;children:ReactNode;action?:ReactNode};
 export function RecordSheet(s:Sheet){
  const field=usePathname()==='/prospection/terrain';
  const ref=useRef<HTMLDetailsElement>(null);
@@ -14,7 +14,7 @@ export function RecordSheet(s:Sheet){
  <div className="recordgrid"><div className="stack">
  <section className="panel padded"><h3>{s.person||'Contact'}</h3><p>{s.phone}<br/>{s.mail}</p><div className="row ctas">
  {s.phone&&<button className="secondary" onClick={()=>location.assign('tel:'+s.phone.replace(/[^+0-9]/g,''))}><Phone size={16}/>Appeler</button>}
- {s.mail&&<button className="secondary" onClick={()=>location.assign('mailto:'+encodeURIComponent(s.mail))}><Mail size={16}/>Écrire</button>}
+ {s.mail&&<Jump css="secondary" to={'/popup/email/'+s.mailTarget}><Mail size={16}/>Écrire et voir les échanges</Jump>}
  <button className="secondary" onClick={edit}><CalendarClock size={16}/>Prochaine action</button></div></section>
  <section className="panel padded"><h3>Contrat et énergie</h3><p>{s.energy} · {s.volume||'—'} MWh / an<br/>Échéance · {dateFR(s.expiry)}</p></section>
  <section className="panel padded"><h3>Pièces jointes</h3>{s.files.map(f=><a key={f.id} href={'/pieces/'+f.id} className="row history"><FileText size={16}/>{f.name}</a>)}<button className="textLink" onClick={edit}>Gérer les pièces</button></section>
