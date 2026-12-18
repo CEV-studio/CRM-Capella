@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { deliverNotifications } from "@/lib/partners/notifications";
+import { scheduleNotifications } from "@/lib/partners/notifications";
 import { requireProfile } from "@/lib/auth";
 import { hasAnyPermission } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -19,7 +19,7 @@ if(!hasAnyPermission(profile,['administration','adv'])) return NextResponse.json
 
   const {error}=await db.rpc("adv_acd_status",{p_id:requestId,p_status:body.status!});
   if(error)return NextResponse.json({error:error.message},{status:400});
-  await deliverNotifications(profile);
+  scheduleNotifications(profile);
   revalidatePath("/partenaires","layout");
   revalidatePath("/admin/acd");
   revalidatePath("/adv");

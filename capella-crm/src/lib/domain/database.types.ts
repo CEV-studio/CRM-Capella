@@ -118,9 +118,23 @@ export type BeSaleEntry = { id:string; owner_id:string; owner_name:string; agent
 
 export type AuditLogRow = { id:number; table_name:string; row_id:string; action:"INSERT"|"UPDATE"|"DELETE"; changed_by:string|null; before_data:Record<string,unknown>|null; after_data:Record<string,unknown>|null; created_at:string };
 
+export type AtlasLead=Pick<Prospect,'id'|'ref'|'raison_sociale'|'prenom'|'nom'|'mail'|'tel_mobile'|'tel_fixe'|'ville'|'pdl'|'pce'|'car_electricite'|'car_gaz'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'notes'|'updated_at'>;
+export type VisitItem={id:string;raison_sociale:string|null;mail:string|null;next_action:string|null;next_action_date:string|null;visits:number;open:boolean;outcome:string};
+export type VisitPage={total:number;active:number;fresh:number;due:number;late:number;matches:number;pages:number;page:number;statuses:string[];items:VisitItem[]};
+export type PipelinePacket={
+ requests:Pick<Database['public']['Tables']['acd_requests']['Row'],'id'|'prospect_id'|'requested_by'|'status'|'raison_sociale'|'company_city'|'submitted_at'|'siret'|'signatory_first_name'|'signatory_last_name'|'signatory_email'|'signatory_phone'|'notes'>[];
+ affaires:Pick<Database['public']['Tables']['affaires']['Row'],'id'|'prospect_id'|'commercial_id'|'ref'|'raison_sociale'|'nom'|'prenom'|'mail'|'telephone'|'type_energie'|'stage'|'car_mwh'|'date_relance'|'date_echeance'|'date_entree'|'date_signature'|'fournisseur'|'ko_reason'|'notes'|'siren'>[];
+ appointments:Pick<Database['public']['Tables']['calendar_events']['Row'],'prospect_id'|'start_at'|'kind'>[];
+ sleeping:Pick<Database['public']['Tables']['prospects']['Row'],'id'|'raison_sociale'|'prenom'|'nom'|'ref'|'ville'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'mail'|'tel_mobile'|'tel_fixe'|'created_at'>[];
+ leads:Pick<Database['public']['Tables']['prospects']['Row'],'id'|'ref'|'assigned_to'|'ville'|'car_electricite'|'car_gaz'|'pce'|'pdl'|'next_action'|'next_action_date'|'date_fin_contrat'>[];
+ files:Pick<Database['public']['Tables']['pieces_jointes']['Row'],'id'|'affaire_id'|'file_name'|'created_at'>[];
+};
 export interface Database {
   public: {
     Tables: {
+      atlas_health:Table<{day:string;area:string;metric:string;build:string;count:number;total_ms:number;max_ms:number;last_at:string}>;
+      atlas_devices:Table<{endpoint:string;profile_id:string;keys:{auth:string;p256dh:string};registered_at:string}>;
+      atlas_push_identity:Table<{singleton:boolean;public_key:string;private_key:string}>;
       partner_teams:Table<PartnerTeam>;
       audit_log:Table<AuditLogRow>;
       be_product_commissions:Table<{product_id:string; gross_cents:number; centre_cents:number; capella_cents:number; updated_at:string}>;
@@ -147,7 +161,7 @@ export interface Database {
       partner_dossiers:Table<Dossier>;
       partner_quotes:Table<Quote>;
       partner_messages:Table<{id:string;dossier_id:string;quote_id:string|null;author_id:string;kind:string;body:string;created_at:string}>;
-      crm_notifications:Table<{id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
+      crm_notifications:Table<{push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
       affaire_adv_checks:Table<{affaire_id:string;verification_calls:boolean;checked_by:string|null;updated_at:string}>;
       acd_request_meters:Table<{id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number}>;
       acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
@@ -188,6 +202,10 @@ export interface Database {
       has_permission:{Args:{p_permission:string};Returns:boolean};
       atlas_france_ledger:{Args:Record<never,never>;Returns:{affaires:Pick<Affaire,'commercial_id'|'apporteur_id'|'stage'|'date_signature'|'commission'|'raison_sociale'|'ref'>[];profils:Pick<Profile,'id'|'full_name'|'commission_rate'>[];apporteurs:Pick<Apporteur,'id'|'name'|'payment_status'|'commission_rate'|'is_active'>[]}};
       atlas_set_payment:{Args:{p_id:string;p_previous:string;p_status:string};Returns:undefined};
+      atlas_sample:{Args:{p_area:string;p_metric:string;p_build:string;p_ms:number};Returns:undefined};
+      atlas_roster:{Args:{p_group:number;p_page:number;p_search:string};Returns:{counts:number[];due:number;page:number;items:AtlasLead[]}};
+      atlas_pipeline:{Args:{p_scope:'adv'|'terrain'|'crm'};Returns:PipelinePacket};
+      atlas_visits_page:{Args:{p_page:number;p_status:string;p_search:string;p_contact:string|null;p_home:boolean};Returns:VisitPage};
       atlas_terrain_total:{Args:Record<never,never>;Returns:number};
       adv_directory:{Args:Record<never,never>;Returns:{id:string;full_name:string;commission_rate:number}[]};
       adv_save:{Args:{p_id:string;p_stage:string;p_commission:number;p_signature:string|null;p_relance:string|null;p_verification:boolean|null};Returns:undefined};

@@ -24,34 +24,13 @@ export async function pipelineData(adv=false,terrain=false){
  const me=await requireProfile();
  if(!hasAnyPermission(me,adv?['administration','adv']:terrain?['administration','terrain']:['administration','crm']))notFound();
  const db=await createClient();
- const [requests,affaires,people,appointments,sleeping,visited]=await Promise.all([
-  collect(i=>db.from('acd_requests').select('id,prospect_id,requested_by,status,raison_sociale,company_city,submitted_at,siret,signatory_first_name,signatory_last_name,signatory_email,signatory_phone,notes').order('submitted_at',{ascending:false}).order('id').range(i,i+499)),
-  collect(i=>{const r=db.from('affaires').select('id,prospect_id,commercial_id,ref,raison_sociale,nom,prenom,mail,telephone,type_energie,stage,car_mwh,date_relance,date_echeance,date_entree,date_signature,fournisseur,ko_reason,notes,siren').is('deleted_at',null).order('date_entree',{ascending:false}).order('id').range(i,i+499);return adv?r:r.eq('commercial_id',me.id)}),
-  adv?db.rpc('adv_directory'):Promise.resolve({data:[]}),
-  adv?[]:collect(i=>db.from('calendar_events').select('prospect_id,start_at,kind').eq('profile_id',me.id).eq('status','confirmed').gte('end_at',new Date().toISOString()).order('start_at').order('id').range(i,i+499)),
-  adv||terrain?[]:collect(i=>db.from('prospects').select('id,raison_sociale,prenom,nom,ref,ville,stage,next_action,next_action_date,date_fin_contrat,mail,tel_mobile,tel_fixe,created_at').eq('assigned_to',me.id).eq('stage','DDF trop éloignée').is('deleted_at',null).is('entered_conversion_at',null).order('id').range(i,i+499)),
-  !adv&&!terrain&&hasAnyPermission(me,['terrain','administration'])?ownVisits(me.id):new Set<string>()
+ const [pipeline,people]=await Promise.all([
+  db.rpc('atlas_pipeline',{p_scope:adv?'adv':terrain?'terrain':'crm'}),
+  adv?db.rpc('adv_directory'):Promise.resolve({data:[],error:null})
  ]);
+ if(pipeline.error||!pipeline.data||people.error)throw new Error('Lecture du pipeline impossible.');
+ const {requests,affaires,appointments,sleeping,leads,files}=pipeline.data;
  const owners=new Map((people.data||[]).map(u=>[u.id,u.full_name]));
- const ids=[...new Set([...requests.map(r=>r.prospect_id),...affaires.map(a=>a.prospect_id)].filter((id):id is string=>!!id))];
- const [leads,files]=await Promise.all([
-  (async()=>{
-   const leads=[];
-   for(let i=0;i<ids.length;i+=100){
-    const res=await db.from('prospects').select('id,ref,assigned_to,ville,car_electricite,car_gaz,pce,pdl,next_action,next_action_date,date_fin_contrat').in('id',ids.slice(i,i+100)).is('deleted_at',null);
-    if(res.error)throw new Error(res.error.message);leads.push(...res.data);
-   }
-   return leads;
-  })(),
-  (async()=>{
-   const files=[];
-   for(let i=0;i<affaires.length;i+=100){
-    const result=await collect(n=>db.from('pieces_jointes').select('id,affaire_id,file_name,created_at').eq('type','Offre').in('affaire_id',affaires.slice(i,i+100).map(a=>a.id)).order('created_at',{ascending:false}).order('id').range(n,n+499));
-    files.push(...result);
-   }
-   return files;
-  })()
- ]);
  const prospects=new Map(leads.map(p=>[p.id,p]));
  const acds=new Map([...requests].reverse().map(r=>[r.prospect_id,r]));
  const linked=new Set(affaires.map(a=>a.prospect_id));
@@ -92,9 +71,7 @@ export async function pipelineData(adv=false,terrain=false){
     rows.push({id:p.id,lead:p.id,name:p.raison_sociale||person||'Fiche à compléter',person,city:p.ville||'',owner:me.full_name,stage:p.stage,step:0,energy:'',mwh:0,date:p.next_action_date||'',hour:'',signed:'',expiry:p.date_fin_contrat||'',ref:p.ref||'',next:p.next_action||'Relancer',url:'/prospection/'+p.id,phone:p.tel_mobile||p.tel_fixe||'',mail:p.mail||'',identifier:'',notes:'',supplier:'',pdf:null,created:p.created_at,request:'',acdId:undefined});
   }
  }
- if(!adv&&!terrain&&hasAnyPermission(me,['terrain','administration'])){
-  return rows.filter(r=>!r.lead||!visited.has(r.lead)).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
- }
+
  return rows.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 }
 export type Deal=Awaited<ReturnType<typeof pipelineData>>[number];

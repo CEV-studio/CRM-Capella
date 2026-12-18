@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Supabase CLI local cache
 /supabase/.temp/
+
+# OCR assets copied at build time
+/public/atlas/ocr/

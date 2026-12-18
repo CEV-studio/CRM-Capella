@@ -1,5 +1,6 @@
 "use client";
 
+import {InvoicePhoto} from './atlas/invoice-photo';
 import { useActionState, useRef, useState } from "react";
 import { ajouterPiece, supprimerPiece } from "@/app/(app)/pieces/actions";
 import type { ActionResult } from "@/lib/action-result";
@@ -70,6 +71,7 @@ function SectionUpload({ titre, type, scope, parentId, pieces, heritees }: {
         </label>
         <span className="min-w-0 flex-1 truncate text-[10px] text-grey-brand" title={fichiers.join(", ")}>{libelleSelection}</span>
         <button type="submit" disabled={enCours || fichiers.length === 0} className="inline-flex h-8 items-center rounded-lg bg-star-500 px-2.5 text-[11px] font-semibold text-white hover:bg-star-600 disabled:opacity-50">{enCours ? "…" : "Ajouter"}</button>
+        {type==='Facture'&&<InvoicePhoto field="fichiers"/>}
         {etat ? <span className="w-full rounded px-2 py-1 text-[10px] text-navy-800" style={{ backgroundColor: etat.ok ? "var(--color-status-signe)" : "var(--color-status-perdu)" }}>{etat.message}</span> : null}
       </form>
     </div>

@@ -1,9 +1,9 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useRef,useState,useEffect,useTransition} from 'react';
 import {useRouter} from 'next/navigation';
 import {ArrowRight,ArrowLeft,UserRound,ArrowUpRight,Kanban,ChevronLeft,ChevronRight,Phone,PhoneCall,FileText,CalendarClock,CalendarDays,Plus,Mail,X,Flame,Zap} from 'lucide-react';
 import type {Prospect} from '@/lib/domain/database.types';
-import {Art,Jump,Empty,Modal,SearchBox,norm,dateFR} from './ui';
+import {Art,Jump,Empty,Modal,SearchBox,dateFR} from './ui';
 import {qualify} from './qualify';
 type Lead=Pick<Prospect,'id'|'ref'|'raison_sociale'|'prenom'|'nom'|'mail'|'tel_mobile'|'tel_fixe'|'ville'|'pdl'|'pce'|'car_electricite'|'car_gaz'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'notes'|'updated_at'>;
 const name=(d:Lead)=>d.raison_sociale||person(d)||d.mail||d.ref||'Fiche à compléter';
@@ -12,40 +12,52 @@ const phone=(d:Lead)=>d.tel_mobile||d.tel_fixe||'';
 const category=(d:Lead)=>d.stage==='NRP'?3:d.stage==='Demande de facture'?4:d.stage==='DDF trop éloignée'?5:d.stage==='Rappels'?d.next_action_date?2:1:6;
 const labels=['Actifs','À contacter','Rappels','NRP','Factures','En veille','Clôturés'];
 const phases=['','À contacter','Rappel','NRP','Facture demandée','En veille','Clôturé'];
-export function Prospection({leads,today,query}:{leads:Lead[];today:string;query:string}){
+export function Prospection({leads:rows,today,query,scope,page,counts,due}:{leads:Lead[];today:string;query:string;scope:number;page:number;counts:number[];due:number}){
  const router=useRouter();
- const [q,setQ]=useState(query),[id,setId]=useState(''),[scope,setScope]=useState(0),[mode,setMode]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false),[limit,setLimit]=useState(100);
- const indexed=useMemo(()=>leads.map(d=>norm([name(d),person(d),d.mail,d.ville,d.tel_mobile,d.tel_fixe,d.ref].join(' '))),[leads]);
- const sets=useMemo(()=>{
-   const term=norm(q),groups=labels.map(()=>[] as Lead[]);
-   leads.forEach((d,i)=>{
-     if(term&&!indexed[i].includes(term))return;
-     const group=category(d);
-     groups[group].push(d);
-     if(group<5)groups[0].push(d);
-   });
-   return groups;
- },[leads,indexed,q]);
- const rows=sets[scope],i=Math.max(0,rows.findIndex(d=>d.id===id)),d=rows[i];
+ const [q,setQ]=useState(query),[id,setId]=useState(''),[mode,setMode]=useState(''),[error,setError]=useState(''),[pending,setPending]=useState(false);
+ const [loading,start]=useTransition();
+ const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const previous=useRef(false);
+ useEffect(()=>()=>clearTimeout(timer.current),[]);
+ const navigate=(group:number,lot:number,term=q,back=false)=>{
+  clearTimeout(timer.current);
+  previous.current=back;
+  setId('');
+  const params=new URLSearchParams({groupe:String(group),lot:String(lot),q:term.slice(0,160)});
+  start(()=>router.replace('/prospection?'+params,{scroll:false}));
+ };
+ const i=Math.max(0,rows.findIndex(d=>d.id===id)),d=rows[i],total=counts[scope],offset=(page-1)*100;
+ useEffect(()=>{
+  document.querySelector('.scrollQueue')?.scrollTo(0,0);
+  if(previous.current&&rows.length){
+   previous.current=false;
+   const last=rows.at(-1)!;
+   const token=requestAnimationFrame(()=>{setId(last.id);requestAnimationFrame(()=>document.querySelector('.pickedLead')?.scrollIntoView({block:'nearest'}))});
+   return ()=>cancelAnimationFrame(token);
+  }
+ },[page,scope,rows]);
  const late=(x:Lead)=>!!x.next_action_date&&x.next_action_date<today&&category(x)<5;
- const select=(index:number)=>{if(!rows[index])return;setId(rows[index].id);setLimit(n=>Math.max(n,index+1));requestAnimationFrame(()=>{if(innerWidth<901)document.getElementById('working')?.scrollIntoView({block:'start'});else document.querySelector('.pickedLead')?.scrollIntoView({block:'nearest'})})};
+ const select=(index:number)=>{if(index<0&&page>1)return navigate(scope,page-1,q,true);
+ if(index>=rows.length&&index+offset<total)return navigate(scope,page+1);
+ if(!rows[index])return;setId(rows[index].id);requestAnimationFrame(()=>{if(innerWidth<901)document.getElementById('working')?.scrollIntoView({block:'start'});else document.querySelector('.pickedLead')?.scrollIntoView({block:'nearest'})})};
  const show=(action:string)=>{setMode(action);setError('')};
  const url=d?'/prospection/'+d.id:'';
  return <main className="wrap">
- <section className="prospectTitle row between"><div><h1>Prospection</h1><p>{sets[0].length} prospects actifs · {sets[0].filter(x=>x.next_action_date&&x.next_action_date<=today).length} à traiter aujourd’hui</p></div><Jump css="secondary" to="/suivi-acd"><Kanban size={16}/>Pipeline commercial <ArrowRight size={15}/></Jump></section>
- <div className="prospectTabs">{labels.map((l,n)=><button key={l} className={n===scope?'selected':''} onClick={()=>{setScope(n);setId('');setLimit(100)}}>{l} <small>{sets[n].length}</small></button>)}</div>
- <section className="desk">
- <article className="panel roster"><div className="pfilters"><SearchBox value={q} set={v=>{setQ(v);setId('')}} hint="Nom, contact, tél…"/></div>
+ <section className="prospectTitle row between"><div><h1>Prospection</h1><p>{counts[0]} prospects actifs · {due} à traiter aujourd’hui</p></div><Jump css="secondary" to="/suivi-acd"><Kanban size={16}/>Pipeline commercial <ArrowRight size={15}/></Jump></section>
+ <div className="prospectTabs">{labels.map((l,n)=><button key={l} className={n===scope?'selected':''} onClick={()=>navigate(n,1)}>{l} <small>{counts[n]}</small></button>)}</div>
+ <section className="desk" aria-busy={loading}>
+ <article className="panel roster"><div className="pfilters"><SearchBox value={q} set={v=>{setQ(v);clearTimeout(timer.current);timer.current=setTimeout(()=>navigate(scope,1,v),280)}} hint="Nom, contact, tél…"/></div>
  <div className="prow labels"><span>Entreprise / Contact</span><span>Étape</span><span>Suivi</span></div>
- <div className="scrollQueue">{rows.slice(0,limit).map((x,n)=><button key={x.id} onClick={()=>select(n)} className={'prow'+(n===i?' pickedLead':'')}>
+ <div className="scrollQueue">{rows.map((x,n)=><button key={x.id} onClick={()=>select(n)} className={'prow'+(n===i?' pickedLead':'')}>
  <span className="pname row"><Art name="mark" id={x.id}/><span>{name(x)}<sub>{[person(x),x.ville].filter(Boolean).join(' · ')||x.mail}</sub></span></span>
  <span><span className={'pill '+['','blue','mint','gold','gold','purple','red'][category(x)]}>{phases[category(x)]}</span></span>
  <span className={'ptime '+(late(x)?'late':'')}>{x.next_action_date===today?'Aujourd’hui':dateFR(x.next_action_date||'')}{late(x)&&<sub>À statuer</sub>}</span><ChevronRight size={15}/></button>)}
- {!rows.length&&<Empty>Aucun prospect dans cette sélection.</Empty>}{rows.length>limit&&<button className="full" onClick={()=>setLimit(limit+100)}>Afficher les suivants</button>}</div>
- <div className="lineup queueFoot">{rows.length} résultats <Jump to="/prospection?vue=detail" css="textLink">Filtres avancés</Jump><Jump to="/prospection/nouveau" css="textLink"><Plus size={15}/>Nouveau prospect</Jump></div></article>
+ {!rows.length&&<Empty>Aucun prospect dans cette sélection.</Empty>}</div>
+ {total>100&&<nav aria-label="Pages de prospection" className="lineup queueFoot"><button disabled={loading||page<=1} onClick={()=>navigate(scope,page-1)}>← Précédent</button><span>{page} / {Math.ceil(total/100)}</span><button disabled={loading||offset+rows.length>=total} onClick={()=>navigate(scope,page+1)}>Suivant →</button></nav>}
+ <div className="lineup queueFoot">{loading?'Recherche…':total+' résultats'} <Jump to="/prospection?vue=detail" css="textLink">Filtres avancés</Jump><Jump to="/prospection/nouveau" css="textLink"><Plus size={15}/>Nouveau prospect</Jump></div></article>
  {d&&<article className="panel work" id="working">
  <div className="lineup"><b><UserRound size={16}/> Fiche prospect</b><button className="textLink toList" onClick={()=>window.scrollTo(0,0)}><ArrowLeft size={15}/>Liste</button>
- <div className="row"><button aria-label="Précédent" className="square" disabled={!i} onClick={()=>select(i-1)}><ChevronLeft size={18}/></button><span>{i+1} / {rows.length}</span><button aria-label="Suivant" className="square" disabled={i===rows.length-1} onClick={()=>select(i+1)}><ChevronRight size={18}/></button></div></div>
+ <div className="row"><button aria-label="Précédent" className="square" disabled={loading||(!i&&page===1)} onClick={()=>select(i-1)}><ChevronLeft size={18}/></button><span>{offset+i+1} / {total}</span><button aria-label="Suivant" className="square" disabled={loading||offset+i>=total-1} onClick={()=>select(i+1)}><ChevronRight size={18}/></button></div></div>
  <div className="summaryLead"><div className="row"><Art name="mark" id={d.id}/><div><h2>{name(d)}</h2><sub>{[d.ville,d.ref].filter(Boolean).join(' · ')}</sub></div><Jump css="square" to={url} label="Fiche complète"><ArrowUpRight size={18}/></Jump></div>
  <div className="row person"><UserRound size={16}/>{person(d)||'Contact à compléter'}</div><sub>{[phone(d),d.mail].filter(Boolean).join(' · ')}</sub>
  <div className="row power">{d.pce?<Flame size={15}/>:<Zap size={15}/>}{d.pce?d.pdl?'Élec + Gaz':'Gaz':d.pdl?'Électricité':'Énergie à préciser'} · {Number(d.car_electricite||0)+Number(d.car_gaz||0)||'—'} MWh/an {d.date_fin_contrat&&' · Fin le '+dateFR(d.date_fin_contrat)}</div>

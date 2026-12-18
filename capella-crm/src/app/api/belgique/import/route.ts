@@ -1,7 +1,7 @@
 import { megaForecast } from '@/lib/belgium/product-rates';
 import { NextResponse } from 'next/server';
 import { createHash } from 'node:crypto';
-import ExcelJS from 'exceljs';
+import type {Worksheet} from 'exceljs';
 import { requireAccounting } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
 import { loadBelgium } from '@/lib/belgium/server';
@@ -17,7 +17,8 @@ export async function POST(request:Request){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>new Date().toISOString().slice(0,10))throw new Error('Date du reporting invalide ou future.');
  let rows:unknown[][];const bytes=await file.arrayBuffer();
  if(file.name.toLowerCase().endsWith('.xlsx')){
- const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(bytes);const hasHeaders=(s:ExcelJS.Worksheet)=>Array.from({length:Math.min(20,s.rowCount)},(_,i)=>s.getRow(i+1)).some(row=>{const v=row.values;return Array.isArray(v)&&v.some(x=>norm(x)==='ean')&&v.some(x=>['id','idmega'].includes(norm(x)));});
+ const {default:ExcelJS}=await import('exceljs');
+ const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(bytes);const hasHeaders=(s:Worksheet)=>Array.from({length:Math.min(20,s.rowCount)},(_,i)=>s.getRow(i+1)).some(row=>{const v=row.values;return Array.isArray(v)&&v.some(x=>norm(x)==='ean')&&v.some(x=>['id','idmega'].includes(norm(x)));});
  const preferred=kind==='report'?workbook.worksheets.find(s=>norm(s.name)==='registredefacturation'):workbook.worksheets.find(s=>norm(s.name).startsWith('appelmega'));
  const sheet=preferred&&hasHeaders(preferred)?preferred:workbook.worksheets.find(hasHeaders);if(!sheet)throw new Error('Aucun onglet avec les colonnes ID et EAN.');
  if(sheet.rowCount>10020||sheet.columnCount>100)throw new Error('Classeur trop volumineux.');rows=[];
@@ -27,7 +28,20 @@ export async function POST(request:Request){
  const fingerprint=createHash('sha256').update(kind+date+(kind==='statement'?period:'')).update(Buffer.from(bytes)).digest('hex');
  const db=await createClient();
  const existing=await loadBelgium('import-preview');const byKey=new Map(existing.contracts.map(c=>[c.key,c]));
- const lookup=(row:Contract)=>byKey.get(row.key)??existing.contracts.find(c=>c.mega_id===row.mega_id&&norm(c.energy)===norm(row.energy)&&(!c.ean||c.ean===row.ean));
+ // Preserve the first match (including an empty historical EAN) without
+ // rescanning every contract three times per row on large reports.
+ const first=new Map<string,number>();
+ const indexKey=(row:Contract,ean:string)=>JSON.stringify([row.mega_id,norm(row.energy),ean]);
+ existing.contracts.forEach((c,i)=>{
+  const key=indexKey(c,c.ean||'');
+  if(!first.has(key))first.set(key,i);
+ });
+ const lookup=(row:Contract)=>{
+  const exact=byKey.get(row.key);
+  if(exact)return exact;
+  const i=Math.min(first.get(indexKey(row,row.ean||''))??Infinity,first.get(indexKey(row,''))??Infinity);
+  return Number.isFinite(i)?existing.contracts[i]:undefined;
+ };
  if(kind==='report'){
   const product=await db.from('be_products').select('id').eq('code','mega-energie').maybeSingle();
   if(product.error)throw new Error('Lecture du produit MEGA impossible.');
