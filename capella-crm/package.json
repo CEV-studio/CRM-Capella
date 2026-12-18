@@ -6,7 +6,7 @@
     "prebuild": "node prepare-atlas.cjs",
     "predev": "node prepare-atlas.cjs",
     "dev": "next dev",
-    "build": "node tests/reliability.mjs && node tests/atlas-modules.mjs && npm run test:belgium:finance && npm run test:apps-menu && npm run test:journee && npm run test:revue && next build",
+    "build": "node tests/reliability.mjs && node tests/outlook.mjs && node tests/atlas-modules.mjs && npm run test:belgium:finance && npm run test:apps-menu && npm run test:journee && npm run test:revue && next build",
     "start": "next start",
     "lint": "eslint",
     "test:atlas-render": "node tests/atlas-render.cjs",

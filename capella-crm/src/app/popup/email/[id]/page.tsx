@@ -13,12 +13,13 @@ export default async function EmailPopupPage({ params }: { params: Promise<{ id:
   const profile = await requireProfile();
   const supabase = await createClient();
 
-  const [{ data: prospect }, { data: templateData }, { data: messageData }, { data: piecesData }, gmailAccount] = await Promise.all([
+  const [{ data: prospect }, { data: templateData }, { data: messageData }, { data: piecesData }, mailbox, sender] = await Promise.all([
     supabase.from("prospects").select("id, mail, fournisseur_electricite, fournisseur_gaz, prenom, nom, raison_sociale, ref, siren, pdl, pce, date_fin_contrat").eq("id", id).is("deleted_at", null).maybeSingle(),
     supabase.from("email_templates").select("id, name, subject, body").eq("is_active", true).order("sort_order").order("name"),
     supabase.from("email_messages").select("id, direction, subject, snippet, sent_at, from_email, to_emails, cc_emails, body_text, gmail_thread_id, header_message_id, attachments").eq("prospect_id", id).order("sent_at", { ascending: false }).limit(100),
     supabase.from("pieces_jointes").select("id, file_name, type").eq("prospect_id", id).order("created_at"),
     getGmailAccountForProfile(profile.id, "read").catch(() => null),
+    getGmailAccountForProfile(profile.id, "send").catch(() => null),
   ]);
 
   if (!prospect) notFound();
@@ -42,8 +43,8 @@ export default async function EmailPopupPage({ params }: { params: Promise<{ id:
       templates={templates.map((t) => ({ id: t.id, name: t.name, subject: t.subject, body: t.body }))}
       messages={messages}
       pieces={piecesVisibles.map((piece) => ({ id: piece.id, file_name: piece.file_name, type: piece.type }))}
-      gmailConnected={Boolean(gmailAccount)}
-      estAdmin={hasPermission(profile,'administration')}
+      mailboxId={mailbox?.id || null}
+      sender={sender ? { id:sender.id, email:sender.email, provider:sender.provider } : null}
     />
   </main>;
 }

@@ -1,13 +1,14 @@
 import "server-only";
 
+import { decryptRefreshToken } from "@/lib/mail-secrets";
+export { decryptRefreshToken, encryptRefreshToken } from "@/lib/mail-secrets";
+import { sendOutlook } from "@/lib/outlook";
 import crypto from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getGmailAccountForProfile } from "@/lib/gmail-account";
 
-export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify";
-
-export type GmailAccount = {
+export type GmailAccount = Pick<import("@/lib/domain/database.types").EmailAccount, "provider" | "connection_version"> & {
   id: string;
   email: string;
   display_name: string | null;
@@ -37,77 +38,6 @@ function env(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} manquante dans les variables d’environnement.`);
   return value;
-}
-
-function oauthRedirectUri(origin: string): string {
-  return `${origin.replace(/\/$/, "")}/api/gmail/callback`;
-}
-
-function encryptionKey(): Buffer {
-  return crypto.createHash("sha256").update(env("GMAIL_TOKEN_ENCRYPTION_KEY")).digest();
-}
-
-export function encryptRefreshToken(token: string): string {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return [iv, tag, encrypted].map((b) => b.toString("base64url")).join(".");
-}
-
-export function decryptRefreshToken(payload: string): string {
-  const [ivRaw, tagRaw, encryptedRaw] = payload.split(".");
-  if (!ivRaw || !tagRaw || !encryptedRaw) throw new Error("Jeton Gmail chiffré invalide.");
-  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey(), Buffer.from(ivRaw, "base64url"));
-  decipher.setAuthTag(Buffer.from(tagRaw, "base64url"));
-  return Buffer.concat([
-    decipher.update(Buffer.from(encryptedRaw, "base64url")),
-    decipher.final(),
-  ]).toString("utf8");
-}
-
-export function buildGmailAuthorizationUrl(origin: string, state: string): string {
-  const params = new URLSearchParams({
-    client_id: env("GOOGLE_GMAIL_CLIENT_ID"),
-    redirect_uri: oauthRedirectUri(origin),
-    response_type: "code",
-    scope: GMAIL_SCOPE,
-    access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
-    state,
-  });
-  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
-}
-
-export async function exchangeGmailCode(origin: string, code: string) {
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code,
-      client_id: env("GOOGLE_GMAIL_CLIENT_ID"),
-      client_secret: env("GOOGLE_GMAIL_CLIENT_SECRET"),
-      redirect_uri: oauthRedirectUri(origin),
-      grant_type: "authorization_code",
-    }),
-    cache: "no-store",
-  });
-  const json = await response.json() as {
-    access_token?: string;
-    refresh_token?: string;
-    scope?: string;
-    expires_in?: number;
-    error?: string;
-    error_description?: string;
-  };
-  if (!response.ok || !json.access_token) {
-    throw new Error(json.error_description || json.error || "Échange OAuth Gmail impossible.");
-  }
-  if (!json.refresh_token) {
-    throw new Error("Google n’a pas renvoyé de refresh token. Reconnecte la boîte en acceptant de nouveau les autorisations.");
-  }
-  return json;
 }
 
 async function refreshAccessToken(refreshToken: string): Promise<string> {
@@ -144,6 +74,7 @@ export async function gmailRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  if (account.provider !== "gmail") throw new Error("Fournisseur incompatible.");
   const accessToken = await refreshAccessToken(decryptRefreshToken(account.refresh_token_enc));
   const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me${path}`, {
     ...init,
@@ -160,18 +91,6 @@ export async function gmailRequest<T>(
     throw new Error(`Gmail API ${response.status} : ${text.slice(0, 500)}`);
   }
   return await response.json() as T;
-}
-
-export async function getGmailProfile(accessToken: string): Promise<{ emailAddress: string }> {
-  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/profile", {
-    headers: { authorization: `Bearer ${accessToken}` },
-    cache: "no-store",
-  });
-  const json = await response.json() as { emailAddress?: string; error?: { message?: string } };
-  if (!response.ok || !json.emailAddress) {
-    throw new Error(json.error?.message || "Impossible de lire l’adresse Gmail connectée.");
-  }
-  return { emailAddress: json.emailAddress };
 }
 
 function decodeBase64Url(data?: string): string {
@@ -342,7 +261,7 @@ export async function sendGmailMessage(input: {
   inReplyTo?: string | null;
 }, notificationAccount?: GmailAccount): Promise<{ id: string; threadId?: string }> {
   const account = notificationAccount ?? await getActiveGmailAccount();
-  if (!account) throw new Error("Aucune boîte Gmail active n’est configurée pour ce compte CRM.");
+  if (!account) throw new Error("Aucune boîte mail active n’est configurée pour ce compte CRM.");
 
   const boundary = `capella_${crypto.randomBytes(12).toString("hex")}`;
   const headers = [
@@ -389,6 +308,7 @@ export async function sendGmailMessage(input: {
     ].join("\r\n");
   }
 
+  if (account.provider === "outlook") return sendOutlook(account, mime);
   const raw = Buffer.from(mime, "utf8").toString("base64url");
   return await gmailRequest<{ id: string; threadId?: string }>(account, "/messages/send", {
     method: "POST",

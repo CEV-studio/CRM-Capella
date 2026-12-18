@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { EmailMessage } from "@/lib/domain/database.types";
 
@@ -34,8 +35,8 @@ export function EmailClient({
   templates,
   messages,
   pieces,
-  gmailConnected,
-  estAdmin,
+  mailboxId,
+  sender,
 }: {
   prospectId: string;
   prospectEmail: string | null;
@@ -43,9 +44,11 @@ export function EmailClient({
   templates: TemplateLite[];
   messages: EmailMessage[];
   pieces: PieceLite[];
-  gmailConnected: boolean;
-  estAdmin: boolean;
+  mailboxId: string | null;
+  sender: {id:string;email:string;provider:"gmail"|"outlook"} | null;
 }) {
+  const router = useRouter();
+  const maxMb = sender?.provider === "outlook" ? 2 : 18;
   const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -64,34 +67,34 @@ export function EmailClient({
   const uploadSize = useMemo(() => uploadFiles.reduce((sum, file) => sum + file.size, 0), [uploadFiles]);
 
   async function synchroniser(silencieux = false) {
-    if (!gmailConnected || !prospectEmail || syncing) return;
+    if (!mailboxId || !prospectEmail || syncing) return;
     if (!silencieux) setSyncing(true);
     try {
-      const response = await fetch(`/api/gmail/prospects/${prospectId}/sync`, { method: "POST" });
+      const response = await fetch(`/api/outlook/prospects/${prospectId}/sync`, { method: "POST" });
       const data = await response.json() as { ok?: boolean; newCount?: number; error?: string };
       if (!response.ok) throw new Error(data.error || "Synchronisation impossible.");
       if ((data.newCount || 0) > 0) {
-        window.location.reload();
+        router.refresh();
         return;
       }
       if (!silencieux) setStatus({ ok: true, text: "Emails à jour." });
     } catch (error) {
-      if (!silencieux) setStatus({ ok: false, text: error instanceof Error ? error.message : "Synchronisation impossible." });
+      setStatus({ ok: false, text: error instanceof Error ? error.message : "Synchronisation impossible." });
     } finally {
       if (!silencieux) setSyncing(false);
     }
   }
 
   useEffect(() => {
-    if (!gmailConnected || !prospectEmail) return;
-    const key = `capella-gmail-sync-${prospectId}`;
+    if (!mailboxId || !prospectEmail) return;
+    const key = `capella-mail-sync-${mailboxId}-${prospectId}`;
     const last = Number(sessionStorage.getItem(key) || 0);
     if (Date.now() - last < 60_000) return;
     sessionStorage.setItem(key, String(Date.now()));
     void synchroniser(true);
     // Synchronisation volontairement limitée à une fois par minute et par fiche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gmailConnected, prospectEmail, prospectId]);
+  }, [mailboxId, prospectEmail, prospectId]);
 
   function choisirTemplate(id: string) {
     setTemplateId(id);
@@ -122,7 +125,7 @@ export function EmailClient({
   }
 
   async function envoyer() {
-    if (!prospectEmail || !gmailConnected || sending) return;
+    if (!prospectEmail || !sender || sending) return;
     setSending(true);
     setStatus(null);
     try {
@@ -132,18 +135,19 @@ export function EmailClient({
       form.set("cc", cc);
       form.set("bcc", bcc);
       form.set("templateId", templateId);
+      form.set("accountId", sender.id);
       form.set("attachmentIds", JSON.stringify(attachmentIds));
       form.set("threadId", threadId || "");
       form.set("inReplyTo", inReplyTo || "");
       uploadFiles.forEach((file) => form.append("files", file, file.name));
 
-      const response = await fetch(`/api/gmail/prospects/${prospectId}/send`, {
+      const response = await fetch(`/api/outlook/prospects/${prospectId}/send`, {
         method: "POST",
         body: form,
       });
       const data = await response.json() as { ok?: boolean; error?: string };
       if (!response.ok) throw new Error(data.error || "Envoi impossible.");
-      setStatus({ ok: true, text: "Email envoyé." });
+      setStatus({ ok: true, text: response.status === 202 ? "Envoi accepté par Outlook. La copie apparaîtra après synchronisation." : "Email envoyé." });
       setBody("");
       setSubject("");
       setCc("");
@@ -154,7 +158,8 @@ export function EmailClient({
       setFileInputKey((value) => value + 1);
       setThreadId(null);
       setInReplyTo(null);
-      setTimeout(() => window.location.reload(), 500);
+      if (response.status === 202) setTimeout(() => void synchroniser(true), 3500);
+      else setTimeout(() => router.refresh(), 500);
     } catch (error) {
       setStatus({ ok: false, text: error instanceof Error ? error.message : "Envoi impossible." });
     } finally {
@@ -166,10 +171,11 @@ export function EmailClient({
     <section className="rounded-xl border border-navy-100 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-navy-100 px-5 py-4">
         <div>
-          <h2 className="font-semibold text-navy-800">Emails</h2>
+          <h2 className="font-semibold text-navy-800">E-mails</h2>
+          {sender && <p className="text-sm text-grey-brand">Envoi depuis <strong>{sender.email}</strong> · <a className="underline" href="/email?vue=comptes">Gérer mes adresses</a></p>}
           
         </div>
-        {gmailConnected && prospectEmail ? (
+        {mailboxId && prospectEmail ? (
           <button type="button" onClick={() => void synchroniser(false)} disabled={syncing} className="h-9 rounded-lg border border-navy-200 px-3 text-xs font-semibold text-navy-700 hover:bg-navy-50 disabled:opacity-50">
             {syncing ? "Synchronisation…" : "Actualiser les emails"}
           </button>
@@ -178,9 +184,9 @@ export function EmailClient({
 
       {!prospectEmail ? (
         <p className="p-5 text-sm text-grey-brand">Ajoute une adresse email à cette fiche pour utiliser la messagerie.</p>
-      ) : !gmailConnected ? (
+      ) : !sender ? (
         <div className="p-5 text-sm text-grey-brand">
-          Aucune boîte Gmail n’est connectée au CRM. {estAdmin ? <a href="/admin/emails" className="font-semibold text-navy-700 underline underline-offset-2">Configurer Gmail</a> : "Demande à l’administrateur de connecter la boîte d’envoi."}
+          {mailboxId ? "Lecture seule." : "Aucune adresse d’envoi connectée."} <a href="/email?vue=comptes" className="font-semibold text-navy-700 underline">Connecter Outlook</a>
         </div>
       ) : (
         <>
@@ -237,7 +243,7 @@ export function EmailClient({
                       onChange={(e) => setUploadFiles(Array.from(e.currentTarget.files || []))}
                     />
                   </label>
-                  <span className="text-xs text-grey-brand">18 Mo maximum au total · {uploadFiles.length ? `${uploadFiles.length} fichier${uploadFiles.length > 1 ? "s" : ""}, ${poidsFichier(uploadSize)}` : "aucun fichier sélectionné"}</span>
+                  <span className="text-xs text-grey-brand">{maxMb} Mo maximum au total · {uploadFiles.length ? `${uploadFiles.length} fichier${uploadFiles.length > 1 ? "s" : ""}, ${poidsFichier(uploadSize)}` : "aucun fichier sélectionné"}</span>
                 </div>
                 {uploadFiles.length ? (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -253,10 +259,10 @@ export function EmailClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => void envoyer()} disabled={sending || !subject.trim() || !body.trim() || uploadSize > 18 * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
+                <button type="button" onClick={() => void envoyer()} disabled={sending || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
                   {sending ? "Envoi…" : threadId ? "Envoyer la réponse" : "Envoyer l’email"}
                 </button>
-                {uploadSize > 18 * 1024 * 1024 ? <span className="text-sm text-red-700">Les fichiers sélectionnés dépassent 18 Mo.</span> : null}
+                {uploadSize > maxMb * 1024 * 1024 ? <span className="text-sm text-red-700">Les fichiers sélectionnés dépassent {maxMb} Mo.</span> : null}
                 {status ? <span className={`text-sm ${status.ok ? "text-green-700" : "text-red-700"}`}>{status.text}</span> : null}
               </div>
             </div>
@@ -294,7 +300,7 @@ export function EmailClient({
                           {message.attachments.map((attachment, index) => attachment.filename ? (
                             <a
                               key={`${attachment.filename}-${index}`}
-                              href={`/api/gmail/messages/${message.id}/attachments/${index}`}
+                              href={`/api/outlook/messages/${message.id}/attachments/${index}`}
                               className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-navy-100 bg-white px-3 py-1.5 text-xs font-semibold text-navy-700 hover:border-star-300 hover:text-star-700"
                               title={`Télécharger ${attachment.filename}`}
                             >

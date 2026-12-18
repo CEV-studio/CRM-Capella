@@ -50,6 +50,9 @@ export type FormSubmission = { id:string; source:string; external_id:string; sub
 export type ImportRun = { id:string; kind:string; source_name:string; mode:"dry-run"|"apply"; status:"started"|"completed"|"failed"; stats:Record<string,unknown>; error:string|null; created_by:string|null; created_at:string; completed_at:string|null };
 
 export type EmailAccount = {
+  provider:"gmail"|"outlook"; microsoft_user_id:string|null; connection_version:string;
+  selected_at:string|null; checked_at:string|null; disconnected_at:string|null;
+  connection_error:"reauth"|"configuration"|"temporary"|null;
   id:string; email:string; display_name:string|null; refresh_token_enc:string; scope:string; is_active:boolean;
   owner_profile_id:string|null; is_shared:boolean;
   connected_at:string; last_sync_at:string|null; created_by:string|null; created_at:string; updated_at:string;
@@ -185,6 +188,8 @@ export interface Database {
       pieces_jointes:Table<PieceJointe,PieceJointeInsert>;
       form_submissions:Table<FormSubmission>;
       import_runs:Table<ImportRun>;
+      atlas_microsoft_settings:Table<{singleton:boolean;client_id:string;tenant_id:string;secret_enc:string;updated_at:string}>;
+      atlas_mail_events:Table<{id:string;account_id:string;event:string;at_time:string}>;
       email_accounts:Table<EmailAccount,EmailAccountInsert>;
       email_account_members:Table<EmailAccountMember,EmailAccountMemberInsert>;
       email_templates:Table<EmailTemplate,EmailTemplateInsert>;

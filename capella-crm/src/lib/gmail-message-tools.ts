@@ -1,6 +1,7 @@
 import "server-only";
 
 import crypto from "node:crypto";
+import { downloadOutlook, sendOutlook } from "@/lib/outlook";
 import { decryptRefreshToken, type GmailAttachment } from "@/lib/gmail";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getGmailAccountById, getGmailAccountForProfile } from "@/lib/gmail-account";
@@ -165,14 +166,16 @@ export async function sendGmailMessageAdvanced(input: {
   threadId?: string | null;
   inReplyTo?: string | null;
   profileId: string;
-}): Promise<{ id: string; threadId?: string; accountId: string }> {
+  expectedAccountId: string;
+}): Promise<{ id: string; threadId?: string; accountId: string; accepted?: boolean }> {
   const account = await getGmailAccountForProfile(input.profileId, "send");
   if (!account) {
-    throw new Error("Aucune boîte Gmail n’est connectée ou autorisée pour ton compte CRM. Ouvre « Mon email » pour la configurer.");
+    throw new Error("Aucune boîte mail n’est connectée ou autorisée pour ton compte CRM. Ouvre « Mon email » pour la configurer.");
   }
 
+  if (account.id !== input.expectedAccountId) throw new Error("La boîte d’envoi a changé. Actualise la fiche pour la vérifier.");
   const crmSignature = await getCrmSignature(input.profileId);
-  const signatureHtml = crmSignature || await getGmailSignature(account);
+  const signatureHtml = crmSignature || (account.provider === "outlook" ? "" : await getGmailSignature(account));
   const mixedBoundary = `capella_mixed_${crypto.randomBytes(12).toString("hex")}`;
   const alternativeBoundary = `capella_alt_${crypto.randomBytes(12).toString("hex")}`;
   const headers = [
@@ -224,6 +227,7 @@ export async function sendGmailMessageAdvanced(input: {
     ].join("\r\n");
   }
 
+  if (account.provider === "outlook") return sendOutlook(account, mime);
   const raw = Buffer.from(mime, "utf8").toString("base64url");
   const sent = await gmailJson<{ id: string; threadId?: string }>(account, "/messages/send", {
     method: "POST",
@@ -253,7 +257,8 @@ export async function downloadGmailAttachment(
   attachmentIndex: number,
 ): Promise<{ data: Buffer; fileName: string; mime: string }> {
   const account = await getGmailAccountById(emailAccountId);
-  if (!account) throw new Error("Boîte Gmail liée à ce message introuvable.");
+  if (!account?.is_active) throw new Error("Cette boîte n’est plus connectée.");
+  if (account.provider === "outlook") return downloadOutlook(account, messageId, attachmentIndex);
 
   const message = await gmailJson<GmailMessage>(account, `/messages/${encodeURIComponent(messageId)}?format=full`);
   const parts: GmailPart[] = [];

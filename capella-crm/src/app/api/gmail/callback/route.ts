@@ -1,9 +1,8 @@
-import { hasPermission } from '@/lib/permissions';
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { requireProfile } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { encryptRefreshToken, exchangeGmailCode, getGmailProfile } from "@/lib/gmail";
+import { encryptRefreshToken } from "@/lib/gmail";
 import { exchangeCalendarCode, getGoogleAccountEmail, GOOGLE_CALENDAR_SCOPE } from "@/lib/calendar";
 
 function safeReturnTo(value: string | undefined, fallback = "/email"): string {
@@ -58,68 +57,5 @@ export async function GET(request: Request) {
     }
   }
 
-  const expectedState = store.get("gmail_oauth_state")?.value;
-  const mode = store.get("gmail_oauth_mode")?.value === "shared" ? "shared" : "personal";
-  const returnTo = safeReturnTo(
-    store.get("gmail_oauth_return")?.value,
-    mode === "shared" ? "/admin/boites-email" : "/email",
-  );
-  store.delete("gmail_oauth_state");
-  store.delete("gmail_oauth_mode");
-  store.delete("gmail_oauth_return");
-
-  if (mode === "shared" && !hasPermission(profile,'administration')) {
-    return NextResponse.redirect(new URL("/?motif=acces-refuse", origin));
-  }
-  if (oauthError) return redirectWithParams(origin, returnTo, { gmail: "erreur", message: oauthError });
-  if (!code || !state || !expectedState || state !== expectedState) {
-    return redirectWithParams(origin, returnTo, { gmail: "erreur", message: "État OAuth invalide ou expiré." });
-  }
-
-  try {
-    const token = await exchangeGmailCode(origin, code);
-    const gmailProfile = await getGmailProfile(token.access_token!);
-    const email = gmailProfile.emailAddress.toLowerCase();
-    const admin = createAdminClient();
-    const { data: existing, error: existingError } = await admin
-      .from("email_accounts")
-      .select("id, owner_profile_id, is_shared")
-      .eq("email", email)
-      .maybeSingle();
-    if (existingError) throw new Error(existingError.message);
-
-    if (existing && existing.owner_profile_id && existing.owner_profile_id !== profile.id) {
-      throw new Error("Cette boîte Gmail est déjà rattachée à un autre compte CRM.");
-    }
-    if (mode === "personal" && existing?.is_shared) {
-      throw new Error("Cette adresse est configurée comme boîte partagée dans le CRM.");
-    }
-
-    const payload = {
-      email,
-      display_name: mode === "shared" ? "Capella Energy" : profile.full_name,
-      refresh_token_enc: encryptRefreshToken(token.refresh_token!),
-      scope: token.scope || "https://www.googleapis.com/auth/gmail.modify",
-      is_active: true,
-      owner_profile_id: profile.id,
-      is_shared: mode === "shared",
-      connected_at: new Date().toISOString(),
-      created_by: profile.id,
-    };
-
-    if (existing?.id) {
-      const { error } = await admin.from("email_accounts").update(payload).eq("id", existing.id);
-      if (error) throw new Error(error.message);
-    } else {
-      const { error } = await admin.from("email_accounts").insert(payload);
-      if (error) throw new Error(error.message);
-    }
-
-    return redirectWithParams(origin, returnTo, { gmail: "connecte" });
-  } catch (error) {
-    return redirectWithParams(origin, returnTo, {
-      gmail: "erreur",
-      message: error instanceof Error ? error.message : "Connexion Gmail impossible.",
-    });
-  }
+  return NextResponse.redirect(new URL("/email?vue=comptes", origin));
 }

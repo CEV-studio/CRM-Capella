@@ -1,5 +1,7 @@
 "use server";
 
+import { redirect } from "next/navigation";
+import { saveMicrosoftApp } from "@/lib/outlook-settings";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -55,4 +57,12 @@ export async function retirerBoitePartagee(formData: FormData) {
 
   revalidatePath("/admin/boites-email");
   revalidatePath("/email");
+}
+
+export async function configurerMicrosoft(form: FormData) {
+  await requireAdmin();
+  const ok = await saveMicrosoftApp(text(form,"client"),text(form,"tenant"),text(form,"secret"));
+  revalidatePath("/admin/boites-email");
+  revalidatePath("/email");
+  redirect("/admin/boites-email?outlook=" + (ok ? "parametres" : "invalide"));
 }

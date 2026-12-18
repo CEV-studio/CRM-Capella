@@ -84,7 +84,7 @@ const expected={
  adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
  comptabilite:['/commissions','/comptabilite','/api/belgique/document','/api/belgique/import','/api/belgique/export'],
  qualite:['/qualite','/api/qualite'],
- equipe:['/equipe'],email:['/email','/api/gmail','/popup/email'],
+ equipe:['/equipe'],email:['/email','/api/gmail','/api/outlook','/popup/email'],
  belgique_lecture:['/belgique','/api/belgique/clients'],
  belgique_centre:['/belgique','/api/belgique/clients'],
  belgique_encodage:['/belgique','/api/belgique/clients'],
