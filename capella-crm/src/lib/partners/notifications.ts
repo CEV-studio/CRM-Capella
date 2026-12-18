@@ -37,7 +37,7 @@ export async function deliverNotifications(profile:Profile,since?:string){
   if(error)throw error;
   if(!rows?.length)return {failed,sent};
   const {data:sender}=await db.from('profiles').select('id').contains('permissions',['administration']).eq('is_active',true).eq('email','jeremy@capellaenergy.fr').maybeSingle();
-  const account=sender?await getGmailAccountForProfile(sender.id,'send'):null;
+  let account=sender?await getGmailAccountForProfile(sender.id,'send'):null;
   const deadline=Date.now()+35000;
   for(const row of rows){
    if(Date.now()>deadline)break;
@@ -45,10 +45,15 @@ export async function deliverNotifications(profile:Profile,since?:string){
    if(claimError)throw claimError;
    if(!claimed)continue;
    try{
-    if(!account)throw new Error('Connectez la boîte Gmail de jeremy@capellaenergy.fr pour activer les alertes par mail.');
+    if(account?.provider==='outlook' && sender){
+      const current=await getGmailAccountForProfile(sender.id,'send');
+      if(current?.id!==account.id)throw new Error('Boîte modifiée.');
+      account=current;
+    }
+    if(!account)throw new Error('Connectez la boîte mail de jeremy@capellaenergy.fr pour activer les alertes par mail.');
     await sendGmailMessage({to:row.email_to,subject:`Capella Energy — ${row.title}`,body:`${row.body}\n\nRetrouvez ce dossier dans votre CRM Capella Energy.`},account);
     const {error:updateError}=await db.from('crm_notifications').update({email_status:'sent',email_error:null}).eq('id',row.id);
-    // Do not resend a message accepted by Gmail if only the database
+    // Do not resend a message accepted by the provider if only the database
     // acknowledgement failed. The admin screen flags stale claims.
     if(updateError){failed++;continue;}
     sent++;
@@ -56,7 +61,7 @@ export async function deliverNotifications(profile:Profile,since?:string){
     failed++;
     const uncertain=error instanceof Error&&['TimeoutError','AbortError','TypeError'].includes(error.name);
     await db.from('crm_notifications').update({
-      email_status:uncertain?'sending':'failed',email_error:uncertain?'Envoi à vérifier dans Gmail':account?'Échec de l’envoi':'Boîte Gmail à connecter'
+      email_status:uncertain?'sending':'failed',email_error:uncertain?'Envoi à vérifier dans les messages envoyés':account?'Échec de l’envoi':'Boîte mail à connecter'
     }).eq('id',row.id).eq('email_status','sending');
    }
   }

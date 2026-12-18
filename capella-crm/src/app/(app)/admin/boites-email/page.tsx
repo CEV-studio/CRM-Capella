@@ -1,73 +1,93 @@
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import type { EmailAccount, EmailAccountMember, Profile } from "@/lib/domain/database.types";
-import { attribuerBoitePartagee, retirerBoitePartagee } from "./actions";
+import { hasAnyPermission } from "@/lib/permissions";
+import { canConfigure, managedByEnvironment, outlookSettings, redirect } from "@/lib/outlook-settings";
+import { mailDate, mailboxColumns, MailboxStatus, Notice } from "@/components/mailbox-status";
+import { attribuerBoitePartagee, retirerBoitePartagee, configurerMicrosoft } from "./actions";
 
 export const dynamic = "force-dynamic";
+const eventText:Record<string,string> = {
+  connected:"Connexion", disconnected:"Déconnexion", reauth:"Autorisation à renouveler",
+  temporary:"Vérification en échec", configuration:"Configuration à vérifier", restored:"Accès rétabli",
+};
+const inputStyle = "mt-1 h-10 w-full rounded-lg border border-navy-200 bg-white px-3 text-sm font-normal";
+const panel = "mt-5 rounded-xl border border-navy-100 bg-white p-5";
+const primary = "inline-flex items-center rounded-lg bg-star-500 px-4 py-2 text-sm font-semibold text-white hover:bg-star-600";
 
-export default async function BoitesEmailPage({ searchParams }: {
-  searchParams: Promise<{ gmail?: string; message?: string }>;
-}) {
+export default async function BoitesEmailPage({searchParams}:{searchParams:Promise<{outlook?:string}>}) {
   await requireAdmin();
   const query = await searchParams;
   const supabase = await createClient();
-
-  const [{ data: accountData }, { data: profileData }, { data: memberData }] = await Promise.all([
-    supabase.from("email_accounts").select("*").eq("is_shared", true).order("connected_at", { ascending: false }),
-    supabase.from("profiles").select("id, full_name, email, permissions, is_active").eq("is_active", true).order("full_name"),
+  const [accountsResult,profilesResult,membersResult,eventsResult,config] = await Promise.all([
+    supabase.from("email_accounts").select(mailboxColumns).order("connected_at",{ascending:false}),
+    supabase.from("profiles").select("id, full_name, email, permissions, is_active").order("full_name"),
     supabase.from("email_account_members").select("*").order("created_at"),
+    supabase.from("atlas_mail_events").select("id,account_id,event,at_time").order("at_time",{ascending:false}).limit(20),
+    outlookSettings(),
   ]);
-
-  const accounts = (accountData ?? []) as EmailAccount[];
-  const profiles = (profileData ?? []) as Pick<Profile, "id" | "full_name" | "email" | "permissions" | "is_active">[];
-  const members = (memberData ?? []) as EmailAccountMember[];
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
-  const oauthConfigured = Boolean(
-    process.env.GOOGLE_GMAIL_CLIENT_ID &&
-    process.env.GOOGLE_GMAIL_CLIENT_SECRET &&
-    process.env.GMAIL_TOKEN_ENCRYPTION_KEY,
-  );
-
-  return (
-    <main className="mx-auto w-full max-w-5xl px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-navy-800">Boîtes e-mail partagées</h1>
-          
-        </div>
-        {oauthConfigured ? (
-          <a href="/api/gmail/connect?mode=shared&return_to=/admin/boites-email" className="inline-flex h-9 items-center rounded-lg bg-star-500 px-4 text-sm font-semibold text-white hover:bg-star-600">
-            Connecter une boîte partagée
-          </a>
-        ) : null}
+  const all = accountsResult.data ?? [];
+  const profiles = (profilesResult.data ?? []).filter(p=>hasAnyPermission(p,["email","administration"]));
+  const members = membersResult.data ?? [];
+  const profileById = new Map((profilesResult.data ?? []).map(p=>[p.id,p]));
+  const accountById = new Map(all.map(box=>[box.id,box]));
+  const personal = all.filter(box=>!box.is_shared);
+  const accounts = all.filter(box=>box.is_shared);
+  const microsoft = all.filter(box=>box.provider==="outlook");
+  const attention = microsoft.filter(box=>box.is_active && (box.connection_error || !config)).length;
+  const active = microsoft.filter(box=>box.is_active).length - attention;
+  const missing = profiles.filter(p=>!personal.some(box=>box.provider==="outlook" && box.is_active && box.owner_profile_id===p.id));
+  const configured = !!config;
+  return <main className="mx-auto w-full max-w-5xl px-5 py-7">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="font-display text-2xl font-bold text-navy-800">Connexions Outlook</h1>
+      <a className="text-sm font-semibold text-star-600 underline" href="/email?vue=comptes">Mes adresses</a>
+    </div>
+    <p className="mt-1 text-sm text-grey-brand">Accès des boîtes à Atlas · heures de Paris. Vérification à la connexion, à l’usage ou à la demande.</p>
+    <Notice code={query.outlook}/>
+    <details className={panel} open={!configured}>
+      <summary className="cursor-pointer font-semibold text-navy-800">Microsoft 365 · {configured?"Configuration enregistrée":"Activer Outlook"}</summary>
+      <div className="mt-4 space-y-3 text-sm">
+        <p>Dans <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener noreferrer" className="font-semibold underline">Microsoft Entra</a>, créez ou ouvrez l’application Atlas. Ajoutez cette URL de redirection Web.</p>
+        <code className="block break-all rounded-lg bg-navy-50 p-3">{redirect}</code>
+        <p>Autorisations déléguées Microsoft Graph · User.Read, Mail.Read, Mail.Send et offline_access. Utilisez l’identifiant du locataire Capella pour limiter l’accès à votre organisation.</p>
+        {canConfigure ? <form action={configurerMicrosoft} className="grid gap-3">
+          <label>ID de l’application (client)<input className={inputStyle} name="client" required defaultValue={config?.client} placeholder="Identifiant de l’application Atlas"/></label>
+          <label>ID de l’annuaire (locataire)<input className={inputStyle} name="tenant" required defaultValue={config?.endpoint.split("/")[3]} placeholder="Identifiant ou domaine Microsoft 365"/></label>
+          <label>Valeur du secret client<input className={inputStyle} name="secret" type="password" autoComplete="new-password" maxLength={1024} required placeholder={configured?"Nouveau secret pour remplacer la configuration":"Valeur générée dans Certificats et secrets"}/></label>
+          <p className="text-xs text-grey-brand">Le secret est chiffré sur le serveur. Modifier l’application peut nécessiter de reconnecter les adresses.</p>
+          <div><button className={primary}>{configured?"Remplacer la configuration":"Enregistrer la configuration"}</button></div>
+        </form> : <p>{managedByEnvironment?"Configuration gérée sur le serveur.":"Configuration indisponible sur cet environnement. Vérifiez la clé de chiffrement du serveur."}</p>}
       </div>
-
-      {query.gmail === "connecte" ? <div className="mt-4 rounded-lg bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Boîte partagée connectée.</div> : null}
-      {query.gmail === "deconnecte" ? <div className="mt-4 rounded-lg bg-navy-50 px-4 py-3 text-sm text-navy-700">Boîte partagée déconnectée.</div> : null}
-      {query.gmail === "erreur" ? <div className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-800">Gmail : {query.message || "erreur inconnue"}</div> : null}
-
-      <div className="mt-6 space-y-5">
-        {accounts.map((account) => {
-          const accountMembers = members.filter((member) => member.email_account_id === account.id);
-          const availableProfiles = profiles.filter((profile) => !accountMembers.some((member) => member.profile_id === profile.id));
-          return (
-            <section key={account.id} className="rounded-xl border border-navy-100 bg-white p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold text-navy-800">{account.email}</h2>
-                  <p className="mt-1 text-xs text-grey-brand">{account.is_active ? "Active" : "Déconnectée"} · {accountMembers.length} utilisateur(s) autorisé(s)</p>
-                </div>
-                {account.is_active ? (
-                  <form action="/api/gmail/disconnect" method="post">
-                    <input type="hidden" name="account_id" value={account.id} />
-                    <input type="hidden" name="return_to" value="/admin/boites-email" />
-                    <button className="h-8 rounded-lg border border-navy-200 px-3 text-xs font-semibold text-navy-700 hover:bg-navy-50">Déconnecter</button>
-                  </form>
-                ) : (
-                  <a href="/api/gmail/connect?mode=shared&return_to=/admin/boites-email" className="text-xs font-semibold text-star-600 underline underline-offset-2">Reconnecter via Google</a>
-                )}
-              </div>
-
+    </details>
+    {accountsResult.error || profilesResult.error || membersResult.error || eventsResult.error ?
+      <p className={panel} role="alert">Impossible de charger le suivi des boîtes. Actualisez la page.</p> : <>
+    <div className="mt-5 grid gap-3 sm:grid-cols-3">
+      {[[active,"Boîtes connectées"],[attention,"Accès à vérifier"],[microsoft.length-active-attention,"Boîtes déconnectées"]].map(([n,label])=>
+        <div className="rounded-xl border border-navy-100 bg-white p-4" key={label}><strong className="text-2xl text-navy-800">{n}</strong><p className="text-sm text-grey-brand">{label}</p></div>)}
+    </div>
+    <details className={panel}>
+      <summary className="cursor-pointer font-semibold text-navy-800">Utilisateurs sans Outlook personnel · {missing.length}</summary>
+      <ul className="mt-3 space-y-1 text-sm">{missing.map(p=><li className="break-all" key={p.id}>{p.full_name} · {p.email}</li>)}</ul>
+    </details>
+    <section className={panel}>
+      <h2 className="font-semibold text-navy-800">Adresses personnelles</h2>
+      <p className="mt-1 text-sm text-grey-brand">Chaque titulaire autorise sa propre boîte dans Messagerie → Gérer mes adresses.</p>
+      {personal.map(box=><div key={box.id} className="mt-4 border-t border-navy-100 pt-4">
+        <p className="mb-1 text-sm text-grey-brand">{profileById.get(box.owner_profile_id || "")?.full_name || "Sans titulaire"}</p>
+        <MailboxStatus box={box} admin configured={configured}/>
+      </div>)}
+    </section>
+    <section className={panel}>
+      <h2 className="font-semibold text-navy-800">Boîtes partagées dans Atlas</h2>
+      <p className="my-2 text-sm text-grey-brand">Connectez un compte Microsoft dédié avec ses propres identifiants, puis choisissez les utilisateurs autorisés à lire et envoyer des messages.</p>
+      {configured && <a className={primary} href="/api/outlook/connect?mode=shared">Connecter une boîte d’équipe</a>}
+    </section>
+    <div className="mt-5 space-y-5">
+      {accounts.map((account) => {
+        const accountMembers = members.filter(member => member.email_account_id === account.id);
+        const availableProfiles = profiles.filter(profile => !accountMembers.some(member=>member.profile_id===profile.id));
+        return (<section key={account.id} className="rounded-xl border border-navy-100 bg-white p-5">
+          <MailboxStatus box={account} admin configured={configured}/>
               {accountMembers.length ? (
                 <div className="mt-4 space-y-2">
                   {accountMembers.map((member) => {
@@ -94,9 +114,9 @@ export default async function BoitesEmailPage({ searchParams }: {
               {account.is_active && availableProfiles.length ? (
                 <form action={attribuerBoitePartagee} className="mt-4 flex flex-wrap items-end gap-3 border-t border-navy-100 pt-4">
                   <input type="hidden" name="account_id" value={account.id} />
-                  <label className="grid gap-1 text-xs font-semibold text-navy-700">
+                  <label className="grid min-w-0 gap-1 text-xs font-semibold text-navy-700">
                     Donner accès à
-                    <select name="profile_id" required className="h-9 min-w-64 rounded-lg border border-navy-200 bg-white px-3 text-sm font-normal">
+                    <select name="profile_id" required className="h-9 w-full max-w-72 rounded-lg border border-navy-200 bg-white px-3 text-sm font-normal">
                       <option value="">Choisir un utilisateur</option>
                       {availableProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.full_name} — {profile.email}</option>)}
                     </select>
@@ -111,13 +131,15 @@ export default async function BoitesEmailPage({ searchParams }: {
           );
         })}
 
-        {!accounts.length ? (
-          <section className="rounded-xl border border-dashed border-navy-200 bg-white p-8 text-center">
-            <p className="text-sm text-grey-brand">Aucune boîte partagée configurée.</p>
-            {oauthConfigured ? <a href="/api/gmail/connect?mode=shared&return_to=/admin/boites-email" className="mt-3 inline-flex h-9 items-center rounded-lg bg-star-500 px-4 text-sm font-semibold text-white">Connecter hello@…</a> : null}
-          </section>
-        ) : null}
-      </div>
-    </main>
-  );
+    </div>
+    <section className={panel}>
+      <h2 className="font-semibold text-navy-800">Historique des connexions Outlook</h2>
+      {!eventsResult.data?.length && <p className="mt-2 text-sm text-grey-brand">Aucun événement enregistré.</p>}
+      {eventsResult.data?.map(e=><div key={e.id} className="mt-3 flex flex-wrap justify-between gap-2 border-t border-navy-100 pt-3 text-sm">
+        <span className="break-all">{accountById.get(e.account_id)?.email}</span><strong>{eventText[e.event]}</strong>
+        <time>{mailDate(e.at_time)}</time>
+      </div>)}
+    </section>
+    </>}
+  </main>;
 }

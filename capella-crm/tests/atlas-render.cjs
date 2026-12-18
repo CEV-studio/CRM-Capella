@@ -43,7 +43,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
 (async()=>{
  const mock=await listen(api);const portServer=createServer();const port=await listen(portServer);await new Promise(r=>portServer.close(r));
  const base='http://127.0.0.1:'+port;
- const app=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p',String(port)],{windowsHide:true,env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+mock,NEXT_PUBLIC_SUPABASE_ANON_KEY:'test',SUPABASE_SERVICE_ROLE_KEY:'test',NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe']});
+ const app=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'start','-H','127.0.0.1','-p',String(port)],{windowsHide:true,env:{...process.env,GMAIL_TOKEN_ENCRYPTION_KEY:'test-key',MICROSOFT_CLIENT_ID:'00000000-0000-0000-0000-000000000001',MICROSOFT_CLIENT_SECRET:'fixture-secret',MICROSOFT_TENANT_ID:'organizations',MICROSOFT_REDIRECT_URI:'http://localhost:'+port+'/api/outlook/callback',NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:'+mock,NEXT_PUBLIC_SUPABASE_ANON_KEY:'test',SUPABASE_SERVICE_ROLE_KEY:'test',NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','pipe','pipe']});
  let errors=''; app.stderr.on('data',d=>errors+=d); app.stdout.on('data',()=>{});
  const test=async route=>{
  const before=performance.now();calls=[];errors='';
@@ -53,6 +53,26 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  };
  try{
  for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
+ // OAuth stops at the Microsoft redirect. Never send test credentials to Microsoft.
+ {
+   const route=(path,method="GET")=>fetch(base+path,{method,redirect:"manual",headers:{cookie:cookie.name+"="+cookie.value}});
+   const permissions=profile.permissions;
+   profile.permissions=["email","terrain"];
+   const start=await route("/api/outlook/connect");
+   const authorize=new URL(start.headers.get("location"));
+   assert.equal(authorize.host,"login.microsoftonline.com");
+   assert.equal(authorize.searchParams.get("code_challenge_method"),"S256");
+   assert.ok(!authorize.href.includes("fixture-secret"));
+   assert.match(start.headers.get("set-cookie"),/outlook_oauth=.*HttpOnly/i);
+   assert.equal((await route("/api/outlook/connect?mode=shared")).status,403);
+   assert.equal((await route("/api/outlook/disconnect","POST")).status,403);
+   const rejected=await route("/api/outlook/callback?state=wrong&code=example");
+   assert.ok(rejected.headers.get("location").includes("outlook=refuse"));
+   profile.permissions=["adv"];
+   assert.equal((await route("/api/outlook/connect")).status,403);
+   profile.permissions=permissions;
+   console.log("PASS Outlook redirect, cookie, ownership and permission checks");
+ }
  // Exercise the HTTP server, including Server Component serialization. A
  // successful static build or a route guard alone cannot catch these failures.
  const routes=[

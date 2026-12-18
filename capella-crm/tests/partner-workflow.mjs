@@ -52,6 +52,22 @@ update public.profiles set commission_rate=0.5;update public.profiles set permis
 async function asUser(id){await db.exec(`reset role;select set_config('request.jwt.claim.sub','${id}',false);set role authenticated;`);}
 async function cmd(action,id,data={}){const r=await db.query('select public.partner_command($1,$2,$3::jsonb) as id',[action,id,JSON.stringify(data)]);return r.rows[0].id;}
 async function rejects(fn,text){await assert.rejects(fn);console.log('PASS deny:',text);}
+
+// Deux fournisseurs pour une adresse, aucun secret exposé aux sessions CRM.
+await db.exec(`insert into public.email_accounts(email,provider,owner_profile_id,scope,refresh_token_enc) values
+  ('m@example.org','gmail','${commercial}','test','opaque'),
+  ('m@example.org','outlook','${commercial}','test','opaque'),
+  ('private@example.org','outlook','${admin}','test','opaque');
+  update email_accounts set connection_error='reauth' where email='m@example.org' and provider='outlook';
+  update email_accounts set connection_error=null where provider='outlook';
+  update email_accounts set is_active=false where email='private@example.org';`);
+await asUser(commercial);
+assert.equal((await db.query('select id,email,provider,checked_at from email_accounts')).rows.length,2);
+assert.equal((await db.query('select event from atlas_mail_events')).rows.length,0);
+await asUser(admin);
+assert.equal((await db.query('select event from atlas_mail_events')).rows.length,5);
+await rejects(()=>db.query('select secret_enc from atlas_microsoft_settings'),'Microsoft app secret');
+await db.exec("reset role");
 const did='20000000-0000-4000-8000-000000000001';
 await db.exec('grant all on storage.objects to authenticated');
 async function uploadInvoice(key,owner){
@@ -185,7 +201,7 @@ await rejects(()=>db.query("insert into storage.objects(bucket_id,name) values('
 await rejects(()=>db.query("insert into public.pieces_jointes(type,prospect_id,bucket_path,file_name) values('ACD',$1,$2,'forbidden.pdf')",[pid,`prospects/${rollbackProspect.id}/forbidden.pdf`]),'forged document reference');
 assert.equal((await db.query("update public.profiles set is_active=false where id=$1 returning id",[commercial])).rows.length,0);
 await rejects(()=>db.query("update public.profiles set permissions=ARRAY['administration'] where id=$1",[adv]),'ADV cannot escalate its own role');
-for(const table of ['email_accounts','be_contracts','partner_teams','sources','lead_assignments']) assert.equal((await db.query('select * from public.'+table)).rows.length,0,table+' hidden');
+for(const table of ['email_accounts','be_contracts','partner_teams','sources','lead_assignments']) assert.equal((await db.query('select 1 from public.'+table)).rows.length,0,table+' hidden');
 // Preserve partner notifications and commissions, include ADV as recipient.
 await asUser(admin);await db.query('update public.profiles set is_active=true where id=$1',[a]);
 await asUser(a);assert.equal(Number((await db.query('select partner_commission from public.partner_quotes where id=$1',[qid])).rows[0].partner_commission),750);

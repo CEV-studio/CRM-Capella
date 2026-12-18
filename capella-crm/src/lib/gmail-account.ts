@@ -18,10 +18,11 @@ export async function getGmailAccountForProfile(
     .eq("owner_profile_id", profileId)
     .eq("is_shared", false)
     .eq("is_active", true)
+    .order("selected_at",{ascending:false,nullsFirst:false})
     .order("connected_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (personalError) throw new Error(`Lecture de la boîte Gmail personnelle impossible : ${personalError.message}`);
+  if (personalError) throw new Error(`Lecture de la boîte mail personnelle impossible : ${personalError.message}`);
   if (personal) return personal as EmailAccount;
 
   // Si le profil est propriétaire d'une boîte partagée, il peut également l'utiliser.
@@ -31,10 +32,11 @@ export async function getGmailAccountForProfile(
     .eq("owner_profile_id", profileId)
     .eq("is_shared", true)
     .eq("is_active", true)
+    .order("selected_at",{ascending:false,nullsFirst:false})
     .order("connected_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (sharedOwnerError) throw new Error(`Lecture de la boîte Gmail partagée impossible : ${sharedOwnerError.message}`);
+  if (sharedOwnerError) throw new Error(`Lecture de la boîte mail partagée impossible : ${sharedOwnerError.message}`);
   if (ownedShared) return ownedShared as EmailAccount;
 
   let membershipQuery = admin
@@ -47,7 +49,7 @@ export async function getGmailAccountForProfile(
   const { data: memberships, error: membershipError } = await membershipQuery
     .order("is_default", { ascending: false })
     .order("created_at", { ascending: true });
-  if (membershipError) throw new Error(`Lecture des accès Gmail impossible : ${membershipError.message}`);
+  if (membershipError) throw new Error(`Lecture des accès mail impossible : ${membershipError.message}`);
   if (!memberships?.length) return null;
 
   const ids = memberships.map((row) => row.email_account_id);
@@ -57,11 +59,13 @@ export async function getGmailAccountForProfile(
     .in("id", ids)
     .eq("is_shared", true)
     .eq("is_active", true);
-  if (accountsError) throw new Error(`Lecture des boîtes Gmail partagées impossible : ${accountsError.message}`);
+  if (accountsError) throw new Error(`Lecture des boîtes mail partagées impossible : ${accountsError.message}`);
   if (!sharedAccounts?.length) return null;
 
   const byId = new Map(sharedAccounts.map((account) => [account.id, account as EmailAccount]));
-  for (const membership of memberships) {
+  for (const membership of [...memberships].sort((a,b) =>
+    Number(b.is_default) - Number(a.is_default) ||
+    Number(byId.get(b.email_account_id)?.provider === "outlook") - Number(byId.get(a.email_account_id)?.provider === "outlook"))) {
     const account = byId.get(membership.email_account_id);
     if (account) return account;
   }
@@ -75,6 +79,6 @@ export async function getGmailAccountById(accountId: string): Promise<EmailAccou
     .select("*")
     .eq("id", accountId)
     .maybeSingle();
-  if (error) throw new Error(`Lecture de la boîte Gmail impossible : ${error.message}`);
+  if (error) throw new Error(`Lecture de la boîte mail impossible : ${error.message}`);
   return data as EmailAccount | null;
 }

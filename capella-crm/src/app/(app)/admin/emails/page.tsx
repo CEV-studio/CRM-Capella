@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { creerTemplate, modifierTemplate, supprimerTemplate, enregistrerSignature, supprimerSignature } from "./actions";
 import { SignatureEditor } from "@/components/signature-editor";
-import type { EmailAccount, EmailSignature, EmailTemplate, Profile } from "@/lib/domain/database.types";
+import type { EmailSignature, EmailTemplate, Profile } from "@/lib/domain/database.types";
 
 export const dynamic = "force-dynamic";
 
@@ -12,76 +12,30 @@ const BALISES = [
   "{{siren}}", "{{pdl}}", "{{pce}}", "{{fournisseur}}", "{{date_echeance}}",
 ];
 
-export default async function AdminEmailsPage({ searchParams }: {
-  searchParams: Promise<{ gmail?: string; message?: string }>;
-}) {
+export default async function AdminEmailsPage() {
   await requireAdmin();
-  const query = await searchParams;
   const supabase = await createClient();
 
   const [
-    { data: accountData, error: accountError },
     { data: templateData, error: templateError },
     { data: signatureData },
     { data: profileData },
   ] = await Promise.all([
-    supabase.from("email_accounts").select("*").eq("is_active", true).order("connected_at", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("email_templates").select("*").order("sort_order").order("name"),
     supabase.from("email_signatures").select("*").order("created_at"),
     supabase.from("profiles").select("id, full_name, email, permissions, is_active").eq("is_active", true).order("full_name"),
   ]);
 
-  const account = accountData as EmailAccount | null;
   const templates = (templateData ?? []) as EmailTemplate[];
   const signatures = (signatureData ?? []) as EmailSignature[];
   const profiles = (profileData ?? []) as Pick<Profile, "id" | "full_name" | "email" | "permissions" | "is_active">[];
   const signatureDefault = signatures.find((s) => !s.profile_id) ?? null;
   const signatureParProfil = new Map(signatures.filter((s) => s.profile_id).map((s) => [s.profile_id as string, s]));
 
-  const oauthConfigured = Boolean(
-    process.env.GOOGLE_GMAIL_CLIENT_ID &&
-    process.env.GOOGLE_GMAIL_CLIENT_SECRET &&
-    process.env.GMAIL_TOKEN_ENCRYPTION_KEY,
-  );
-  const schemaMissing = accountError?.message?.includes("email_accounts") || templateError?.message?.includes("email_templates");
-
   return (
     <main className="mx-auto w-full max-w-6xl px-6 py-8">
-      <h1 className="font-display text-2xl font-bold text-navy-800">Emails & templates</h1>
-      
-
-      {query.gmail === "connecte" ? <div className="mt-4 rounded-lg bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Boîte Gmail connectée.</div> : null}
-      {query.gmail === "deconnecte" ? <div className="mt-4 rounded-lg bg-navy-50 px-4 py-3 text-sm text-navy-700">Boîte Gmail déconnectée.</div> : null}
-      {query.gmail === "erreur" ? <div className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">Connexion Gmail impossible : {query.message || "erreur inconnue"}</div> : null}
-      {schemaMissing ? <div className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">La migration Gmail n’est pas encore appliquée dans Supabase. Exécute <strong>0009_gmail_crm.sql</strong> avant d’utiliser cette page.</div> : null}
-
-      <section className="mt-6 rounded-xl border border-navy-100 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="font-semibold text-navy-800">Boîte d’envoi Gmail</h2>
-            {account ? (
-              <p className="mt-1 text-sm text-grey-brand"><strong className="text-navy-700">{account.email}</strong> · nom affiché : {account.display_name || "Capella Energy"}</p>
-            ) : (
-              <p className="mt-1 text-sm text-grey-brand">Aucune boîte Gmail active.</p>
-            )}
-          </div>
-          <div className="flex gap-2">
-            {account ? (
-              <form action="/api/gmail/disconnect" method="post">
-                <button className="h-9 rounded-lg border border-navy-200 px-3 text-sm font-semibold text-navy-700 hover:bg-navy-50">Déconnecter</button>
-              </form>
-            ) : oauthConfigured && !schemaMissing ? (
-              <a href="/api/gmail/connect" className="inline-flex h-9 items-center rounded-lg bg-star-500 px-3 text-sm font-semibold text-white hover:bg-star-600">Connecter Gmail</a>
-            ) : (
-              <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Configuration Google OAuth requise</span>
-            )}
-          </div>
-        </div>
-        {!oauthConfigured ? (
-          <p className="mt-3 text-xs text-grey-brand">Variables Vercel nécessaires : GOOGLE_GMAIL_CLIENT_ID, GOOGLE_GMAIL_CLIENT_SECRET et GMAIL_TOKEN_ENCRYPTION_KEY.</p>
-        ) : null}
-      </section>
-
+      <h1 className="font-display text-2xl font-bold text-navy-800">Modèles et signatures</h1>
+      <a className="mt-4 inline-flex text-sm font-semibold text-star-600 underline" href="/admin/boites-email">Gérer les connexions Outlook</a>
       <section className="mt-6 rounded-xl border border-navy-100 bg-white p-5">
         <h2 className="font-semibold text-navy-800">Signatures CRM</h2>
         
