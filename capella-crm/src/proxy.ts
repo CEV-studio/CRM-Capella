@@ -47,6 +47,16 @@ export default async function proxy(request: NextRequest) {
   if (!userId && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/connexion";
+    // Si la session Atlas expire pendant le consentement, le code OAuth ne doit
+    // pas être retransmis à la page de connexion ni rejoué après identification.
+    if (path === "/api/outlook/callback") {
+      url.search = "";
+      url.searchParams.set("suite", "/email");
+      const login = NextResponse.redirect(url);
+      login.headers.set("Cache-Control", "no-store");
+      login.headers.set("Referrer-Policy", "no-referrer");
+      return login;
+    }
     url.searchParams.set("suite", path);
     return NextResponse.redirect(url);
   }

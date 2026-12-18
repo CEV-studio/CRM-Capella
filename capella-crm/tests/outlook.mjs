@@ -98,3 +98,56 @@ assert.equal(issue,null);
 env.MICROSOFT_TENANT_ID="wrong/../tenant";
 assert.equal(await api.startOutlook("u","https://crm.example"),null);
 console.log("PASS Outlook · PKCE, boîte personnelle, envoi MIME, pièces, synchronisation, isolation, renouvellement et suivi des erreurs");
+
+const appId=env.MICROSOFT_CLIENT_ID;
+assert.equal(await mocks["@/lib/outlook-settings"].saveMicrosoftApp(appId,"organizations","x"),false);
+delete env.MICROSOFT_CLIENT_ID;
+delete env.MICROSOFT_CLIENT_SECRET;
+let config;
+mocks["@/lib/supabase/admin"]={createAdminClient:()=>({from(table){
+  assert.equal(table,"atlas_microsoft_settings");
+  const chain={
+    upsert(row){config=row;return {}},select(){return chain},eq(){return chain},maybeSingle(){return {data:config}},
+  };return chain;
+}})};
+const adminConfig=compile("outlook-settings");
+assert.equal(await adminConfig.outlookSettings(),null);
+assert.equal(await adminConfig.saveMicrosoftApp(appId,"bad/tenant","fixture-secret"),false);
+assert.equal(await adminConfig.saveMicrosoftApp(appId,"organizations","fixture-secret"),true);
+assert.ok(!JSON.stringify(config).includes("fixture-secret"));
+assert.equal((await adminConfig.outlookSettings()).secret,"fixture-secret");
+env.GMAIL_TOKEN_ENCRYPTION_KEY="wrong-key";
+assert.equal(await adminConfig.outlookSettings(),null);
+env.VERCEL_ENV="preview";
+assert.equal(compile("outlook-settings").canConfigure,false);
+console.log("PASS Outlook · secret chiffré, réglages serveur prioritaires et configuration réservée à la production");
+
+const owner={id:"agent",permissions:["email"],is_active:true};
+let mailbox={id:"mb",owner_profile_id:"other",is_shared:false,is_active:true,provider:"outlook"};
+let changes;
+mocks["next/server"]={NextResponse:Response};
+mocks["@/lib/permissions"]=compile("permissions");
+mocks["@/lib/auth"]={requireProfile:async()=>owner};
+mocks["@/lib/outlook"]={checkOutlook:async()=>{throw new Error("test")}};
+mocks["@/lib/supabase/admin"]={createAdminClient:()=>({from(table){
+  assert.equal(table,"email_accounts");
+  const chain={
+    update(row){changes=row;return chain},select(){return chain},eq(){return chain},
+    maybeSingle(){return {data:mailbox}},single(){return {}},
+  };return chain;
+}})};
+const manage=compile("manage-mailbox");
+const disconnect=()=>manage.manageMailbox(new Request("https://crm.example/api/outlook/disconnect",{
+  method:"POST",headers:{origin:"https://crm.example"},body:new URLSearchParams({account_id:"mb",return_to:"//external.example"}),
+}),"disconnect");
+assert.match((await disconnect()).headers.get("location"),/^https:\/\/crm\.example\/email\?outlook=erreur$/);
+assert.equal(changes,undefined);
+mailbox={...mailbox,owner_profile_id:owner.id,is_shared:true};
+await disconnect();
+assert.equal(changes,undefined);
+mailbox.is_shared=false;
+assert.match((await disconnect()).headers.get("location"),/outlook=deconnecte/);
+assert.equal(changes.is_active,false);
+assert.equal(changes.refresh_token_enc,"");
+assert.ok(changes.connection_version&&changes.disconnected_at);
+console.log("PASS Outlook · déconnexion limitée au titulaire, effacement du jeton et redirection interne");
