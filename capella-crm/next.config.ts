@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async headers(){
+    return [
+     {source:'/atlas-sw.js',headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'},{key:'X-Content-Type-Options',value:'nosniff'}]},
+     {source:'/:path*',headers:[{key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},{key:'X-Content-Type-Options',value:'nosniff'}]}
+    ];
+  },
+  serverExternalPackages: ['exceljs'],
   deploymentId: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA,
   env: { NEXT_PUBLIC_ATLAS_VERSION: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) || "local" },
   // Le dossier parent contient d'autres projets (site vitrine, v3).

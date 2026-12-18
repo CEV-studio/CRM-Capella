@@ -3,8 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prebuild": "node prepare-atlas.cjs",
+    "predev": "node prepare-atlas.cjs",
     "dev": "next dev",
-    "build": "npm run test:belgium:finance && npm run test:apps-menu && npm run test:journee && npm run test:revue && next build",
+    "build": "node tests/reliability.mjs && node tests/atlas-modules.mjs && npm run test:belgium:finance && npm run test:apps-menu && npm run test:journee && npm run test:revue && next build",
     "start": "next start",
     "lint": "eslint",
     "test:atlas-render": "node tests/atlas-render.cjs",
@@ -20,6 +22,8 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.8",
+    "@tesseract.js-data/fra": "1.0.0",
+    "@types/web-push": "3.6.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "exceljs": "4.4.0",
@@ -29,7 +33,19 @@
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "tesseract.js": "6.0.1",
+    "web-push": "3.6.7"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1",
+      "unzipper": "0.12.5",
+      "archiver": {
+        ".": "7.0.1",
+        "glob": "14.0.6"
+      }
+    }
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",

@@ -1,3 +1,4 @@
+import {AtlasRuntime} from '@/components/atlas/runtime';
 import { hasPermission } from '@/lib/permissions';
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
@@ -22,5 +23,5 @@ export default async function AppLayout({
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;
-  return <AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame>;
+  return <><AtlasRuntime/><AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame></>;
 }

@@ -76,7 +76,7 @@ for(const file of fs.readdirSync('src/app',{recursive:true}).map(s=>s.replaceAll
  assert.ok(methods.length,file);
  for(const method of methods)routes.push([path,method]);
 }
-const common=['/','/parametres','/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/qualite/'+id,'/api/qualite/'+id+'/commentaires'];
+const common=['/','/parametres','/notifications','/api/notifications/lire','/api/notifications/health','/api/notifications/device','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/qualite/'+id,'/api/qualite/'+id+'/commentaires'];
 const expected={
  crm:['/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
  terrain:['/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
@@ -147,7 +147,7 @@ assert.match(parseContacts('test@@example.fr').error,/test@@/);
 assert.match(parseContacts(Array.from({length:101},(_,i)=>i+'@example.fr').join(';')).error,/100/);
 const mixedProfile=profileOf('terrain','apporteur','qualite','belgique_lecture');
 assert.equal(homePath(mixedProfile),'/prospection/terrain');
-const {OpportunityForm}=compile('src/components/partner-forms.tsx',{...mocks,'@/lib/supabase/client':{},'@/lib/supabase/storage':{}});
+const {OpportunityForm}=compile('src/components/partner-forms.tsx',{...mocks,'./atlas/invoice-photo':{InvoicePhoto:()=>null},'@/lib/supabase/client':{},'@/lib/supabase/storage':{}});
 const draft=renderToStaticMarkup(React.createElement(OpportunityForm,{dossier:{id:'draft',details:{
  nom:'Exemple',prenom:'Jean',mail:'ancien@example.fr',tel_mobile:'0600000000',meters:[{identifier:'01234567890123',energy_type:'electricite'}]
 }}}));

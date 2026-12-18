@@ -120,6 +120,7 @@ async function refreshAccessToken(refreshToken: string): Promise<string> {
       client_secret: env("GOOGLE_GMAIL_CLIENT_SECRET"),
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(8000),
     cache: "no-store",
   });
   const json = await response.json() as { access_token?: string; error?: string; error_description?: string };
@@ -146,6 +147,7 @@ export async function gmailRequest<T>(
   const accessToken = await refreshAccessToken(decryptRefreshToken(account.refresh_token_enc));
   const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me${path}`, {
     ...init,
+    signal:init.signal??(path==='/messages/send'?AbortSignal.timeout(12000):undefined),
     headers: {
       authorization: `Bearer ${accessToken}`,
       ...(init.body ? { "content-type": "application/json" } : {}),

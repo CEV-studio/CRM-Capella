@@ -4,7 +4,7 @@ import {useEffect} from 'react';
 
 export default function PageError({error,reset}:{error: Error & {digest?:string};reset:()=>void}){
   useEffect(()=>{
-    console.error('Atlas',process.env.NEXT_PUBLIC_ATLAS_VERSION,location.pathname,error.digest||error.name);
+    window.dispatchEvent(new Event('atlas-failure'));
   },[error]);
   return <main className="wrap">
     <section className="panel" role="alert" style={{padding:28,maxWidth:650,margin:'32px auto'}}>

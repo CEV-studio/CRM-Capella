@@ -57,7 +57,7 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  // à une liste de permissions : des profils crm_gestion/export existent et
  // doivent y accéder. Le compte inactif est déjà exclu en tête de fonction.
  if(path==='/parametres')return true;
- if(path==='/'||['/notifications','/api/notifications/lire','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion'].includes(path))return true;
+ if(path==='/'||['/notifications','/api/notifications/lire','/api/notifications/health','/api/notifications/device','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion'].includes(path))return true;
  const match=(prefix:string)=>path===prefix||path.startsWith(prefix+'/');
  if(match('/admin/acd')||match('/adv')||/^\/api\/acd\/demandes\//.test(path))return hasPermission(profile,'adv');
  if(match('/admin/export'))return hasPermission(profile,'export');

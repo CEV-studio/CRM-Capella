@@ -1,0 +1,37 @@
+name: Atlas
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: atlas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: capella-crm
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: capella-crm/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run test:permissions
+      - run: npm run test:belgium
+      - run: node tests/crm-read-performance.mjs
+      - run: npm run build
+      - run: npm run test:atlas-render
+        env:
+          ATLAS_LOAD_TEST: "1"

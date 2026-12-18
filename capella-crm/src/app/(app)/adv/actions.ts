@@ -2,7 +2,7 @@
 import { hasAnyPermission } from '@/lib/permissions';
 
 
-import { deliverNotifications } from "@/lib/partners/notifications";
+import { scheduleNotifications } from "@/lib/partners/notifications";
 import { revalidatePath } from "next/cache";
 import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -50,7 +50,7 @@ export async function enregistrerAdv(
     p_verification:formData.get("verification_enabled")==="1" ? formData.get("verification_calls")==="on" : null,
   });
   if(error)return {ok:false,message:error.message};
-  await deliverNotifications(profil);
+  scheduleNotifications(profil);
   revalidatePath("/partenaires","layout");
   revalidatePath("/");
   revalidatePath("/adv");

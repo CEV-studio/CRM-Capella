@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   icons: {
     icon: "/capella-symbol.webp",
     shortcut: "/capella-symbol.webp",
-    apple: "/capella-symbol.webp",
+    apple: "/atlas/icon-192.png",
   },
   robots: { index: false, follow: false },
 };

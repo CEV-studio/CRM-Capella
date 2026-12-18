@@ -1,4 +1,5 @@
 'use client';
+import {InvoicePhoto} from './atlas/invoice-photo';
 import {useState} from 'react';
 import {useRouter} from 'next/navigation';
 import type {Dossier,Meter,Quote} from '@/lib/partners/types';
@@ -173,6 +174,16 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
    <MeterFields full meters={meters} setMeters={setMeters} company={values}/>
    {attached.length>0&&<p className="break-all text-sm text-emerald-800">Factures jointes · {attached.join(', ')}</p>}
    <Field label={attached.length?'Ajouter une autre facture':'Facture (PDF, JPG ou PNG, 10 Mo maximum) *'} type="file" name="factures" multiple accept="application/pdf,image/png,image/jpeg" required={!attached.length}/>
+   <InvoicePhoto field="factures" apply={(label,value)=>{
+    if(label==='SIRET'){set('siret',value);return;}
+    const energy_type=label==='PCE'?'gaz':'electricite';
+    setMeters(current=>{
+     if(current.some(m=>m.identifier===value&&m.energy_type===energy_type))return current;
+     const index=current.findIndex(m=>!m.identifier);
+     if(index===-1)return [...current,{...emptyMeter(),energy_type,identifier:value}];
+     return current.map((m,i)=>i===index?{...m,energy_type,identifier:value}:m);
+    });
+   }}/>
    <label className="block text-sm">Commentaire<textarea className={inputClass} value={values.notes??''} onChange={e=>set('notes',e.target.value)}/></label>
   </fieldset>
   <Feedback text={status}/>

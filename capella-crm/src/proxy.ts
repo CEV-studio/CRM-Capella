@@ -85,6 +85,6 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!atlas/(?:original\\.css|adjust\\.css|manrope\\.woff2|licenses\\.txt)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!atlas-sw\\.js$|manifest\\.webmanifest$|atlas/(?:ocr/(?:core\\.js|worker\\.min\\.js|fra\\.traineddata\\.gz|LICENSE\\.txt)|original\\.css|adjust\\.css|manrope\\.woff2|licenses\\.txt)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

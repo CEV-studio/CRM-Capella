@@ -1,5 +1,5 @@
 import {Prospection} from '@/components/atlas/prospection';
-import {ownVisits,paris,collect} from '@/components/atlas/sales-data';
+import {paris} from '@/components/atlas/sales-data';
 import { hasPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -22,17 +22,17 @@ export const dynamic = "force-dynamic";
 const PAR_PAGE=50;
 const TRIS={societe:{colonne:"raison_sociale",croissant:true,libelle:"Société"},action:{colonne:"last_action_at",croissant:false,libelle:"Dernière action"},relance:{colonne:"next_action_date",croissant:true,libelle:"Prochaine action"},etape:{colonne:"stage",croissant:true,libelle:"Étape"}} as const;
 type CleTri=keyof typeof TRIS;
-type Recherche={q?:string;etape?:string;categorie?:string;commercial?:string;source?:string;historique?:string;tri?:string;page?:string;vue?:string};
+type Recherche={q?:string;groupe?:string;lot?:string;etape?:string;categorie?:string;commercial?:string;source?:string;historique?:string;tri?:string;page?:string;vue?:string};
 
 export default async function ProspectionPage({searchParams}:{searchParams:Promise<Recherche>}){
   const profil=await requireProfile(); const estAdmin=hasPermission(profil,'administration'); const filtres=await searchParams; const supabase=await createClient(); const db=supabase;
-  if(!Object.keys(filtres).some(k=>k!=='q')){
-   const [leads,visited]=await Promise.all([collect(i=>{
-    let query=db.from('prospects').select('id,ref,raison_sociale,prenom,nom,mail,tel_mobile,tel_fixe,ville,pdl,pce,car_electricite,car_gaz,stage,next_action,next_action_date,date_fin_contrat,notes,updated_at').not('assigned_to','is',null).is('deleted_at',null).is('became_client_at',null).is('entered_conversion_at',null).in('stage',PROSPECTION_STAGES.filter(s=>s.category!=='client').map(s=>s.label)).order('next_action_date',{nullsFirst:false}).order('id').range(i,i+499);
-    if(!voitTout(profil)&&!peutGerer(profil))query=query.eq('assigned_to',profil.id);
-    return query;
-   }),estAdmin||hasPermission(profil,'terrain')?ownVisits(profil.id):new Set<string>()]);
-   return <Prospection key={filtres.q||''} leads={leads.filter(d=>!visited.has(d.id)).map(d=>({...d,notes:d.notes?.split('\n',1)[0]??null}))} today={paris()} query={filtres.q||''}/>;
+  if(Object.keys(filtres).every(k=>['q','groupe','lot'].includes(k))){
+   const scope=Math.max(0,Math.min(6,Number(filtres.groupe)||0))|0;
+   const page=Math.min(100000,Math.max(1,Number(filtres.lot)||1))|0;
+   const query=String(filtres.q||'').slice(0,160);
+   const {data,error}=await supabase.rpc('atlas_roster',{p_group:scope,p_page:page,p_search:query});
+   if(error||!data)throw Error('Chargement des prospects impossible.');
+   return <Prospection leads={data.items} scope={scope} page={data.page} counts={data.counts} due={data.due} today={paris()} query={query}/>;
   }
   const cleTri:CleTri=(filtres.tri??"action") in TRIS?(filtres.tri as CleTri)??"action":"action"; const tri=TRIS[cleTri]; const page=Math.max(1,Number(filtres.page??1)||1);
   let requete=db.from("prospects").select("id, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, siren, stage, next_action, next_action_date, notes, last_action_at, assigned_to, source_id, date_fin_contrat, legacy_sheet",{count:"exact"}).is("deleted_at",null).is("became_client_at",null);

@@ -16,6 +16,9 @@ const emptyCounts={toutes:0,retard:0,zeroDouze:0,douzeDixHuit:0,plusTard:0};
 const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'12345678901234',acd_status:'archivee',prospect_id:second,created_at:now,updated_at:now,details:{},meters:[],documents:[]};
 const tables={profiles:[profile],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
+rpcs.atlas_pipeline={requests:tables.acd_requests,affaires:ledger.affaires,leads:[lead],files:[],appointments:[],sleeping:[]};
+rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
+rpcs.atlas_visits_page={items:[{...lead,open:true,outcome:'Contacté',visits:1}],statuses:['Contacté'],page:1,pages:1,total:1,active:1,fresh:0,due:1,late:1,matches:1};
 let calls=[];
 const api=createServer(async (req,res)=>{
  let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
@@ -53,6 +56,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  // Exercise the HTTP server, including Server Component serialization. A
  // successful static build or a route guard alone cannot catch these failures.
  const routes=[
+  "/admin/supervision",
   "/admin/acd",
   "/admin/boites-email",
   "/admin/centres",
@@ -155,6 +159,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/prospection/terrain?vue=fiche&id=[id]",
   "/prospection/terrain?vue=affaire&id=[id]",
   "/prospection/terrain?vue=retours",
+  "/prospection?groupe=2&lot=2",
   "/prospection?vue=detail",
   "/prospection?vue=kanban",
   "/prospection?q=Demo",
@@ -191,6 +196,38 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    const result=await test(route);
    assert.ok(result.status===200&&!result.fail,JSON.stringify(result));
    assert.equal((await test('/admin/commerciaux')).status,307,route);
+   assert.equal((await test('/admin/supervision')).status,307,route);
+ }
+profile.permissions=['comptabilite'];profile.role='commercial';
+const header=['id','EAN','Agent','Statut','nom','prenom','DateInscription','Type de paiement','contract_type'];
+const report=[header,['12','541449020000073142','houssamterazi','Contrat effectif','Test','Client','10/17/26 11:35','Domiciliation complète','Elec'],['12','541449020000073159','houssamterazi','En salle d’attente','Test','Client','10/17/26 11:35','Domiciliation partielle','Gaz']];
+const ExcelJS=require('exceljs');const wb=new ExcelJS.Workbook();wb.addWorksheet('Registre de facturation').addRows(report);
+const ff=new FormData();ff.append('file',new Blob([await wb.xlsx.writeBuffer()]),'report.xlsx');ff.append('kind','report');ff.append('date','2026-10-20');
+const rr=await fetch(base+'/api/belgique/import',{method:'POST',headers:{cookie:cookie.name+'='+cookie.value},body:ff});
+let preview=await rr.text();
+console.log('PASS Excel preview',rr.status);
+assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
+ // Regression budget for the rendered contact list, independent of total history size.
+ profile.permissions=['terrain'];profile.role='commercial';
+ const items=Array.from({length:25},(_,i)=>({id:'00000000-0000-4000-8000-'+String(i).padStart(12,'0'),
+  raison_sociale:'Client test '+i,mail:'test'+i+'@example.org',next_action:'Rappeler',next_action_date:'2026-12-16',
+  visits:5,open:true,outcome:'Contacté'}));
+ rpcs.atlas_visits_page={...rpcs.atlas_visits_page,items,total:250,active:250,pages:10,matches:250};
+ const visits='/prospection/terrain?vue=visites';
+ await test(visits);
+ const timings=[];
+ for(let i=0;i<3;i++){
+  const result=await test(visits);
+  assert.ok(result.status===200&&!result.fail&&result.size<180000&&result.bytes<18000,JSON.stringify(result));
+  assert.equal(calls.filter(([name])=>name==='atlas_visits_page').length,1);
+  assert.ok(!calls.some(([name])=>name==='field_visits'||name==='prospects'));
+  timings.push(result.t);
+  if(i===2)console.log('PASS Terrain budget',JSON.stringify({...result,t:timings.sort((a,b)=>a-b)[1]}));
+ }
+ if(process.env.ATLAS_LOAD_TEST==='1'){
+  const results=await Promise.all(Array.from({length:50},()=>test(visits)));
+  assert.ok(results.every(r=>r.status===200&&!r.fail));
+  console.log('PASS 50 concurrent pages (local fixture), p95 ms',results.map(r=>r.t).sort((a,b)=>a-b)[47]);
  }
  console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 8 parcours avec droits restreints.');
  }finally{app.kill();api.close()}
