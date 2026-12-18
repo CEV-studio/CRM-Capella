@@ -64,9 +64,12 @@ await db.exec(`insert into public.email_accounts(email,provider,owner_profile_id
 await asUser(commercial);
 assert.equal((await db.query('select id,email,provider,checked_at from email_accounts')).rows.length,2);
 assert.equal((await db.query('select event from atlas_mail_events')).rows.length,0);
+await rejects(()=>db.query('select refresh_token_enc from email_accounts'),'mail credentials');
+await rejects(()=>db.query('update email_accounts set is_shared=true'),'mail owner cannot bypass sharing');
 await asUser(admin);
 assert.equal((await db.query('select event from atlas_mail_events')).rows.length,5);
 await rejects(()=>db.query('select secret_enc from atlas_microsoft_settings'),'Microsoft app secret');
+await rejects(()=>db.query('select refresh_token_enc from email_accounts'),'mail secrets even for admin browser');
 await db.exec("reset role");
 const did='20000000-0000-4000-8000-000000000001';
 await db.exec('grant all on storage.objects to authenticated');

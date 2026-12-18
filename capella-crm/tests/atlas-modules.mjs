@@ -69,6 +69,16 @@ const id='20000000-0000-4000-8000-000000000001';
 const client={auth:{getClaims:async()=>({data:{claims:{sub:id}}}),signOut:async()=>{}},from(){return {select(){return this},eq(){return this},maybeSingle:async()=>({data:profile})}}};
 const {default:proxy}=compile('src/proxy.ts',{'@/lib/permissions':permissions,'@supabase/ssr':{createServerClient:()=>client},'next/server':{NextResponse}});
 process.env.NEXT_PUBLIC_SUPABASE_URL='https://example.test';process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY='test';
+{
+ const getClaims=client.auth.getClaims;
+ client.auth.getClaims=async()=>({data:null});
+ const expired=await proxy(new NextRequest("https://example.test/api/outlook/callback?code=example&state=state"));
+ const destination=new URL(expired.headers.get("location"));
+ assert.equal(destination.pathname,"/connexion");
+ assert.deepEqual([...destination.searchParams],[["suite","/email"]]);
+ assert.equal(expired.headers.get("referrer-policy"),"no-referrer");
+ client.auth.getClaims=getClaims;
+}
 const routes=[];
 for(const file of fs.readdirSync('src/app',{recursive:true}).map(s=>s.replaceAll('\\','/')).filter(s=>/(^|\/)(page\.tsx|route\.ts)$/.test(s))){
  const path='/'+file.split('/').slice(0,-1).filter(p=>p!=='(app)').join('/').replace(/\[index\]/g,'1').replace(/\[.*?\]/g,id);
