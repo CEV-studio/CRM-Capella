@@ -156,5 +156,5 @@ for(const key of ['company_address','company_postal_code','company_city','signat
 for(const value of ['Exemple','Jean','ancien@example.fr','0600000000','01234567890123'])
  assert.ok(draft.includes('value="'+value+'"'),value);
 assert.doesNotMatch(draft,/Retirer|name="(naf|segment|tel_fixe)"/);
-assert.match(draft,/Enregistrer le brouillon/);assert.match(draft,/Demander l’envoi de l’ACD/);
+assert.doesNotMatch(draft,/brouillon/i);assert.equal(draft.match(/type="submit"/g)?.length,1);assert.match(draft,/Demander l’envoi de l’ACD/);
 console.log('PASS Terrain - contacts and legacy partner draft, signatory and invoices');
