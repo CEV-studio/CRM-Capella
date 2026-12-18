@@ -64,7 +64,7 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  if(match('/admin/corbeille'))return hasPermission(profile,'crm_gestion');
  if(match('/admin'))return false;
  if(match('/comptabilite')||match('/commissions')||['/api/belgique/document','/api/belgique/import','/api/belgique/export'].includes(path))return hasPermission(profile,'comptabilite');
- if(match('/prospection/terrain'))return hasPermission(profile,'terrain');
+ if(match('/prospection/terrain')||match('/api/terrain/envoi'))return hasPermission(profile,'terrain');
  if(match('/partenaires'))return hasPermission(profile,'apporteur');
  if(match('/api/partenaires/entreprise'))return hasPermission(profile,'apporteur');
  if(match('/api/partenaires'))return hasAnyPermission(profile,['apporteur','adv']);

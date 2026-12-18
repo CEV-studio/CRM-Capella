@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {useActionState,useState,useRef,useEffect} from 'react';
 import {registerVisit} from './actions';
-import {parseContacts} from './contacts';
+import {parseVisitRows} from './contacts';
 const style='mt-1 block w-full rounded-lg border border-navy-200 bg-white px-3 py-2 text-sm';
 type Props={id?:string;today:string;single?:boolean};
 
@@ -34,11 +34,12 @@ function Entry({id,today,single,reset}:Props & {reset:()=>void}){
  const [due,setDue]=useState(today);
  const [action,setAction]=useState(id?'':'Envoyer le mail de suivi');
  const [note,setNote]=useState('');
- const {emails,duplicates,error}=parseContacts(addresses);
+ const {emails,duplicates,error,table,rows}=parseVisitRows(addresses);
  if(!id&&state?.ok)return <div className="mt-4 space-y-3 text-sm">
   <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-900">{state.message}</p>
   <div className="flex flex-wrap gap-4 font-semibold text-star-700">
-   {state.lead&&<Link href={'/prospection/terrain?vue=fiche&retour=visites&id='+state.lead}>Ouvrir la fiche →</Link>}
+   {'batch' in state&&state.batch&&<Link className="rounded-lg bg-star-600 px-4 py-2 text-white" href={'/prospection/terrain?vue=mails&id='+state.batch}>Préparer les e-mails →</Link>}
+   {'lead' in state&&state.lead&&<Link href={'/prospection/terrain?vue=fiche&retour=visites&id='+state.lead}>Ouvrir la fiche →</Link>}
    <Link href="/prospection/terrain?vue=visites">Voir mes visites →</Link>
    <button type="button" onClick={reset}>{single?'Ajouter une autre fiche':'Saisir un autre lot'}</button>
   </div>
@@ -56,6 +57,11 @@ function Entry({id,today,single,reset}:Props & {reset:()=>void}){
     <textarea className={style} rows={6} required name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="Collez les adresses depuis Excel ou Outlook, séparées par un espace, une virgule, un point-virgule ou un retour à la ligne."/>
    </label>
    <p aria-live="polite" className="mt-2">{emails.length} {emails.length===1?'adresse distincte':'adresses distinctes'} sur 100{duplicates>0?' · '+duplicates+(duplicates===1?' doublon ignoré':' doublons ignorés'):''}</p>
+   <p className="mt-1 text-xs text-grey-brand">Pour personnaliser les e-mails, collez aussi la ligne de titres du tableau Excel. Seule la colonne E-mail est obligatoire.</p>
+   <code className="block text-xs">Entreprise · Prénom · Nom · E-mail · Téléphone · Ville</code>
+   {table&&rows.length>0&&<div className="mt-2 rounded-lg bg-navy-50 p-3 text-xs">Aperçu du tableau
+    {rows.slice(0,3).map(r=><p key={r.email} className="break-all">{[r.company,r.first,r.last,r.email,r.phone,r.city].filter(Boolean).join(' · ')}</p>)}
+   </div>}
    {addresses&&error&&<p role="alert" className="break-all text-red-700">{error}</p>}
   </div>}
   <label>Date de visite<input className={style} type="date" name="day" required value={day} onChange={e=>setDay(e.target.value)} max={today}/></label>

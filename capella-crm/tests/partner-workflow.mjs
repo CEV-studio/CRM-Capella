@@ -109,6 +109,41 @@ assert.equal((await db.query("select subject from email_messages where gmail_mes
 await db.exec("rollback; reset role");
 console.log('PASS OVH · droits Vente et Terrain, isolation admin, doublons, clients et contrats liés');
 
+// Dossiers importés depuis Terrain, sans droit de gestion de la messagerie.
+await db.exec(`begin; select set_config('request.jwt.claim.sub','${admin}',false);
+ update profiles set permissions=array['terrain'] where id='${commercial}';`);
+await asUser(commercial);
+const list=Array.from({length:27},(_,n)=>({email:'lot'+n+'@demo.example',first:'Marie',last:'Test',company:'Atelier '+n,city:'Paris',phone:'0102030405'}));
+const importRows=async rows=>(await db.query("select public.terrain_mail_import($1::jsonb,current_date,'','Envoyer le mail de suivi',current_date) as result",[JSON.stringify(rows)])).rows[0].result;
+const lot=await importRows(list);
+assert.ok(lot.batch);assert.equal(lot.count,27);
+assert.deepEqual(await importRows([{...list[0],company:'Ne pas remplacer'},...list]),{count:0,batch:null});
+assert.equal((await db.query("select id from email_templates where is_active and name in ('Après ma visite','Demande de facture','Proposition de rendez-vous')")).rows.length,3);
+const imported=(await db.query(`select i.id,p.id as lead,p.updated_at::text as version,p.raison_sociale from terrain_mail_items i
+ join prospects p on p.id=i.prospect_id join field_visits v on v.prospect_id=p.id
+ where i.batch_id=$1 and p.prenom='Marie' and p.nom='Test' and p.ville='Paris' and p.tel_mobile='0102030405' order by i.recipient`,[lot.batch])).rows;
+assert.equal(imported.length,27);assert.equal(imported[0].raison_sociale,'Atelier 0');
+assert.equal((await db.query("select has_table_privilege('authenticated','public.terrain_mail_items','UPDATE') as can")).rows[0].can,false);
+assert.equal((await db.query("select has_function_privilege('authenticated','public.terrain_mail_sent(uuid,uuid,timestamptz,date,text)','EXECUTE') as can")).rows[0].can,false);
+await asUser(admin);
+assert.equal((await db.query("select id from terrain_mail_items")).rows.length,0);
+await db.exec("reset role;select set_config('request.jwt.claim.sub','',false)");
+const claim=async id=>(await db.query("update terrain_mail_items set state='sending' where state in ('ready','failed') and id=$1 returning id",[id])).rows.length;
+const deliver=async (row,version=row.version)=>(await db.query("select public.terrain_mail_sent($1,$2,$3,current_date+2,'Relancer · 09:10') as ok",[row.id,commercial,version])).rows[0].ok;
+assert.equal(await claim(imported[0].id),1);
+assert.equal(await claim(imported[0].id),0);
+assert.equal(await deliver(imported[0]),true);
+assert.equal(await claim(imported[0].id),0);
+assert.equal(await claim(imported[1].id),1);
+assert.equal(await deliver(imported[1],'2000-01-01'),false);
+await asUser(commercial);
+const sentRows=(await db.query("select public.atlas_visits_page(1,'Mail envoyé','',null,false) as list")).rows[0].list;
+assert.equal(sentRows.matches,2);assert.equal(sentRows.items.find(r=>r.id===imported[0].lead).next_action,'Relancer · 09:10');
+assert.equal(sentRows.items.find(r=>r.id===imported[1].lead).next_action,'Envoyer le mail de suivi');
+assert.ok(sentRows.items.every(r=>r.visits===1));
+await db.exec("rollback; reset role");
+console.log('PASS Terrain · lot de 27, modèles, isolation, rappels concurrents et absence de doublons');
+
 const did='20000000-0000-4000-8000-000000000001';
 await db.exec('grant all on storage.objects to authenticated');
 async function uploadInvoice(key,owner){

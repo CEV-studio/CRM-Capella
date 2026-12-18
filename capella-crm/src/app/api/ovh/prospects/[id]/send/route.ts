@@ -1,3 +1,4 @@
+import { hasRawTags } from "@/lib/mail-merge";
 import { ovhOrigin } from "@/lib/ovh-origin";
 import { validEmail } from "@/lib/ovh-connection";
 import { resolveMailTarget, targetIds, type MailTarget } from "@/lib/mail-target";
@@ -66,6 +67,7 @@ export async function POST(
   if (!EMAIL_RE.test(recipient) || /[\r\n]/.test(inReplyTo || "")) {
     return NextResponse.json({error:"Adresse ou référence de réponse invalide."},{status:400});
   }
+  if (hasRawTags(subject+"\n"+body))return NextResponse.json({error:"Complétez les balises manquantes avant l’envoi."},{status:400});
   if (!subject) return NextResponse.json({ error: "L’objet est obligatoire." }, { status: 400 });
   if (!body) return NextResponse.json({ error: "Le contenu du mail est obligatoire." }, { status: 400 });
 

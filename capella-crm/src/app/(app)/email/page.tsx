@@ -53,7 +53,7 @@ export default async function MonEmailPage({ searchParams }: {
       .order('sent_at',{ascending:false,nullsFirst:false}).order('id').range((page-1)*50,page*50):{data:[],error:null};
     const base=sent?'/email?vue=envois&':'/email?';
     return <main className="wrap">
-      <div className="title row between"><h1>Messagerie</h1>{canAccessPath(profile,'/email')&&<Jump to="/email?vue=ecrire" css="primary">Écrire <Mail size={17}/></Jump>}</div>
+      <div className="title row between"><h1>Messagerie</h1>{canAccessPath(profile,'/admin/emails')&&<Jump to="/admin/emails" css="textLink">Modèles et signatures</Jump>}{canAccessPath(profile,'/email')&&<Jump to="/email?vue=ecrire" css="primary">Écrire <Mail size={17}/></Jump>}</div>
       <section className="panel outlook lineup"><div className="row"><span className="outlookIcon"><Mail size={22}/></span><div><b>{activePersonal?.provider==="ovh"?"OVH":"Messagerie"} · {profile.full_name}</b><sub>{[activePersonal?.email,...sharedAccounts.map(a=>a.email)].filter(Boolean).join(' · ')||'Renseignez votre adresse professionnelle'}</sub></div></div><Jump to="/email?vue=comptes" css="secondary">{ids.length?<><Settings2 size={16}/>Gérer mes adresses</>:<><Plus size={16}/>Connecter ma boîte OVH</>}</Jump></section>
       {query.ovh==="connecte" && <p role="status" className="my-3 rounded-lg bg-green-50 p-3 text-sm text-green-800">Boîte OVH connectée. La réception et l’envoi ont été vérifiés.</p>}
       {activePersonal?.provider==="ovh" && query.vue!=="ecrire" && <OvhRefresh key={activePersonal.id} id={activePersonal.id}/>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { hasRawTags,personalize } from "@/lib/mail-merge";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { EmailMessage } from "@/lib/domain/database.types";
@@ -7,9 +8,6 @@ import type { EmailMessage } from "@/lib/domain/database.types";
 type TemplateLite = { id: string; name: string; subject: string; body: string };
 type PieceLite = { id: string; file_name: string; type: "ACD" | "Facture" | "Contrat" | "Offre" };
 
-function injecterBalises(text: string, variables: Record<string, string>): string {
-  return text.replace(/{{\s*([a-zA-Z0-9_]+)\s*}}/g, (_match, key: string) => variables[key] ?? "");
-}
 
 function dateEmail(value: string | null): string {
   if (!value) return "";
@@ -99,15 +97,15 @@ export function EmailClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mailboxId, prospectEmail, prospectId]);
 
+  const unresolved=hasRawTags(subject+"\n"+body);
   function choisirTemplate(id: string) {
     setTemplateId(id);
-    setReply(null);
-    setThreadId(null);
-    setInReplyTo(null);
     const template = templates.find((t) => t.id === id);
-    if (!template) return;
-    setSubject(injecterBalises(template.subject, variables));
-    setBody(injecterBalises(template.body, variables));
+    if(!template){setSubject("");setBody("");return;}
+    const email=reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails?.[0]):free?recipient:variables.email;
+    const merged=personalize(template,{...variables,email:email||""});
+    if(!reply)setSubject(merged.subject);
+    setBody(merged.body);
   }
 
   function repondre(message: EmailMessage) {
@@ -130,7 +128,7 @@ export function EmailClient({
   }
 
   async function envoyer() {
-    if (!(free?recipient.trim():prospectEmail) || !sender || sending) return;
+    if (unresolved || !(free?recipient.trim():prospectEmail) || !sender || sending) return;
     setSending(true);
     setStatus(null);
     try {
@@ -207,7 +205,7 @@ export function EmailClient({
             <div className="grid gap-3">
               <div className="grid gap-3 md:grid-cols-[240px_1fr]">
                 <select value={templateId} onChange={(e) => choisirTemplate(e.target.value)} className="h-10 rounded-lg border border-navy-200 bg-white px-3 text-sm">
-                  <option value="">Aucun template</option>
+                  <option value="">Aucun modèle</option>
                   {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
                 </select>
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Objet du mail" className="h-10 rounded-lg border border-navy-200 px-3 text-sm" />
@@ -223,6 +221,7 @@ export function EmailClient({
               </div>
 
               
+              {unresolved&&<p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Certaines balises sont inconnues ou la fiche est incomplète. Remplacez les éléments entre accolades dans l’objet et le message avant l’envoi.</p>}
               <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={9} placeholder="Écris ton message…" className="rounded-lg border border-navy-200 px-3 py-2 text-sm leading-6" />
 
               {piecesTri.length ? (
@@ -268,7 +267,7 @@ export function EmailClient({
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={() => void envoyer()} disabled={sending || (free&&!recipient.trim()) || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
+                <button type="button" onClick={() => void envoyer()} disabled={unresolved || sending || (free&&!recipient.trim()) || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
                   {sending ? "Envoi…" : threadId ? "Envoyer la réponse" : "Envoyer l’email"}
                 </button>
                 {uploadSize > maxMb * 1024 * 1024 ? <span className="text-sm text-red-700">Les fichiers sélectionnés dépassent {maxMb} Mo.</span> : null}
