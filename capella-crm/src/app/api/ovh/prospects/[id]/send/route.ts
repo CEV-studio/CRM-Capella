@@ -61,6 +61,9 @@ export async function POST(
     threadId=source.message.gmail_thread_id;
     inReplyTo=source.message.header_message_id;
   } else { threadId=null; inReplyTo=null; }
+  const previewAddress=String(form.get("previewAddress")||"").trim().toLowerCase();
+  if(previewAddress&&recipient.toLowerCase()!==previewAddress)
+    return NextResponse.json({error:"Le destinataire a changé. Actualisez la fiche avant l’envoi."},{status:409});
   const cc = parseRecipients(String(form.get("cc") || ""));
   const bcc = parseRecipients(String(form.get("bcc") || ""));
 

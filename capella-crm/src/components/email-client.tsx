@@ -97,15 +97,26 @@ export function EmailClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mailboxId, prospectEmail, prospectId]);
 
+  const address=reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails?.[0])||prospectEmail:free?recipient:prospectEmail;
   const unresolved=hasRawTags(subject+"\n"+body);
   function choisirTemplate(id: string) {
     setTemplateId(id);
     const template = templates.find((t) => t.id === id);
-    if(!template){setSubject("");setBody("");return;}
-    const email=reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails?.[0]):free?recipient:variables.email;
-    const merged=personalize(template,{...variables,email:email||""});
+    if(!template){if(!reply)setSubject("");setBody("");return;}
+    const merged=personalize(template,{...variables,email:address||""});
     if(!reply)setSubject(merged.subject);
     setBody(merged.body);
+  }
+
+  function changeRecipient(next:string){
+    const model=templates.find(t=>t.id===templateId);
+    if(model){
+      const previous=personalize(model,{...variables,email:recipient});
+      const updated=personalize(model,{...variables,email:next});
+      if(subject===previous.subject)setSubject(updated.subject);
+      if(body===previous.body)setBody(updated.body);
+    }
+    setRecipient(next);
   }
 
   function repondre(message: EmailMessage) {
@@ -134,6 +145,7 @@ export function EmailClient({
     try {
       const form = new FormData();
       if(free)form.set("recipient",recipient);
+      form.set("previewAddress",address||"");
       form.set("subject", subject);
       form.set("body", body);
       form.set("cc", cc);
@@ -199,8 +211,8 @@ export function EmailClient({
         <>
           <div id="email-composer" className="border-b border-navy-100 p-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-semibold text-navy-800">Nouveau message</div>
-              {threadId ? <button type="button" onClick={() => { setThreadId(null); setInReplyTo(null); setSubject(""); setBody(""); }} className="text-xs text-grey-brand underline">Annuler la réponse</button> : null}
+              <div className="text-sm font-semibold text-navy-800">{reply?"Répondre":"Nouveau message"}</div>
+              {reply ? <button type="button" onClick={() => { setReply(null); setTemplateId(""); setThreadId(null); setInReplyTo(null); setSubject(""); setBody(""); }} className="text-xs text-grey-brand underline">Annuler la réponse</button> : null}
             </div>
             <div className="grid gap-3">
               <div className="grid gap-3 md:grid-cols-[240px_1fr]">
@@ -212,7 +224,7 @@ export function EmailClient({
               </div>
 
               <div className="rounded-lg border border-navy-100 bg-navy-50/30 p-3">
-                {free?<label className="mb-3 grid gap-1 text-sm font-semibold">Destinataire<input type="email" placeholder="contact@entreprise.fr" value={recipient} onChange={event=>setRecipient(event.target.value)} className="h-10 w-full rounded-lg border border-navy-200 px-3 font-normal"/></label>:<div className="mb-2 text-xs text-grey-brand">À : <strong className="text-navy-700">{reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails[0])||prospectEmail:prospectEmail}</strong>{reply&&<button type="button" className="ml-3 underline" onClick={()=>{setReply(null);setInReplyTo(null);setThreadId(null);}}>Annuler la réponse</button>}</div>}
+                {free?<label className="mb-3 grid gap-1 text-sm font-semibold">Destinataire<input type="email" placeholder="contact@entreprise.fr" value={recipient} onChange={event=>changeRecipient(event.target.value)} className="h-10 w-full rounded-lg border border-navy-200 px-3 font-normal"/></label>:<div className="mb-2 text-xs text-grey-brand">À : <strong className="text-navy-700">{address}</strong></div>}
                 <div className="grid gap-2 md:grid-cols-2">
                   <input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="CC — une ou plusieurs adresses" className="h-9 rounded-lg border border-navy-200 bg-white px-3 text-sm" />
                   <input value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="CCI — une ou plusieurs adresses" className="h-9 rounded-lg border border-navy-200 bg-white px-3 text-sm" />
@@ -268,7 +280,7 @@ export function EmailClient({
 
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" onClick={() => void envoyer()} disabled={unresolved || sending || (free&&!recipient.trim()) || !subject.trim() || !body.trim() || uploadSize > maxMb * 1024 * 1024} className="h-10 rounded-lg bg-star-500 px-5 text-sm font-semibold text-white hover:bg-star-600 disabled:opacity-50">
-                  {sending ? "Envoi…" : threadId ? "Envoyer la réponse" : "Envoyer l’email"}
+                  {sending ? "Envoi…" : reply ? "Envoyer la réponse" : "Envoyer l’email"}
                 </button>
                 {uploadSize > maxMb * 1024 * 1024 ? <span className="text-sm text-red-700">Les fichiers sélectionnés dépassent {maxMb} Mo.</span> : null}
                 {status ? <span className={`text-sm ${status.ok ? "text-green-700" : "text-red-700"}`}>{status.text}</span> : null}
