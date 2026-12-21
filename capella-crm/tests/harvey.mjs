@@ -118,7 +118,7 @@ const answers = compile("lib/harvey/answer", {
   "server-only": {}, "./search": search, "./filters.mjs": filters,
 });
 const grounded = compile("lib/harvey/grounded", {
-  "server-only":{}, "./search":search, "./filters.mjs":filters, "./answer":answers,
+  "server-only":{}, "node:crypto":crypto, "./search":search, "./filters.mjs":filters, "./answer":answers,
 });
 const relay = compile("lib/harvey/relay", {
   "./grounded": grounded,
@@ -363,8 +363,8 @@ assert.equal(reply.headers.get("Cache-Control"),"private, no-store");
 const data = await reply.json();
 assert.match(data.text,/détermine le taux de TVA/);
 assert.ok(!JSON.stringify(data).includes(tax));
-assert.equal(data.sources[0].titre,"TVA");
-assert.equal(data.sources[0].version,"V1");
+assert.deepEqual(data.sources,[]);
+assert.ok(!JSON.stringify(data).includes("Notion · Test"));
 assert.ok((await (await ask({question:"TRVE"})).json()).text.startsWith(proposal.reponse));
 testLesson = false;
 for (const q of ["TURPE", "Le prix du gaz sur Jupiter", situation]) {
@@ -437,4 +437,53 @@ await grounded.groundedAnswer(approved,queryTRV,async p=>{
 assert.equal(attempts,3);
 template.body += "\nBonjour,\n[Autre modèle]";
 assert.equal((await (await ask({question:situation})).json()).draft,undefined);
+// Le préchargement exige les mêmes contrôles et ne renvoie aucun document.
+const warm=()=>ask({prepare:true,question:undefined});
+const beforeCalls=calls;
+const beforeReads=reads;
+pilotEnabled=false;
+assert.equal((await warm()).status,403);
+assert.equal(reads,beforeReads);
+pilotEnabled=true;
+const prepared=await warm();
+assert.equal(prepared.status,204);
+assert.equal(await prepared.text(),"");
+assert.equal(prepared.headers.get("Cache-Control"),"private, no-store");
+assert.equal(reads,beforeReads+1);
+assert.equal(calls,beforeCalls);
+
+// Seules les références des passages choisis par Luna sont réutilisables.
+// Le modèle est consulté pour toute nouvelle rédaction, même à question égale.
+const visit=async(actor,snapshot=approved,q=query("TRVE"),rejected=false)=>{
+  const trace=[];
+  const result=await grounded.groundedAnswer(snapshot,q,async p=>{
+    trace.push(p.passages.length ? "lecture" : "choix");
+    if (rejected && trace.length===1) return JSON.stringify({absent:true});
+    return JSON.stringify(p.passages.length ? proposal : {lire:[[1,1]]});
+  },actor);
+  assert.equal(result.sources.length,1);
+  return trace;
+};
+const cold=["choix","lecture"];
+assert.deepEqual(await visit("A"),cold);
+assert.deepEqual(await visit("A"),["lecture"]);
+assert.deepEqual(await visit("B"),cold);
+assert.deepEqual(await visit("A",[...approved]),cold);
+assert.deepEqual(await visit("A",approved,queryTRV),cold);
+assert.deepEqual(await visit("A",approved,query("TRVE ?")),cold);
+assert.deepEqual(await visit("A",approved,query("TRVE"),true),["lecture","choix","lecture"]);
+try {
+  Date.now=()=>now()+11*60_000;
+  assert.deepEqual(await visit("A"),cold);
+} finally { Date.now=now; }
+const readTwice=async ()=> {
+  let n=0;
+  await grounded.groundedAnswer(mailDocs,query(situation),async p=>{
+    n++;
+    return JSON.stringify(p.passages.length ? mailData : {lire:[[1,1]]});
+  },"A");
+  return n;
+};
+assert.equal(await readTwice(),2);
+assert.equal(await readTwice(),2);
 console.log("PASS Harvey — droits CRM, séparation de la preview, extraits, modèles et réponses limitées à Notion");
