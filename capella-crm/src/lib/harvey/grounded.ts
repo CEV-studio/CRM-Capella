@@ -1,4 +1,5 @@
 import "server-only";
+import { createHmac, randomBytes } from "node:crypto";
 import { answer, draftFrom, message } from "./answer";
 import { belgium, fold, guard, restricted } from "./filters.mjs";
 import { asksForHelp, search, tokens, verifiedRules, type Document, type Passage } from "./search";
@@ -243,7 +244,30 @@ function wantsMail(question:string) {
     /\b(?:manque|manquant\w*|n'a (?:envoye|fourni|transmis) que|(?:recu|envoye) seulement)\b/.test(s) && /\bfacture/.test(s);
 }
 
-export async function groundedAnswer(documents:Document[], input:Question, ask:Ask):Promise<Reply> {
+// Portée limitée à une instance et à un instantané Notion. Ne conserver ni
+// question en clair, ni réponse, ni extrait. La clé de session ne quitte pas le serveur.
+type Reading = { expires:number; pages:[number,number][] };
+const readings = new WeakMap<Document[], Map<string,Reading>>();
+const ephemeralKey = randomBytes(32);
+
+function recentReadings(snapshot:Document[], actor:string, question:string) {
+  const key = createHmac("sha256",ephemeralKey).update(JSON.stringify([actor,question])).digest("hex");
+  let cache = readings.get(snapshot);
+  if (!cache) { cache = new Map(); readings.set(snapshot,cache); }
+  const entry = cache.get(key);
+  if (entry && entry.expires <= Date.now()) cache.delete(key);
+  return {
+    pages: cache.get(key)?.pages,
+    forget: () => cache.delete(key),
+    save(passages:Page[]) {
+      cache.delete(key);
+      if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+      cache.set(key,{expires:Date.now()+10*60_000,pages:passages.map(([id,n])=>[id,n])});
+    },
+  };
+}
+
+export async function groundedAnswer(documents:Document[], input:Question, ask:Ask, actor?:string):Promise<Reply> {
   const docs = documents.filter(d => d.origin === "notion" && /^Notion(?: ·|$)/.test(d.source));
   if (input.record || guard(input.question)) return message("Reformule sans fiche ni donnée confidentielle.");
   if (asksForHelp(input.question)) return answer(docs,input);
@@ -258,7 +282,15 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
   const question = compact(input.question);
   const prompt = mail && !/^brouillon de mail/i.test(question) ? "Brouillon de mail — " + question : question;
   if (prompt.length > 560) return message("Raccourcis ta question pour que je puisse la transmettre.");
-  let packet=listing(cards,prompt,1,3);
+  const start = listing(cards,prompt,1,3);
+  // Seul Harvey choisit les lectures. Réouvrir ses passages pour une question
+  // identique, hors mails et suivis. Il reste libre de chercher plus loin.
+  const recent = actor && !mail && !input.history.length
+    ? recentReadings(documents,actor,prompt) : undefined;
+  const previous = recent?.pages;
+  const reopened = previous && read(cards,start,{lire:previous},new Set(previous.map(([id])=>id)),visited);
+  let packet = reopened ?? start;
+  let reused = !!reopened;
   // Ni extrait brut ni modèle non adapté en cas d'échec de rédaction.
   const fallback = () => message(mail
     ? "Je n’ai pas pu vérifier le brouillon. Réessaie en précisant la pièce à demander."
@@ -271,6 +303,15 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
       const raw=await ask(packet);
       if (!raw) return fallback();
       const action=JSON.parse(raw);
+      if (reused && (action?.absent===true || action?.relecture===true)) {
+        recent?.forget();
+        reused = false;
+        shown.clear();
+        visited.clear();
+        packet = {...start,tours:1};
+        continue;
+      }
+      reused = false;
       if (action?.absent===true) return missing();
       // Une citation refusée par Hermes n'est jamais affichée. Une seule
       // relecture des mêmes preuves est permise, dans le budget existant.
@@ -294,7 +335,11 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
           packet = {...packet,tours:0};
           continue;
         }
-        if (!response) return fallback();
+        if (!response) {
+          recent?.forget();
+          return fallback();
+        }
+        recent?.save(packet.passages);
         return response;
       }
       if (!packet.tours || !action || typeof action!=="object") return missing();

@@ -5,7 +5,6 @@ import { ArrowUp, BookOpen, Check, Copy, Mail, MessageCircleMore, RotateCcw, X }
 import { CapellaStar } from "@/components/brand";
 import type { Reply, Turn } from "@/lib/harvey/types";
 
-const labels = { marche: "Règle de marché", procedure: "Procédure Capella", playbook: "Playbook" };
 const storageKey = "harvey.open";
 type Exchange = { question: string; reply: Reply };
 
@@ -37,14 +36,6 @@ function ExchangeView({ entry }: { entry: Exchange }) {
     <div className="rounded-2xl rounded-bl-sm border border-navy-200 bg-white p-3.5">
       <p className="whitespace-pre-wrap">{reply.text}</p>
       {reply.draft && <Draft draft={reply.draft}/>}
-      {reply.sources.length > 0 && <details className="mt-3 border-t border-navy-100 pt-2 text-xs leading-5 text-navy-600">
-        <summary className="cursor-pointer font-medium">Voir les fiches utilisées</summary>
-        {reply.sources.map(s => <div key={s.titre} className="mt-2">
-        <div className="font-semibold text-star-800">{labels[s.type]}</div>
-        {s.titre} · {s.source} · {s.date || s.version}
-        {s.effet && <div>En vigueur à partir du {s.effet}</div>}
-        </div>)}
-      </details>}
     </div>
   </div>;
 }
@@ -59,6 +50,7 @@ export function CopilotBubble() {
   const field = useRef<HTMLTextAreaElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
+  const preparedAt = useRef(0);
 
   useEffect(() => {
     const restore = requestAnimationFrame(() => {
@@ -66,6 +58,17 @@ export function CopilotBubble() {
     });
     return () => { cancelAnimationFrame(restore); request.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    // Réutiliser la lecture en cours si la question arrive pendant le chargement.
+    if (!open || Date.now() - preparedAt.current < 5 * 60_000) return;
+    preparedAt.current = Date.now();
+    void fetch("/api/harvey", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prepare: true }),
+    }).then(r => { if (!r.ok) preparedAt.current = 0; })
+      .catch(() => { preparedAt.current = 0; });
+  }, [open]);
 
   useEffect(() => {
     if (!open || !feed.current) return;
@@ -159,7 +162,7 @@ export function CopilotBubble() {
           field.current?.focus();
         }}>Compléter ma dernière question</button>}
       {pending && <><p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl bg-star-700 px-3 py-2 text-white">{pending}</p>
-        <p role="status" className="text-navy-600">Harvey consulte les fiches de Courtage France…</p></>}
+        <p role="status" className="text-navy-600">Harvey prépare ta réponse…</p></>}
     </div>
     <form className="space-y-2 border-t border-navy-200 p-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <div className="flex items-end gap-2 rounded-xl border border-navy-300 p-2 focus-within:border-star-600">
