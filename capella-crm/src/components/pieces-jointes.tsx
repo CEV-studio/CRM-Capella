@@ -16,7 +16,7 @@ function poids(o: number | null): string {
 }
 
 function estComparatif(piece: PieceJointe): boolean {
-  return piece.type === "Facture" && piece.file_name.toLowerCase().startsWith("comparatif_");
+  return piece.type === "Offre" || (piece.type === "Facture" && piece.file_name.toLowerCase().startsWith("comparatif_"));
 }
 
 function LignePiece({ piece, lectureSeule }: { piece: PieceJointe; lectureSeule: boolean }) {
@@ -25,7 +25,7 @@ function LignePiece({ piece, lectureSeule }: { piece: PieceJointe; lectureSeule:
     <li className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
       <a href={`/pieces/${piece.id}`} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-navy-800 underline underline-offset-2 hover:text-star-600" title={piece.file_name}>{piece.file_name}</a>
       <span className="tabular shrink-0 text-[11px] text-grey-brand">{poids(piece.taille)}</span>
-      {lectureSeule ? <span className="shrink-0 text-[10px] text-grey-brand">hérité</span> : (
+      {lectureSeule ? <span className="shrink-0 text-[10px] text-grey-brand">{piece.type==='Offre'?'ADV':'hérité'}</span> : (
         <form action={action} className="shrink-0">
           <input type="hidden" name="id" value={piece.id} />
           <button type="submit" disabled={enCours} className="text-[11px] text-navy-400 underline underline-offset-2 hover:text-star-600 disabled:opacity-50">{enCours ? "…" : "suppr."}</button>
@@ -43,7 +43,7 @@ function ListeDocuments({ titre, pieces, heritees = [] }: { titre: string; piece
       <div className="border-b border-navy-100 px-3 py-2 text-xs font-semibold text-navy-800">{titre}</div>
       {vide ? <p className="px-3 py-2 text-[11px] text-grey-brand">Aucun document.</p> : (
         <ul className="divide-y divide-navy-50">
-          {pieces.map((p) => <LignePiece key={p.id} piece={p} lectureSeule={false} />)}
+          {pieces.map((p) => <LignePiece key={p.id} piece={p} lectureSeule={p.type==="Offre"} />)}
           {heritees.map((p) => <LignePiece key={p.id} piece={p} lectureSeule />)}
         </ul>
       )}

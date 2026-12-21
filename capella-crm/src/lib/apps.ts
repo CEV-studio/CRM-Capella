@@ -132,9 +132,9 @@ export const CRM_APPS: CrmApp[] = [
     routes: ["/adv", "/admin/acd"],
     nav: [
       section("ADV", "/adv", FileCheck2, [
-        { href: "/adv", label: "Dossiers ADV", icon: FileCheck2 },
-        { href: "/adv/apporteurs/portefeuille", label: "Portefeuille", icon: Building2 },
-        { href: "/adv/apporteurs/cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
+        { href: "/adv", label: "File de traitement", icon: FileCheck2 },
+        { href: "/adv?vue=cotations", label: "Cotations", icon: BriefcaseBusiness },
+        { href: "/adv?vue=contrats", label: "Contrats", icon: FileCheck2 },
         { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
       ]),
     ],

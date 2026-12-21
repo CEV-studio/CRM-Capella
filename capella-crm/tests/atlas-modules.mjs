@@ -41,7 +41,7 @@ assert.deepEqual(allowedApps(['apporteur','adv']),['adv','apporteurs']);
 const admin=['administration'];
 for(const keys of [['adv'],['adv','qualite'],['adv','apporteur'],admin]){
  const menu=render('/adv',keys);
- assert.match(menu,/Cotations apporteurs/);assert.match(menu,/Commissions/);
+ assert.match(menu,/Cotations/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
  assert.doesNotMatch(menu,/Accès utilisateurs|Utilisateurs|Réservoir|Ventes à contrôler|Mes affaires/);
 }
 for(const keys of [['terrain'],['crm','terrain'],['terrain','apporteur'],admin]){
@@ -221,11 +221,37 @@ console.log('PASS Terrain - contacts and legacy partner draft, signatory and inv
  console.log('PASS ACD · SIRET obligatoire, demande précise et PDF');
 }
 {
- const {AdvDesk}=compile('src/components/atlas/adv-desk.tsx',{...mocks,'@/components/acd-request-status':{AcdRequestStatus:()=>null}});
+ const {AdvDesk}=compile('src/components/atlas/adv-desk.tsx',{...mocks,'./comparison-upload':{ComparisonUpload:()=>React.createElement('button',null,'Déposer le comparatif PDF')},'@/components/acd-request-status':{AcdRequestStatus:()=>null}});
  const rows=[{id:'ac1',lead:'prospect',name:'Entreprise test',stage:'ACD demandée',step:1,request:'a_traiter',identifier:'12345678901234',owner:'Lou',url:'/admin/acd?fiche=ac1'}];
  const html=renderToStaticMarkup(React.createElement(AdvDesk,{rows,meters:[],vue:'acd',query:'',today:'2026-12-01'}));
  assert.match(html,/<button[^>]*data-adv-row[^>]*aria-pressed="true"/);
  assert.match(html,/12345678901234/);
  assert.doesNotMatch(html,/\bad(Item|Desk|Top|Info|Scroll)\b/);
  console.log('PASS ADV · demande sélectionnée et contenu de la file');
+}
+
+{
+ const deal=crypto.randomUUID(),upload=crypto.randomUUID();
+ let stage='Demande de cotation',role='qualite',saved=null,raw='pas un PDF';
+ const fake={from(table){return {select(){return this},eq(){return this},is(){return this},
+   maybeSingle(){return {data:table==='affaires'?{id:deal,stage}:saved}},
+   insert(piece){if(saved)return {error:{code:'23505'}};saved=piece;return {}}
+ }},storage:{from(){return {download:async path=>{
+   assert.equal(path,'affaires/'+deal+'/'+upload+'-comparatif.pdf');
+   return {data:new Blob([raw],{type:'application/pdf'})};
+ }}}}};
+ const {publishComparison}=compile('src/app/(app)/adv/publish-comparison.ts',{
+  '@/lib/auth':{requireProfile:async()=>({id:'worker',permissions:[role],is_active:true})},
+  '@/lib/permissions':permissions,'@/lib/supabase/server':{createClient:async()=>fake},
+  '@/lib/supabase/storage':compile('src/lib/supabase/storage.ts'),'next/cache':{revalidatePath:()=>{}}
+ });
+ const share=()=>publishComparison(deal,upload,'Tarifs.pdf');
+ assert.match((await share()).error,/réservé/);
+ role='adv';assert.match((await share()).error,/PDF complet/);
+ raw='%PDF-1.6\n%%EOF';stage='Signé';assert.match((await share()).error,/ouverte/);
+ assert.equal(saved,null);
+ stage='RDV';assert.equal((await share()).id,upload);
+ assert.equal(saved.type,'Offre');assert.equal(saved.affaire_id,deal);assert.equal(saved.prospect_id,null);
+ assert.equal((await share()).id,upload);
+ console.log('PASS comparatif ADV · droits, PDF, affaire ouverte et reprise');
 }

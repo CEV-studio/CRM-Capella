@@ -49,7 +49,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  const before=performance.now();calls=[];errors='';
  const r=await fetch(base+route.replaceAll('[id]',id),{redirect:'manual',headers:{cookie:cookie.name+'='+cookie.value}});let html=await r.text();
  const fail=r.status>=400||!html.includes('NEXT_REDIRECT')&&(html.includes('digest\\":\\"')||html.includes('NEXT_HTTP_ERROR_FALLBACK'));
- return {route,status:r.status,redirect:r.headers.get('location')?.split('?')[0],h:html.match(/<h1.*?>(.*?)<\/h1>/)?.[1]?.slice(0,45),size:html.length,t:Math.round(performance.now()-before),requests:calls.length,bytes:calls.reduce((n,x)=>n+x[1],0),fail,error:errors.slice(0,170)};
+ return {route,status:r.status,redirect:r.headers.get('location'),h:html.match(/<h1.*?>(.*?)<\/h1>/)?.[1]?.slice(0,45),size:html.length,t:Math.round(performance.now()-before),requests:calls.length,bytes:calls.reduce((n,x)=>n+x[1],0),fail,error:errors.slice(0,170)};
  };
  try{
  for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
@@ -212,13 +212,16 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  for(const route of routes) {
    const result=await test(route);
    assert.ok(!result.fail,JSON.stringify(result));
-   if(!redirects.has(route))assert.equal(result.status,200,route);
+   if(route==='/adv/apporteurs/cotations'||route==='/adv/apporteurs/portefeuille'){
+     assert.equal(result.status,307,route);
+     assert.equal(new URL(result.redirect,base).href,base+'/adv?vue='+(route.endsWith('cotations')?'cotations':'historique'));
+   }else if(!redirects.has(route))assert.equal(result.status,200,route);
    if(expectedTitles[route])assert.equal(result.h,expectedTitles[route],route);
    if(route.startsWith('/admin/reservoir?vue=import')||route.startsWith('/admin/reservoir?vue=sources'))assert.ok(!calls.some(([k])=>k==='atlas_reservoir_powers'||k==='reservoir_disponible'),route);
  }
  for(const [keys,route] of [
    [['comptabilite'],'/commissions'],[['comptabilite'],'/comptabilite/belgique'],
-   [['adv'],'/adv'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
+   [['adv'],'/adv'],[['adv'],'/adv?vue=cotations'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
    [['crm','equipe'],'/pilotage'],[['terrain'],'/prospection/terrain?vue=acd'],
    [['terrain'],'/prospection/terrain?vue=opportunites'],[['terrain'],'/prospection/terrain?vue=opportunite'],
    [['terrain','apporteur'],'/prospection/terrain?vue=opportunites'],

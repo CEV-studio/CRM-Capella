@@ -287,6 +287,30 @@ assert.ok(received.some(n=>n.title==='Nouvelle demande de cotation'&&n.recipient
 await rejects(()=>db.query("update public.crm_notifications set email_to='attacker@example.org' where id=$1",[received[0].id]),'ADV cannot forge email recipients');
 await db.query('update public.crm_notifications set read_at=now() where id=$1',[received[0].id]);
 assert.equal((await db.query('select read_at from public.crm_notifications where id=$1',[received[0].id])).rows[0].read_at!==null,true);
+// A partner quotation belongs in the same ADV queue. Its PDF is private to
+// the correct deal even if two quotes share a prospect.
+const latestQuote=(await db.query("select * from partner_quotes where dossier_id=$1 and id<>$2 limit 1",[did,qid])).rows[0];
+async function publishTestOffer(deal,reader,scope){
+ await asUser(adv);
+ const doc=crypto.randomUUID(),path='affaires/'+deal+'/'+doc+'-comparatif.pdf';
+ const packet=(await db.query("select atlas_pipeline('adv') p")).rows[0].p;
+ assert.equal(packet.affaires.filter(a=>a.id===deal).length,1);
+ await db.query("insert into storage.objects(bucket_id,name,owner_id) values ('pieces-jointes',$1,$2)",[path,adv]);
+ await db.query("insert into public.pieces_jointes(id,type,affaire_id,bucket_path,file_name,mime,taille,uploaded_by) values ($1,'Offre',$2,$3,'prix.pdf','application/pdf',240,$4)",[doc,deal,path,adv]);
+ const read=async()=> (await db.query("select id from pieces_jointes where id=$1 and affaire_id=$2",[doc,deal])).rows.length;
+ await asUser(reader);
+ assert.equal(await read(),1);
+ assert.equal((await db.query("select name from storage.objects where name=$1",[path])).rows.length,1);
+ if(scope)assert.ok((await db.query("select atlas_pipeline($1) p",[scope])).rows[0].p.files.some(f=>f.id===doc));
+ await asUser(b);
+ assert.equal(await read(),0);
+ assert.equal((await db.query("select name from storage.objects where name=$1",[path])).rows.length,0);
+ console.log('PASS comparatif ADV, accès réservé au responsable',scope||'apporteur');
+}
+await db.exec('begin');
+await publishTestOffer(latestQuote.affaire_id,a,null);
+await publishTestOffer(affaireId,commercial,'crm');
+await db.exec('rollback');
 // An ordinary ACD creates one quotation; failed creation rolls the entire transition back.
 await asUser(commercial);
 const batch="select public.atlas_visit(array['a@example.org','A@example.org','b@example.org'],null,current_date,'À contacter','','Envoyer un mail',current_date) as n";
@@ -493,6 +517,12 @@ await asUser(field);
 assert.equal((await pipeline('terrain')).requests.find(x=>x.id===beforeMove).status,'terminee');
 const movedDeal=(await db.query("select transfer_prospect_to_quote($1) id",[mixedLead])).rows[0].id;
 assert.ok((await pipeline('terrain')).affaires.some(d=>d.id===movedDeal));
+await db.exec('begin');
+await asUser(admin);
+await db.query('update public.profiles set is_active=true where id=$1',[adv]);
+await db.query("select set_profile_permissions($1,array['adv'])",[adv]);
+await publishTestOffer(movedDeal,field,'terrain');
+await db.exec('rollback');
 await db.exec('reset role');
 const requestMail=(await db.query("select * from crm_notifications where title='Nouvelle demande d’ACD' and email_to='jeremy@capellaenergy.fr' and email_status='pending'")).rows;
 for(const prospect of [directId,mixedLead,pid]){

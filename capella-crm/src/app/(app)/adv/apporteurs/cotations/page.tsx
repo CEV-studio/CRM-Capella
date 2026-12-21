@@ -1,31 +1,14 @@
-/**
- * Wrapper ADV des demandes de cotation apporteurs : re-rend le composant serveur
- * de /partenaires/cotations sous /adv, pour conserver la sidebar ADV.
- * `base="/adv/apporteurs"` garde les liens internes dans l'application ADV.
- *
- * C7 : garde inline alignée sur la porte route canAccessPath('/adv'), qui exige
- * la permission `adv` (administration passe toujours) : transposition exacte
- * hasAnyPermission(profile, ['administration', 'adv']). `apporteur` est retiré
- * de cette garde : un apporteur sans `adv` n'atteint jamais /adv. La garde
- * partenaire (apporteur inclus) reste portée par le composant /partenaires.
- *
- * C18 : l'ancien appel partnerContext() (lib/partners/server.ts) ne faisait que
- * requireProfile() + garde hasAnyPermission(administration, adv, apporteur) +
- * createClient() — aucune initialisation n'est perdue en le remplaçant par la
- * garde inline ci-dessous (le db partenaire est créé dans le composant re-rendu).
- */
-import { PartnerCotationsPage } from "@/app/(app)/partenaires/cotations/page";
-import type { PartnerSearch } from "@/components/partner-list";
+// C18 : partnerContext contrôlait la session et créait le client de données.
+// Ce lien historique vérifie l’accès ADV avant la redirection. Seule la page
+// de destination lit les données dans la session de l’utilisateur.
 import { requireProfile } from "@/lib/auth";
 import { hasAnyPermission } from "@/lib/permissions";
 import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 
-export default async function Page({ searchParams }: { searchParams: Promise<PartnerSearch> }) {
+export default async function Page({searchParams}:{searchParams:Promise<{q?:string}>}){
   const profile = await requireProfile();
-  // C7 : exacte transposition de canAccessPath match('/adv') → permission adv
-  // (administration passe toujours) ; apporteur seul n'atteint pas /adv.
   if (!hasAnyPermission(profile, ["administration", "adv"])) notFound();
-  return <PartnerCotationsPage searchParams={searchParams} base="/adv/apporteurs" />;
+  const {q}=await searchParams;
+  redirect('/adv?vue=cotations'+(q?'&q='+encodeURIComponent(q):''));
 }
-
-export const dynamic = "force-dynamic";

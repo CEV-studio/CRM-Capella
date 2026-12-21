@@ -49,7 +49,7 @@ export async function pipelineData(adv=false,terrain=false){
   const step=a.stage==='Signé'?4:a.stage==='KO'?5:a.stage==='RIB'?3:2;
   const label=({Comparatif:pdf?'Comparatif transmis':'Comparatif',RDV:'RDV comparatif',RIB:'Accord · RIB','Demande de cotation':'Cotation demandée'} as Record<string,string>)[a.stage]||a.stage;
   rows.push({id:a.id,lead:a.prospect_id,name:a.raison_sociale,person:[a.prenom,a.nom].filter(Boolean).join(' '),city:p?.ville||r?.company_city||'',owner:adv?owners.get(a.commercial_id)||'—':me.full_name,
-   stage:label,step,energy:a.type_energie||'',mwh:Number(a.car_mwh)||0,date:event?.date||a.date_relance||p?.next_action_date||'',hour:event?.hour||'',signed:a.date_signature||'',expiry:a.date_echeance||'',ref:a.ref||'',next:a.ko_reason||(step===2&&event?.meeting?'RDV comparatif · '+event.hour:p?.next_action)||(step===4?'Contrat signé':step===3?'Finaliser le contrat':pdf?'Présenter le comparatif':a.stage==='RDV'?'Rendez-vous comparatif':'Suivre la cotation'),
+   stage:pdf&&step===2&&a.stage!=='RDV'?'Comparatif transmis':label,step,energy:a.type_energie||'',mwh:Number(a.car_mwh)||0,date:event?.date||a.date_relance||p?.next_action_date||'',hour:event?.hour||'',signed:a.date_signature||'',expiry:a.date_echeance||'',ref:a.ref||'',next:a.ko_reason||(step===2&&event?.meeting?'RDV comparatif · '+event.hour:p?.next_action)||(step===4?'Contrat signé':step===3?'Finaliser le contrat':pdf?'Présenter le comparatif':a.stage==='RDV'?'Rendez-vous comparatif':'Suivre la cotation'),
    url:(adv?'/adv/':'/conversion/')+a.id,phone:a.telephone||'',mail:a.mail||'',identifier:r?.siret||a.siren||'',notes:a.notes||'',supplier:a.fournisseur||'',pdf:pdf||null,created:a.date_entree,request:'',acdId:r?.id});
  }
  for(const r of requests){
@@ -75,3 +75,17 @@ export async function pipelineData(adv=false,terrain=false){
  return rows.sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
 }
 export type Deal=Awaited<ReturnType<typeof pipelineData>>[number];
+
+// An offer belongs to exactly one quotation, including when a partner has
+// several requests for a single company.
+export async function offersForDeals(ids:string[]){
+ const db=await createClient();
+ const files:NonNullable<Deal['pdf']>[]=[];
+ for(let n=0;n<ids.length;n+=80){
+  const found=await collect(i=>db.from('pieces_jointes').select('id,affaire_id,file_name,created_at')
+   .in('affaire_id',ids.slice(n,n+80)).eq('type','Offre')
+   .order('created_at',{ascending:false}).order('id').range(i,i+499));
+  files.push(...found);
+ }
+ return files;
+}
