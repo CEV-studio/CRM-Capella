@@ -12,6 +12,10 @@ import { NextResponse, type NextRequest } from "next/server";
 export default async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  // Endpoint machine isolé. Le handler vérifie la signature avant toute lecture.
+  if (request.nextUrl.pathname === "/api/harvey/veille" && request.method === "POST" &&
+      request.headers.has("x-study-proof") && !request.headers.has("cookie")) return response;
+
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

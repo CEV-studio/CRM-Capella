@@ -54,6 +54,7 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(profile.is_active===false)return false;
  path=path.split('?')[0].replace(/\/+$/,'')||'/';
+ if(path==='/api/harvey/veille')return false; // Signature machine uniquement, y compris pour un administrateur.
  if(hasPermission(profile,'administration'))return true;
  // Décision Lead (cadrage Jeremy) : /parametres reste accessible à TOUT profil
  // actif, sans restriction par permission — équivalent exact de l'ancienne liste
