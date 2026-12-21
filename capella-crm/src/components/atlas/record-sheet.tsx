@@ -3,14 +3,14 @@ import {usePathname} from 'next/navigation';
 import {useRef,type ReactNode} from 'react';
 import {ArrowLeft,Phone,Mail,CalendarClock,FileText,ArrowRight,LockKeyhole,History} from 'lucide-react';
 import {Art,Jump,dateFR} from './ui';
-type Sheet={mailTarget:string;name:string;person:string;phone:string;mail:string;refCode:string;stage:string;group:number;next:string;due:string;energy:string;volume:number;expiry:string;notes:string;files:{id:string;name:string}[];back:string;expanded?:boolean;children:ReactNode;action?:ReactNode};
+type Sheet={direct?:boolean;mailTarget:string;name:string;person:string;phone:string;mail:string;refCode:string;stage:string;group:number;next:string;due:string;energy:string;volume:number;expiry:string;notes:string;files:{id:string;name:string}[];back:string;expanded?:boolean;children:ReactNode;action?:ReactNode};
 export function RecordSheet(s:Sheet){
  const field=usePathname()==='/prospection/terrain';
  const ref=useRef<HTMLDetailsElement>(null);
  function edit(){ref.current!.open=true;ref.current!.scrollIntoView({block:'start'})}
  return <div className="wrap"><article className="record"><Jump css="back" to={s.back}><ArrowLeft size={16}/>Retour</Jump>
  <div className="row between recTitle"><div className="row"><Art name="mark" id={s.name}/><div><h2>{s.name}</h2><sub>{s.refCode}</sub></div></div><span className="pill blue">{s.stage}</span></div>
- <div className="steps row">{[field?'Visite':'Prospection','ACD','Cotation','Signature','Portefeuille'].map((v,i)=><span key={v} className={i<=s.group?'done':''}>{v}</span>)}</div>
+ <div className="steps row">{[field?s.direct?'Opportunité':'Visite':'Prospection','ACD','Cotation','Signature','Portefeuille'].map((v,i)=><span key={v} className={i<=s.group?'done':''}>{v}</span>)}</div>
  <div className="recordgrid"><div className="stack">
  <section className="panel padded"><h3>{s.person||'Contact'}</h3><p>{s.phone}<br/>{s.mail}</p><div className="row ctas">
  {s.phone&&<button className="secondary" onClick={()=>location.assign('tel:'+s.phone.replace(/[^+0-9]/g,''))}><Phone size={16}/>Appeler</button>}

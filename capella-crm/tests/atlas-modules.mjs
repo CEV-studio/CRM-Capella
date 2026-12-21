@@ -44,9 +44,9 @@ for(const keys of [['adv'],['adv','qualite'],['adv','apporteur'],admin]){
  assert.match(menu,/Cotations apporteurs/);assert.match(menu,/Commissions/);
  assert.doesNotMatch(menu,/Accès utilisateurs|Utilisateurs|Réservoir|Ventes à contrôler|Mes affaires/);
 }
-for(const keys of [['terrain'],['crm','terrain'],admin]){
+for(const keys of [['terrain'],['crm','terrain'],['terrain','apporteur'],admin]){
  const menu=render('/prospection/terrain?vue=acd',keys);
- assert.match(menu,/Mes visites/);assert.match(menu,/Suivi ACD/);
+ assert.match(menu,/Mes visites/);assert.match(menu,/Opportunités/);assert.match(menu,/Suivi ACD/);
  assert.doesNotMatch(menu,/Prospection|Ma journée|Pipeline commercial/);
 }
 for(const keys of [['qualite'],['qualite','adv'],admin]){
@@ -89,7 +89,7 @@ for(const file of fs.readdirSync('src/app',{recursive:true}).map(s=>s.replaceAll
 const common=['/','/parametres','/notifications','/api/notifications/lire','/api/notifications/health','/api/notifications/device','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/qualite/'+id,'/api/qualite/'+id+'/commentaires'];
 const expected={
  crm:['/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
- terrain:['/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
+ terrain:['/api/terrain/opportunites','/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
  apporteur:['/partenaires','/api/partenaires','/pieces'],
  adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
  comptabilite:['/commissions','/comptabilite','/api/belgique/document','/api/belgique/import','/api/belgique/export'],
@@ -107,7 +107,7 @@ function permits(key,path){
  if(key==='adv'&&path.endsWith('/demander'))return false;
  return expected[key].some(base=>path===base||path.startsWith(base+'/'));
 }
-const samples=[...Object.keys(expected).map(k=>[k]),['terrain','crm'],['qualite','adv'],['adv','apporteur'],['comptabilite','qualite'],[],admin];
+const samples=[...Object.keys(expected).map(k=>[k]),['terrain','crm'],['terrain','apporteur'],['qualite','adv'],['adv','apporteur'],['comptabilite','qualite'],[],admin];
 let checked=0;
 for(const keys of samples){
  profile=profileOf(...keys);
