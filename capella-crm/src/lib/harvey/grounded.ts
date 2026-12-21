@@ -321,6 +321,15 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
   const prompt = mail && !/^brouillon de mail/i.test(question) ? "Brouillon de mail — " + question : question;
   if (prompt.length > 560) return message("Raccourcis ta question pour que je puisse la transmettre.");
   const start = listing(cards,prompt,1,3);
+  // Si tous les modèles autorisés tiennent dans un paquet, Luna peut
+  // choisir et rédiger en une seule fois. Ne jamais lui donner un sous-ensemble.
+  if (mail && !start.suite) {
+    const complete:Evidence = {...start, tours: 2, passages: []};
+    for (const [i,card] of cards.entries()) {
+      card.pages.forEach((text,j)=>complete.passages.push([i+1,j+1,card.pages.length,text]));
+    }
+    if (encodeRequest(complete)) Object.assign(start,complete);
+  }
   if (!mail && !rules.gas && !rules.trv && !start.suite && bytes(JSON.stringify(start))<=2820)
     start.stamp = pack(cards).stamp;
   // Seul Harvey choisit les lectures. Réouvrir ses passages pour une question

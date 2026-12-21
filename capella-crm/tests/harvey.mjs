@@ -397,7 +397,7 @@ const chosenDraft = await grounded.groundedAnswer(
     return JSON.stringify(packet.passages.length ? mailData : {lire:[[1,1]]});
   },
 );
-assert.equal(mailTurns,2);
+assert.equal(mailTurns,1);
 assert.ok(chosenDraft.text.includes("Vérifie les champs"));
 assert.ok(chosenDraft.draft.body.includes("[Signature]"));
 assert.equal(chosenDraft.sources[0].type,"playbook");
@@ -484,6 +484,6 @@ const readTwice=async ()=> {
   },"A");
   return n;
 };
-assert.equal(await readTwice(),2);
-assert.equal(await readTwice(),2);
+assert.equal(await readTwice(),1);
+assert.equal(await readTwice(),1);
 console.log("PASS Harvey — droits CRM, séparation de la preview, extraits, modèles et réponses limitées à Notion");

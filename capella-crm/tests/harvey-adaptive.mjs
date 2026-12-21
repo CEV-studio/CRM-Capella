@@ -53,6 +53,13 @@ for (const text of ["IBAN FR123456789123", "Le client est chez Dupont", "En Belg
 const message = await first("Maintenant prépare-moi un mail pour ce client",[{...prior,text:"Il manque la facture de gaz"}],[mail]);
 assert.match(message.question,/^Brouillon de mail .*facture de gaz/);
 assert.equal(message.stamp,undefined);
+assert.equal(message.passages.length,1);
+assert.ok(grounded.encodeRequest(message));
+const wide = Array.from({length:28},(_,i)=>({...mail,titre:"Relance "+i}));
+const paged = await first("Brouillon de mail pour le gaz",[],wide);
+assert.ok(paged.catalogue.length>0);
+assert.equal(paged.passages.length,0);
+assert.ok(grounded.encodeRequest(paged));
 const study = grounded.studyCards([source,{...source,statut:"archive"},{...source,body:"Page sur la Belgique."}]);
 assert.deepEqual(study.pages,[[source.titre,[source.body]]]);
 assert.equal((await first(q,[])).stamp,study.stamp);
