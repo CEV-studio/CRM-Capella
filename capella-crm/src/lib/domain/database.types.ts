@@ -167,7 +167,7 @@ export interface Database {
       partner_dossiers:Table<Dossier>;
       partner_quotes:Table<Quote>;
       partner_messages:Table<{id:string;dossier_id:string;quote_id:string|null;author_id:string;kind:string;body:string;created_at:string}>;
-      crm_notifications:Table<{push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
+      crm_notifications:Table<{acd_request_id:string|null;acd_attempts:number;push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
       affaire_adv_checks:Table<{affaire_id:string;verification_calls:boolean;checked_by:string|null;updated_at:string}>;
       acd_request_meters:Table<{id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number}>;
       acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;

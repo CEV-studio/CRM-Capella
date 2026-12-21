@@ -1,3 +1,4 @@
+import {scheduleNotifications} from '@/lib/partners/notifications';
 import {revalidatePath} from 'next/cache';
 import {requireProfile} from '@/lib/auth';
 import {companySearch} from '@/lib/company-search';
@@ -16,7 +17,9 @@ export async function GET(request:Request){
 }
 
 export async function POST(request:Request){
- if(!ovhOrigin(request)||!await allowed())return denied();
+ if(!ovhOrigin(request))return denied();
+ const profile=await requireProfile();
+ if(!hasAnyPermission(profile,['administration','terrain']))return denied();
  const input=await request.json().catch(()=>null);
  if(input?.action!=='submit'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(input.id)||
     !input.data||!Array.isArray(input.data.invoices)||!Array.isArray(input.data.meters))
@@ -24,6 +27,7 @@ export async function POST(request:Request){
  const db=await createClient();
  const {data,error}=await db.rpc('terrain_submit',{p_id:input.id,p_data:input.data});
  if(error)return Response.json({error:error.code==='P0001'?error.message:'Vérifiez les informations, les dates et les factures.'},{status:400});
+ scheduleNotifications(profile,'acd');
  for(const path of ['/prospection/terrain','/admin/acd','/adv'])revalidatePath(path);
  return Response.json({id:data});
 }

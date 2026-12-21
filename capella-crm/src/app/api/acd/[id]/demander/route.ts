@@ -1,3 +1,4 @@
+import {scheduleNotifications} from '@/lib/partners/notifications';
 import { hasPermission } from '@/lib/permissions';
 import { NextResponse } from "next/server";
 import { requireProfile } from "@/lib/auth";
@@ -73,6 +74,7 @@ export async function POST(request:Request,{ params }:{ params:Promise<{id:strin
   }).eq("id",id);
   if(prospectError){await db.from("acd_requests").delete().eq("id",acd.id);return NextResponse.json({error:prospectError.message},{status:400});}
 
+  scheduleNotifications(profile,'acd');
   if(prospect.entreprise_id){
     const {error:companyError}=await db.from("entreprises").update({
       raison_sociale:clean(body.raison_sociale),

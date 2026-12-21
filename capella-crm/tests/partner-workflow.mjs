@@ -493,6 +493,21 @@ await asUser(field);
 assert.equal((await pipeline('terrain')).requests.find(x=>x.id===beforeMove).status,'terminee');
 const movedDeal=(await db.query("select transfer_prospect_to_quote($1) id",[mixedLead])).rows[0].id;
 assert.ok((await pipeline('terrain')).affaires.some(d=>d.id===movedDeal));
+await db.exec('reset role');
+const requestMail=(await db.query("select * from crm_notifications where title='Nouvelle demande d’ACD' and email_to='jeremy@capellaenergy.fr' and email_status='pending'")).rows;
+for(const prospect of [directId,mixedLead,pid]){
+ const {id:requestId}=(await db.query('select id from acd_requests where prospect_id=$1',[prospect])).rows[0];
+ const emails=requestMail.filter(n=>n.acd_request_id===requestId);
+ assert.equal(emails.length,1,'une alerte même après deuxième soumission, transfert ou mise à jour');
+ assert.equal(emails[0].actor_id,prospect===pid?a:field);
+ assert.equal(emails[0].recipient_id,admin);
+ assert.equal(emails[0].href,'/admin/acd?fiche='+requestId);
+ assert.ok(emails[0].body.includes(payload.raison_sociale));
+ assert.ok(!emails[0].body.includes(payload.signatory_email));
+}
+await asUser(field);
+assert.equal((await db.query('select * from crm_notifications where acd_request_id is not null')).rows.length,0);
+console.log('PASS file des alertes ACD · destinataire, doubles soumissions et changements de statut');
 console.log('PASS Opportunités Terrain · transfert exclusif, ADV, visite, identité, facture, compteurs, signature, cotation et création directe');
 console.log('PASS paginated terrain, scoped commercial pipeline, private telemetry');
 console.log('PASS Terrain - single, 27 contacts, reminders, mixed permissions and retries');
