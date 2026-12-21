@@ -160,7 +160,7 @@ for (const q of [query("Brouillon de mail gaz"),query("À quoi peux-tu répondre
 }
 await grounded.groundedAnswer(docs,queryTRV,unavailable);
 assert.equal(calls,0);
-const proposal = {reponse:trv,initiative:"Vérifie la puissance souscrite avant de présenter la règle.",citations:[{id:1,citation:trv}]};
+const proposal = {reponse:"Pour les clients éligibles, le plafond de puissance a été supprimé en 2025.",initiative:"Vérifie la puissance souscrite avant de présenter la règle.",citations:[{id:1,citation:trv}]};
 const responseFor = (v) => grounded.groundedAnswer(approved,queryTRV,async packet=>{
   if (!packet.passages.length) return JSON.stringify({lire:[[1,1]]});
   return JSON.stringify(v);
@@ -182,17 +182,21 @@ let escaped=0;
 await grounded.groundedAnswer(many,queryTRV,async()=>{escaped++; return JSON.stringify({lire:[[77,1]],url:"https://example.org"});});
 assert.equal(escaped,1);
 const ok=await responseFor(proposal);
-assert.ok(ok.text.includes("« "+trv+" »"));
+assert.equal(ok.text,proposal.reponse+"\n\n"+proposal.initiative);
+assert.ok(!JSON.stringify(ok).includes(trv));
+assert.equal((await responseFor({...proposal,initiative:""})).text,proposal.reponse);
+assert.equal((await responseFor({...proposal,reponse:trv})).sources.length,0);
 assert.equal(ok.sources[0].titre,"Correction");
 assert.ok(ok.text.includes(proposal.initiative));
 assert.equal((await responseFor({absent:true})).sources.length,0);
 for (const bad of [{...proposal,reponse:"Les tarifs 2030 sont confirmés."},{...proposal,citations:[{id:2,citation:trv}]},{...proposal,citations:[{id:1,citation:tax}]},{...proposal,initiative:"Consulter https://example.org"}]) {
   const fallback=await responseFor(bad);
-  assert.ok(fallback.text.startsWith(trv));
+  assert.equal(fallback.sources.length,0);
+  assert.ok(!fallback.text.includes(trv));
   assert.ok(!fallback.text.includes(proposal.initiative));
 }
 const help = answers.answer([], query(userQuestions[2]));
-assert.match(help.text, /Je peux parcourir/);
+assert.match(help.text, /Je peux t’expliquer/);
 assert.equal(help.draft, undefined);
 assert.equal(answers.answer(docs,query(userQuestions[0])).sources.length,0); // Un seuil seul ne définit pas l'unité.
 assert.equal(answers.answer(docs,query("Et en août 2025 ?")).sources.length,0);
@@ -216,7 +220,8 @@ if (process.argv.includes("--notion-local")) {
       assert.ok(packet.passages.length===0 && packet.catalogue.length>0 && !!grounded.encodeRequest(packet));
       count++;return null;
     });
-    assert.ok(count===1 && fallback.sources.length===1);
+    assert.ok(count===1 && fallback.sources.length===0);
+    assert.ok(!index.some(d=>d.body.includes(fallback.text)));
   }
   const history = [];
   for (const [i,q] of userQuestions.entries()) {
@@ -247,8 +252,16 @@ const access = compile("lib/harvey/access", {
     return {data:{enabled:pilotEnabled}};
   }})})},
 });
+let testLesson = false;
 const {POST} = compile("app/api/harvey/route", {
-  "@/lib/harvey/grounded": grounded, "@/lib/harvey/relay": { askHermes:unavailable },
+  "@/lib/harvey/grounded": grounded, "@/lib/harvey/relay": { askHermes: async packet=>{
+    if (!testLesson) return unavailable();
+    if (!packet.passages.length) return JSON.stringify({lire:[[1,1]]});
+    return JSON.stringify(packet.question==="TRVE" ? proposal : {
+      reponse:"La date de début de la période d’abonnement au gaz détermine le taux de TVA applicable.",
+      initiative:"",citations:[{id:1,citation:tax}],
+    });
+  } },
   "@/lib/auth": { requireProfile: () => profile }, "@/lib/permissions": permissions,
   "@/lib/harvey/types": types, "@/lib/harvey/filters.mjs": filters, "@/lib/harvey/answer": answers,
   "@/lib/harvey/access": access, "@/lib/harvey/index": { documents: async () => { reads++; return docs.map(d=>({...d,origin:"notion",source:"Notion · Test"})); } },
@@ -341,13 +354,19 @@ for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
   assert.ok(permissions.canAccessPath(profile, "/api/harvey", "POST"));
   assert.match((await (await ask()).json()).text, /date/);
 }
+const offline = await (await ask({question:question + " en août 2025"})).json();
+assert.equal(offline.sources.length,0);
+assert.ok(!offline.text.includes(tax));
+testLesson = true;
 const reply = await ask({question:question + " en août 2025"});
 assert.equal(reply.headers.get("Cache-Control"),"private, no-store");
 const data = await reply.json();
-assert.ok(data.text.startsWith(tax));
+assert.match(data.text,/détermine le taux de TVA/);
+assert.ok(!JSON.stringify(data).includes(tax));
 assert.equal(data.sources[0].titre,"TVA");
 assert.equal(data.sources[0].version,"V1");
-assert.ok((await (await ask({question:"TRVE"})).json()).text.startsWith(trv));
+assert.ok((await (await ask({question:"TRVE"})).json()).text.startsWith(proposal.reponse));
+testLesson = false;
 for (const q of ["TURPE", "Le prix du gaz sur Jupiter", situation]) {
   assert.deepEqual((await (await ask({question:q})).json()).sources,[]);
 }

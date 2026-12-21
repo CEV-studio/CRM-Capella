@@ -37,11 +37,14 @@ function ExchangeView({ entry }: { entry: Exchange }) {
     <div className="rounded-2xl rounded-bl-sm border border-navy-200 bg-white p-3.5">
       <p className="whitespace-pre-wrap">{reply.text}</p>
       {reply.draft && <Draft draft={reply.draft}/>}
-      {reply.sources.map(s => <div key={s.titre} className="mt-3 border-t border-navy-100 pt-2 text-xs leading-5 text-navy-600">
+      {reply.sources.length > 0 && <details className="mt-3 border-t border-navy-100 pt-2 text-xs leading-5 text-navy-600">
+        <summary className="cursor-pointer font-medium">Voir les fiches utilisées</summary>
+        {reply.sources.map(s => <div key={s.titre} className="mt-2">
         <div className="font-semibold text-star-800">{labels[s.type]}</div>
         {s.titre} · {s.source} · {s.date || s.version}
         {s.effet && <div>En vigueur à partir du {s.effet}</div>}
-      </div>)}
+        </div>)}
+      </details>}
     </div>
   </div>;
 }
@@ -137,7 +140,7 @@ export function CopilotBubble() {
     <div ref={feed} role="log" aria-label="Conversation" className="scroll-slim min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-surface p-4 leading-relaxed wrap-anywhere">
       {!entries.length && !pending && <div className="space-y-3 pt-3">
         <h3 className="text-lg font-semibold">Sur quoi veux-tu avancer ?</h3>
-        <p className="text-navy-600">Je consulte les fiches validées de Courtage France. Décris la situation sans nom, coordonnées ni référence client.</p>
+        <p className="text-navy-600">Je peux t’expliquer une notion, t’aider à répondre à un client ou préparer un mail. Décris le cas sans nom ni coordonnées.</p>
         {[[false, "Poser une question métier"], [true, "Préparer un brouillon de mail"]].map(([value, label]) =>
           <button key={String(label)} type="button" aria-pressed={mail === value}
             className="flex w-full items-center gap-3 rounded-xl border border-navy-200 bg-white px-3.5 py-3 text-left font-medium hover:border-star-500 aria-pressed:border-star-600 aria-pressed:bg-star-50 aria-pressed:text-star-900"
