@@ -41,7 +41,7 @@ function explanationScore(extract: string, keys: string[]) {
 
 export function answer(documents: Document[], input: Question): Reply {
   if (asksForHelp(input.question)) {
-    return message("Je peux parcourir les fiches validées de Courtage France, comparer plusieurs passages et te proposer un argument, une vérification ou une prochaine étape. Je cite mes sources et je signale les informations manquantes.\n\nPose une question, par exemple « Quelle différence entre kVA et kWh ? » ou « À quoi sert le TURPE ? »\n\nJe peux aussi préparer un brouillon à partir du playbook. Décris le cas sans identifiant client. Je n’envoie rien et je ne modifie pas le CRM.");
+    return message("Je peux t’expliquer une notion d’énergie avec un exemple, préparer un argument ou t’aider à répondre à une objection. Je vérifie les faits dans Courtage France et je te dis quand une information manque.\n\nPose une question, par exemple « Quelle différence entre kVA et kWh ? » ou « À quoi sert le TURPE ? »\n\nJe peux aussi préparer un brouillon à partir du playbook. Décris le cas sans identifiant client. Je n’envoie rien et je ne modifie pas le CRM.");
   }
   const result = search(documents, input);
   const missing = message(result.draft

@@ -207,8 +207,8 @@ function formatReply(raw: string, passages: Passage[], question:string, mail:boo
   const result = JSON.parse(raw);
   if (result?.absent === true) return missing();
   const { reponse, initiative, citations } = result;
-  if (typeof reponse !== "string" || !reponse.trim() || reponse.length > 700 ||
-      typeof initiative !== "string" || initiative.length < 12 || initiative.length > 360 ||
+  if (typeof reponse !== "string" || !reponse.trim() || reponse.length > 950 ||
+      typeof initiative !== "string" || initiative.length > 360 ||
       !Array.isArray(citations) || !citations.length || citations.length > passages.length) return;
   const selected: Passage[] = [];
   for (const {id, citation} of citations) {
@@ -228,9 +228,12 @@ function formatReply(raw: string, passages: Passage[], question:string, mail:boo
   if (numbers([combined, draft?.subject, draft?.body].join(" ")).some(n => !numbers(references).includes(n))) return;
   const words = tokens(references);
   if (![...tokens(reponse)].some(w => words.has(w))) return;
-  const quotes = selected.map(p => "« " + p.text + " »").join("\n");
-  const text = compact(reponse) + "\n\n" + quotes + "\n\nProchaine étape proposée\n" + compact(initiative);
-  if (text.length > 1450) return;
+  // Les citations ont servi au contrôle. Seule la reformulation est affichée.
+  const readable = (s:string) => s.trim().replace(/\r\n?/g,"\n").replace(/\n{3,}/g,"\n\n");
+  const explanation = readable(reponse);
+  const next = readable(initiative);
+  if (selected.some(p => p.text.length >= 50 && compact(explanation).includes(p.text))) return;
+  const text = next && next !== explanation ? explanation + "\n\n" + next : explanation;
   return { text, ...(draft ? {draft} : {}), sources: selected.map(p=>p.source).filter((s,i,a)=>a.findIndex(v=>v.titre===s.titre)===i) };
 }
 
@@ -256,12 +259,10 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
   const prompt = mail && !/^brouillon de mail/i.test(question) ? "Brouillon de mail — " + question : question;
   if (prompt.length > 560) return message("Raccourcis ta question pour que je puisse la transmettre.");
   let packet=listing(cards,prompt,1,3);
-  // Ne jamais présenter un modèle intégral comme une relance personnalisée.
-  const fallback = () => {
-    if (mail) return message("Je n’ai pas pu vérifier le brouillon avec le playbook. Réessaie en précisant la pièce à demander.");
-    const excerpt = answer(docs,input);
-    return excerpt.sources.length && !excerpt.draft && !confidential(excerpt.text) ? excerpt : message("Je n’ai pas pu vérifier la réponse dans Courtage France. Réessaie ou précise ta demande.");
-  };
+  // Ni extrait brut ni modèle non adapté en cas d'échec de rédaction.
+  const fallback = () => message(mail
+    ? "Je n’ai pas pu vérifier le brouillon. Réessaie en précisant la pièce à demander."
+    : "Je n’ai pas pu préparer une explication fiable cette fois. Tu peux reprendre ta question et réessayer.");
   let retried = false;
   try {
     while (encodeRequest(packet)) {
@@ -288,7 +289,7 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
       if (action?.citations) {
         const passages=packet.passages.map(([id,,,text])=>({source:cards[id-1].source,text}));
         const response=formatReply(raw,passages,question,mail);
-        if (!response && mail && packet.tours && !retried && packet.passages.length) {
+        if (!response && packet.tours && !retried && packet.passages.length) {
           retried = true;
           packet = {...packet,tours:0};
           continue;
