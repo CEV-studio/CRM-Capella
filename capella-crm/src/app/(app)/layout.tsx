@@ -1,3 +1,4 @@
+import {recoverAcdNotifications} from '@/lib/partners/notifications';
 import {AtlasRuntime} from '@/components/atlas/runtime';
 import { hasPermission } from '@/lib/permissions';
 import { redirect } from "next/navigation";
@@ -20,6 +21,7 @@ export default async function AppLayout({
     redirect("/changer-mot-de-passe");
   }
 
+  recoverAcdNotifications(profile);
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;

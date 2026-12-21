@@ -53,6 +53,61 @@ const before=operations;
 await deliverNotifications({...actor,permissions:['terrain']});
 await deliverNotifications({...actor,is_active:false});
 assert.equal(operations,before);
+
+// No network: simulate the content of the committed queue and an atomic claim.
+const alert={id:'notification',recipient_id:'sender',acd_request_id:'request',acd_attempts:0,email_to:'jeremy@capellaenergy.fr',title:'Nouvelle demande d’ACD',body:'Entreprise · Démo'};
+let ready=true,mailError=null,selected=alert;
+const claims=[];
+const acdDb={from(table){
+ let patch;
+ const query={
+  select(){return this},contains(){return this},order(){return this},gte(){return this},lt(){return this},limit(){return this},
+  not(){return this},or(){return this},eq(){return this},in(){return this},update(data){patch=data;return this},
+  async maybeSingle(){
+   if(table==='profiles')return {data:{id:'sender'}};
+   if(!queued)return {data:null};
+   queued=false;claims.push(patch);return {data:{id:'notification'}};
+  },
+  then(resolve){
+   if(table==='acd_request_meters')return resolve({data:ready?[{request_id:'request'}]:[]});
+   if(patch){events.push(patch.email_status);return resolve({});}
+   resolve({data:[selected]});
+  }
+ };
+ return query;
+}};
+const acdMailer=load('src/lib/partners/notifications.ts',{...stubs,
+ '@/lib/supabase/admin':{createAdminClient:()=>acdDb},
+ '@/lib/gmail':{sendGmailMessage:async msg=>{if(mailError)throw mailError;outgoing.push(msg);}}
+});
+const wake=(perm='terrain')=>acdMailer.deliverNotifications({...actor,permissions:[perm]},new Date().toISOString(),perm==='apporteur'?'standard':'acd');
+for(const perm of ['terrain','crm','apporteur']){
+ queued=true;
+ const previous=outgoing.length;
+ await Promise.all([wake(perm),wake(perm)]);
+ assert.equal(outgoing.length,previous+1);
+ assert.equal(claims.at(-1).acd_attempts,1);
+ assert.equal(outgoing.at(-1).to,alert.email_to);
+ assert.match(outgoing.at(-1).body,/https:\/\/crm\.capellaenergy\.fr\/admin\/acd\?fiche=request/);
+}
+queued=true;ready=false;
+await wake();assert.ok(queued,'no mail before meters are saved');
+ready=true;selected={...alert,email_to:'other@example.invalid'};
+await wake();assert.ok(queued,'no recipient supplied by the caller');
+selected=alert;
+await wake('qualite');assert.ok(queued);
+process.env.VERCEL_ENV='preview';
+await wake();assert.ok(queued);
+delete process.env.VERCEL_ENV;
+mailError=new Error('SMTP refused');
+assert.equal((await wake()).failed,1);assert.equal(events.at(-1),'failed');
+mailError=null;queued=true;
+const recipient={...actor,id:'sender',email:alert.email_to,permissions:['administration']};
+assert.equal((await acdMailer.deliverNotifications(recipient,undefined,'recovery')).sent,1);
+queued=true;mailError=Object.assign(new Error('No response'),{name:'TimeoutError'});
+assert.equal((await wake()).failed,1);assert.equal(events.at(-1),'sending');
+console.log('PASS ACD mail · 3 parcours, lien, destinataire, doublons, refus et envoi incertain');
+
 const {validDevice}=load('src/lib/push.ts',{...stubs,'./health':stubs['@/lib/health']});
 const keys={p256dh:'A'.repeat(87),auth:'B'.repeat(22)};
 assert.ok(validDevice({endpoint:'https://fcm.googleapis.com/fcm/send/example',keys}));

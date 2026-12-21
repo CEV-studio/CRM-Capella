@@ -204,7 +204,7 @@ console.log('PASS Terrain - contacts and legacy partner draft, signatory and inv
    return {data:tables[name]};
   }
  }}};
- const deps={'@/lib/acd-identity':compile('src/lib/acd-identity.ts'),'@/lib/permissions':permissions,'@/lib/auth':{requireProfile:async()=>({id:'owner',permissions:['adv'],is_active:true})},'@/lib/supabase/server':{createClient:async()=>db}};
+ const deps={'@/lib/partners/notifications':{scheduleNotifications:()=>assert.fail('Pas d’alerte pour une demande refusée')},'@/lib/acd-identity':compile('src/lib/acd-identity.ts'),'@/lib/permissions':permissions,'@/lib/auth':{requireProfile:async()=>({id:'owner',permissions:['adv'],is_active:true})},'@/lib/supabase/server':{createClient:async()=>db}};
  const {POST}=compile('src/app/api/acd/[id]/demander/route.ts',deps);
  const ctx={params:Promise.resolve({id:'person'})};
  for(const siret of [undefined,'','012345678','123456789012345','0123456789A123','99999999901234']){
