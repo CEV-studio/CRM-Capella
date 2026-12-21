@@ -8,7 +8,8 @@ import { norm } from '@/lib/belgium/domain';
 import {Stats,Heading,Panel,Grid} from '@/components/atlas/ops';
 import {Jump,Empty} from '@/components/atlas/ui';
 import {ChartColumn,Users,ClipboardCheck,Headset} from 'lucide-react';
-import { qualityIndex, qualityStage, aggregateQualityScores, isQualityEligibleSale, qualitySaleAgent, type QualityScoreRow } from '@/lib/quality';
+import {qualityCoverage} from '@/lib/quality-coverage';
+import { qualityIndex, qualityStage, aggregateQualityScores, qualityPopulation, qualitySaleAgent, type QualityScoreRow } from '@/lib/quality';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Qualité par agent — Capella CRM' };
@@ -26,7 +27,7 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  for(let offset=0;;offset+=1000){
   const {data,error}=await db.from('quality_reviews')
    .select('id,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent')
-   .order('reviewed_at',{ascending:false}).range(offset,offset+999);
+   .order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
   if(error)throw new Error(`Scores des agents : ${error.message}`);
   rows.push(...(data||[]));
   if(!data||data.length<1000)break;
@@ -44,7 +45,9 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  const summaries=global.agentSummaries;
  const scored=new Map(summaries.map(a=>[identity(a.centre,a.agent),a]));
  const known=new Set((agents||[]).flatMap(a=>[identity(a.centre,a.agent_ref),identity(a.centre,a.display_name)]));
- const reviewedKeys=new Set(canonical.flatMap(r=>[r.sale_key,r.sale_reference].filter((key):key is string=>!!key)));
+ const reviewedKeys=new Set(canonical.map(r=>r.sale_reference));
+ const population=qualityPopulation(contracts);
+ const rate=(sales:typeof population)=>qualityCoverage(sales.length,sales.filter(s=>reviewedKeys.has(s.key)).length);
  const baseCards=[
   ...(agents||[]).map(a=>{
    const score=scored.get(identity(a.centre,a.agent_ref))||scored.get(identity(a.centre,a.display_name));
@@ -54,32 +57,37 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  ];
  const cardKeys=new Set(baseCards.flatMap(a=>[identity(a.centre,a.ref),identity(a.centre,a.agent)]));
  for(const sale of contracts){const ref=qualitySaleAgent(sale.agent),key=identity(sale.centre,ref);if(cardKeys.has(key))continue;const score=scored.get(key);baseCards.push({key,agent:ref,ref,centre:sale.centre,active:true,sales:score?.sales||0,score:score?.score??null});cardKeys.add(key);}
- const cards=baseCards.map(a=>{const related=contracts.filter(c=>norm(c.centre)===norm(a.centre)&&[a.ref,a.agent].some(alias=>norm(qualitySaleAgent(c.agent))===norm(alias)));return {...a,total:related.length,pending:related.filter(c=>c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&isQualityEligibleSale(c.status_class)&&!reviewedKeys.has(c.key)).length};})
+ const cards=baseCards.map(a=>{
+   const matches=(c:typeof contracts[number])=>norm(c.centre)===norm(a.centre)&&[a.ref,a.agent].some(alias=>norm(qualitySaleAgent(c.agent))===norm(alias));
+   const coverage=rate(population.filter(matches));
+   return {...a,total:contracts.filter(matches).length,pending:coverage.total-coverage.checked,coverage};
+  })
   .sort((a,b)=>a.centre.localeCompare(b.centre,'fr')||a.agent.localeCompare(b.agent,'fr'));
  const query=q.trim().toLocaleLowerCase('fr-FR');
  const matchesCentre=(site:string)=>!centre||norm(site)===norm(centre);
  const visible=cards.filter(a=>matchesCentre(a.centre)&&[a.agent,a.ref,a.centre].some(value=>value.toLocaleLowerCase('fr-FR').includes(query)));
  const centres=[...new Map(cards.map(a=>[norm(a.centre),a.centre])).values()].filter(Boolean);
  const selected=aggregateQualityScores(canonical.filter(r=>matchesCentre(r.agent_centre)));
- const eligible=contracts.filter(c=>matchesCentre(c.centre)&&c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&isQualityEligibleSale(c.status_class));
+ const eligible=population.filter(c=>matchesCentre(c.centre));
  const pending=eligible.filter(c=>!reviewedKeys.has(c.key));
  const effective=pending.filter(c=>qualityStage(c.status_class)==='Effectif').length;
  const percent=(n:number|null)=>n===null?'—':n.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
- const coverage=eligible.length?100*(eligible.length-pending.length)/eligible.length:null;
+ const coverage=rate(eligible);
  return <main className="wrap">
   <Heading title="Suivi des agents" sub={visible.length+' agents · '+(centre||'Tous les centres')}><Jump to="/qualite" css="primary">Ventes à contrôler</Jump></Heading>
-  <Stats items={[[ 'Score global',percent(global.averageSaleScore),<ChartColumn size={20}/>],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,<Users size={20}/>],['Couverture des ventes',percent(coverage),<ClipboardCheck size={20}/>],['À contrôler',pending.length,<Headset size={20}/>,'/qualite']]}/>
+  <Stats items={[[ 'Score global',percent(global.averageSaleScore),<ChartColumn size={20}/>],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,<Users size={20}/>],[coverage.label,coverage.formatted,<ClipboardCheck size={20}/>],['À contrôler',pending.length,<Headset size={20}/>,'/qualite']]}/>
   <Panel title="Score moyen par centre" action={<Jump to="/qualite/agents" css="secondary">Tous les centres</Jump>}>
     {centres.map(site=>{
      const scores=aggregateQualityScores(canonical.filter(r=>norm(r.agent_centre)===norm(site)));
-     return <Jump key={site} to={'/qualite/agents?'+new URLSearchParams({centre:site})} css="beMonth"><span>{site}<sub>{scores.saleCount} ventes contrôlées</sub></span><span className={'pill '+(norm(centre)===norm(site)?'blue':'mint')}>{percent(scores.averageSaleScore)}</span></Jump>
+     const goal=rate(population.filter(c=>norm(c.centre)===norm(site)));
+     return <Jump key={site} to={'/qualite/agents?'+new URLSearchParams({centre:site})} css="beMonth"><span>{site}<sub>Contrôle · {goal.formatted} ({goal.checked} / {goal.total}) · {goal.hint||goal.label}</sub></span><span className={'pill '+(norm(centre)===norm(site)?'blue':'mint')}>{percent(scores.averageSaleScore)}</span></Jump>
     })}
   </Panel>
   <form className="beFilters"><label className="psearch"><input type="search" name="q" defaultValue={q} aria-label="Agent" placeholder="Rechercher un agent…"/></label>
     <select name="centre" aria-label="Centre" defaultValue={centre}><option value="">Tous les centres</option>{centres.map(site=><option key={site}>{site}</option>)}</select><button className="secondary">Filtrer</button></form>
   <Panel title="Score par agent" action={<span>{pending.length-effective} en salle d’attente · {effective} effectives à contrôler</span>}>
-    {visible.length?<Grid heads={['Agent','Centre','Score','Ventes','Contrôlées','À contrôler','']}>{visible.map(a=>
-     <tr key={a.key}><td><b>{a.agent}</b><sub>{a.ref}{!a.active?' · Inactif':''}</sub></td><td>{a.centre}</td><td><span className={'pill '+(a.score===null?'blue':a.score>=90?'mint':a.score>=75?'gold':'red')}>{percent(a.score)}</span></td><td>{a.total}</td><td>{a.sales}</td><td>{a.pending}</td><td><Link href={'/qualite/agents/ventes?'+new URLSearchParams({ref:a.ref,name:a.agent,centre:a.centre,vue:'a_controler'})}>Voir les ventes →</Link></td></tr>)}</Grid>:<Empty>Aucun agent dans cette vue.</Empty>}
+    {visible.length?<Grid heads={['Agent','Centre','Score','Ventes','Évaluées','Taux de contrôle · cible 20 %','À contrôler','']}>{visible.map(a=>
+     <tr key={a.key}><td><b>{a.agent}</b><sub>{a.ref}{!a.active?' · Inactif':''}</sub></td><td>{a.centre}</td><td><span className={'pill '+(a.score===null?'blue':a.score>=90?'mint':a.score>=75?'gold':'red')}>{percent(a.score)}</span></td><td>{a.total}</td><td>{a.sales}</td><td><b>{a.coverage.formatted}</b> · {a.coverage.checked} / {a.coverage.total}<sub>{a.coverage.hint||a.coverage.label}</sub></td><td>{a.pending}</td><td><Link href={'/qualite/agents/ventes?'+new URLSearchParams({ref:a.ref,name:a.agent,centre:a.centre,vue:'a_controler'})}>Voir les ventes →</Link></td></tr>)}</Grid>:<Empty>Aucun agent dans cette vue.</Empty>}
   </Panel>
  </main>;
 }

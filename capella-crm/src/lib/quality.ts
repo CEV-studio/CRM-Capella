@@ -5,6 +5,11 @@ export const QUALITY_ELIGIBLE_SALE_STATUSES = ['Signé', 'Effectif', 'Salle d’
 export const qualityStage = (status:string) => status==='Signé' ? 'Salle d’attente' : status;
 export const isQualityEligibleSale = (status:string) => ['Salle d’attente','Effectif'].includes(qualityStage(status));
 
+export function qualityPopulation<T extends {key:string;supplier:string;energy:string;status_class:string}>(contracts:T[]){
+ const unique=new Map(contracts.map(s=>[s.key,s]));
+ return [...unique.values()].filter(c=>c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&isQualityEligibleSale(c.status_class));
+}
+
 // Rapproche les clés avant et après intégration du reporting sans fusionner deux EAN.
 export function qualityIndex<T extends {key:string;entry_id?:string;mega_id:string;energy:string;supplier:string}>(sales:T[]){
  const direct=new Map(sales.map(s=>[s.key,s]));

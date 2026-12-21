@@ -1,0 +1,37 @@
+import {createClient} from '@/lib/supabase/server';
+import {AdvDesk, type QueueDocument} from './adv-desk';
+import {collect,paris,pipelineData} from './sales-data';
+
+export async function AdvQueue({vue='',query=''}:{vue?:string;query?:string}){
+ const db=await createClient();
+ const rows=await pipelineData(true);
+ const step=({acd:1,cotations:2,contrats:3} as Record<string,number>)[vue];
+ const visible=rows.filter(d=>vue==='historique'?d.step>=4:d.step<4&&(!step||d.step===step));
+ const documents=new Map<string,QueueDocument>();
+ const errors:string[]=[];
+ async function pieces(column:'prospect_id'|'affaire_id',ids:(string|null)[]){
+  const keys=[...new Set(ids.filter((k):k is string=>!!k))];
+  for(let n=0;n<keys.length;n+=80){
+   const found=await collect(i=>db.from('pieces_jointes').select('id,prospect_id,affaire_id,type,file_name')
+    .in(column,keys.slice(n,n+80)).order('id').range(i,i+499));
+   for(const doc of found)documents.set(doc.id,doc);
+  }
+ }
+ async function readMeters(){
+  const keys=[...new Set(visible.flatMap(d=>d.acdId?[d.acdId]:[]))];
+  const result=[];
+  for(let n=0;n<keys.length;n+=80){
+   const found=await collect(i=>db.from('acd_request_meters').select('request_id,energy_type,identifier,contract_expiry,city')
+    .in('request_id',keys.slice(n,n+80)).order('request_id').order('position').order('id').range(i,i+499));
+   result.push(...found);
+  }
+  return result;
+ }
+ const [meters]=await Promise.all([
+  readMeters().catch(()=>{errors.push('Compteurs indisponibles.');return []}),
+  Promise.allSettled([pieces('prospect_id',visible.map(d=>d.lead)),pieces('affaire_id',visible.filter(d=>!d.request).map(d=>d.id))])
+   .then(results=>{if(results.some(r=>r.status==='rejected'))errors.push('Certaines pièces sont indisponibles. Consultez le dossier complet.')})
+ ]);
+ return <AdvDesk key={JSON.stringify([vue,query])} vue={vue} rows={visible} meters={meters}
+  documents={[...documents.values()]} warning={errors.join(' ')} today={paris()} query={query}/>;
+}

@@ -108,7 +108,7 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[],terrain
      (el.labels?.[0]?.textContent?.replace(' *','')||el.name));
    setStatus('À compléter ou corriger pour la demande d’ACD · '+labels.join(', ')+'.');
    invalid[0].focus();
-   invalid[0].setCustomValidity('Champ obligatoire ou format incorrect.');
+   invalid[0].setCustomValidity(invalid[0].name==='siret'?'Le SIRET est obligatoire et doit contenir exactement 14 chiffres.':'Champ obligatoire ou format incorrect.');
    invalid[0].reportValidity();
    invalid[0].setCustomValidity('');
    return;
@@ -159,7 +159,7 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[],terrain
   <p className="text-sm text-navy-700">Complétez les champs marqués * et joignez une facture. La fiche est enregistrée uniquement lors de la transmission à l’ADV.</p>
   <fieldset disabled={busy||lookup} className="min-w-0 space-y-5">
    <div className="flex flex-wrap items-end gap-3">
-    <div className="min-w-36 flex-1"><Field name="siret" label="SIRET (14 chiffres) *" inputMode="numeric" required pattern="[0-9]{14}" value={values.siret} onChange={e=>set('siret',e.target.value.replace(/\s/g,''))}/></div>
+    <div className="min-w-36 flex-1"><Field name="siret" label="SIRET obligatoire (14 chiffres) *" inputMode="numeric" required pattern="[0-9]{14}" value={values.siret} onChange={e=>set('siret',e.target.value.replace(/\s/g,''))}/></div>
     <button type="button" className={buttonClass} onClick={search}>{lookup?'Recherche…':'Rechercher'}</button>
    </div>
    <div className="grid gap-4 sm:grid-cols-2">{companyFields.map(field)}</div>

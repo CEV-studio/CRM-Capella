@@ -24,17 +24,20 @@ export async function POST(request:Request,{ params }:{ params:Promise<{id:strin
   const { id } = await params;
   const body = await request.json().catch(() => ({})) as Record<string,unknown> & { meters?:MeterInput[] };
   const supabase = await createClient();
-  const { data:prospect } = await supabase.from("prospects").select("id, stage, assigned_to, entreprise_id").eq("id",id).is("deleted_at",null).maybeSingle();
+  const { data:prospect } = await supabase.from("prospects").select("id, stage, assigned_to, entreprise_id, siren").eq("id",id).is("deleted_at",null).maybeSingle();
   if (!prospect) return NextResponse.json({error:"Prospect introuvable."},{status:404});
   if (!hasPermission(profile,'administration') && prospect.assigned_to !== profile.id) return NextResponse.json({error:"Cette fiche ne t’est pas attribuée."},{status:403});
 
-  const siren=clean(body.siren).replace(/\s/g,"");
   const siret=clean(body.siret).replace(/\s/g,"");
-  const required:[string,string][]=[["raison sociale",clean(body.raison_sociale)],["SIREN",siren],["SIRET",siret],["adresse du siège",clean(body.company_address)],["code postal du siège",clean(body.company_postal_code)],["ville du siège",clean(body.company_city)],["prénom du signataire",clean(body.signatory_first_name)],["nom du signataire",clean(body.signatory_last_name)],["e-mail du signataire",clean(body.signatory_email)],["téléphone du signataire",clean(body.signatory_phone)],["fonction du signataire",clean(body.signatory_role)]];
+  if(!/^\d{14}$/.test(siret))return NextResponse.json({error:"Le SIRET est obligatoire et doit contenir exactement 14 chiffres."},{status:400});
+  const siren=clean(body.siren).replace(/\s/g,"")||siret.slice(0,9);
+  const recordedSiren=clean(prospect.siren).replace(/\s/g,"");
+  if(/^\d{9}$/.test(recordedSiren)&&!siret.startsWith(recordedSiren))return NextResponse.json({error:"Le SIRET ne correspond pas au SIREN de cette fiche. Vérifiez l’entreprise."},{status:400});
+  const required:[string,string][]=[["raison sociale",clean(body.raison_sociale)],["adresse du siège",clean(body.company_address)],["code postal du siège",clean(body.company_postal_code)],["ville du siège",clean(body.company_city)],["prénom du signataire",clean(body.signatory_first_name)],["nom du signataire",clean(body.signatory_last_name)],["e-mail du signataire",clean(body.signatory_email)],["téléphone du signataire",clean(body.signatory_phone)],["fonction du signataire",clean(body.signatory_role)]];
   const missing=required.filter(([,value])=>!value).map(([label])=>label);
   if (missing.length) return NextResponse.json({error:`Champs manquants : ${missing.join(", ")}.`},{status:400});
   if (!/^\d{9}$/.test(siren)) return NextResponse.json({error:"Le SIREN doit contenir 9 chiffres."},{status:400});
-  if (!/^\d{14}$/.test(siret) || !siret.startsWith(siren)) return NextResponse.json({error:"Le SIRET doit contenir 14 chiffres et commencer par le SIREN."},{status:400});
+  if (!siret.startsWith(siren)) return NextResponse.json({error:"Le SIRET doit contenir 14 chiffres et commencer par le SIREN."},{status:400});
   if (!/^\d{5}$/.test(clean(body.company_postal_code))) return NextResponse.json({error:"Le code postal du siège doit contenir 5 chiffres."},{status:400});
   if (!["representant_legal","mandataire"].includes(clean(body.signatory_capacity))) return NextResponse.json({error:"Qualité du signataire invalide."},{status:400});
 
@@ -44,7 +47,7 @@ export async function POST(request:Request,{ params }:{ params:Promise<{id:strin
   if (invalid) return NextResponse.json({error:"Chaque compteur doit avoir une énergie, un PDL/PCE de 14 chiffres, une échéance et une adresse complète."},{status:400});
 
   const db=supabase as any;
-  const { data:active }=await db.from("acd_requests").select("id").eq("prospect_id",id).in("status",["a_traiter","en_cours"]).maybeSingle();
+  const { data:active }=await db.from("acd_requests").select("id").eq("prospect_id",id).in("status",["a_traiter","en_cours","envoyee"]).maybeSingle();
   if (active) return NextResponse.json({error:"Une demande d’ACD est déjà en cours pour cette fiche."},{status:409});
   const { data:acd,error }=await db.from("acd_requests").insert({ prospect_id:id, requested_by:profile.id, raison_sociale:clean(body.raison_sociale), siren, siret, company_address:clean(body.company_address), company_postal_code:clean(body.company_postal_code), company_city:clean(body.company_city), signatory_first_name:clean(body.signatory_first_name), signatory_last_name:clean(body.signatory_last_name), signatory_email:clean(body.signatory_email), signatory_phone:clean(body.signatory_phone), signatory_capacity:clean(body.signatory_capacity), signatory_role:clean(body.signatory_role), notes:clean(body.notes)||null }).select("id").single();
   if (error||!acd) return NextResponse.json({error:error?.message||"Création impossible."},{status:400});
