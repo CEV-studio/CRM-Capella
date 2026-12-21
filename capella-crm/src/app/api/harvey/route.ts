@@ -14,6 +14,7 @@ const respond = (reply: Reply, status = 200, remember = false) =>
 export const maxDuration = 180;
 
 export async function POST(request: Request) {
+  const start = performance.now();
   const profile = await requireProfile();
   const denied = respond(message("Accès refusé à Harvey ou à cette fiche."), 403);
   if (!await hasHarveyAccess(profile)) return denied;
@@ -34,8 +35,25 @@ export async function POST(request: Request) {
   if (input.record) return respond(message("Harvey ne peut consulter aucune fiche client. Pose ta question sans donnée personnelle."), 403);
   try {
     const until = Date.now() + 165_000;
-    return respond(await groundedAnswer(await documents(), input, packet =>
-      request.signal.aborted || Date.now()+43_000 > until ? Promise.resolve(null) : askHermes(packet), profile.id), 200, canRemember(input.question));
+    const authorized = performance.now();
+    const library = await documents();
+    const loaded = performance.now();
+    const timings:string[] = [];
+    const reply = await groundedAnswer(library,input,async packet => {
+      if (request.signal.aborted || Date.now()+43_000 > until) return null;
+      const sent = performance.now();
+      const result = await askHermes(packet);
+      timings.push("relay"+(timings.length+1)+";dur="+Math.round(performance.now()-sent));
+      return result;
+    },profile.id);
+    // Mesures de cette seule requête, accessibles au pilote. Aucun journal de contenu.
+    const response = respond(reply,200,canRemember(input.question));
+    response.headers.set("Server-Timing",[
+      "access;dur="+Math.round(authorized-start),
+      "library;dur="+Math.round(loaded-authorized),
+      ...timings,
+    ].join(", "));
+    return response;
   } catch {
     return respond(message("Harvey est momentanément indisponible. Réessayez plus tard."), 503);
   }

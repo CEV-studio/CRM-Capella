@@ -83,6 +83,16 @@ try {
   assert.deepEqual(delays, [2000]);
   assert.ok([...pages.keys()].every(id => calls.includes(id)));
   const initial = await read();
+  let active=0, peak=0;
+  await syncNotion({token,index,request:async (...args)=>{
+    peak=Math.max(peak,++active);
+    try {
+      await new Promise(resolve=>setTimeout(resolve,2));
+      return await request(...args);
+    } finally { active--; }
+  }});
+  assert.ok(peak>1 && peak<=4);
+  assert.equal(await read(),initial);
   const audit = await syncNotion({token, index: join(temp, "audit.json"), request, audit:true});
   assert.equal(audit.excluded,4);
   assert.equal(audit.indexed,4);

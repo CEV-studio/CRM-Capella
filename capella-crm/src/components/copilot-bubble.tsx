@@ -83,14 +83,24 @@ export function CopilotBubble() {
   }, []);
 
   useEffect(() => {
-    // Réutiliser la lecture en cours si la question arrive pendant le chargement.
-    if (!open || Date.now() - preparedAt.current < 5 * 60_000) return;
-    preparedAt.current = Date.now();
-    void fetch("/api/harvey", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prepare: true }),
-    }).then(r => { if (!r.ok) preparedAt.current = 0; })
-      .catch(() => { preparedAt.current = 0; });
+    // Anticiper la lecture dès que le CRM est visible. L'ouverture de la
+    // bulle reste prioritaire et réutilise la même préparation, sans modèle.
+    const prepare = () => {
+      if (document.hidden || Date.now() - preparedAt.current < 5 * 60_000) return;
+      preparedAt.current = Date.now();
+      void fetch("/api/harvey", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prepare: true }),
+      }).then(r => { if (!r.ok) preparedAt.current = 0; })
+        .catch(() => { preparedAt.current = 0; });
+    };
+    if (open) prepare();
+    const timer = window.setTimeout(prepare, 1500);
+    document.addEventListener("visibilitychange", prepare);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", prepare);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -193,7 +203,10 @@ export function CopilotBubble() {
           field.current?.focus();
         }}>Compléter ma dernière question</button>}
       {pending && <><p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap rounded-2xl bg-star-700 px-3 py-2 text-white">{pending}</p>
-        <p role="status" className="text-navy-600">Harvey prépare ta réponse…</p></>}
+        <div className="harvey-typing" role="status">
+          <span className="sr-only">Harvey écrit…</span>
+          <i aria-hidden="true"/><i aria-hidden="true"/><i aria-hidden="true"/>
+        </div></>}
     </div>
     <form className="space-y-2 border-t border-navy-200 p-3" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <div className="flex items-end gap-2 rounded-xl border border-navy-300 p-2 focus-within:border-star-600">

@@ -63,8 +63,12 @@ export async function askHermes(evidence: Evidence): Promise<string | null> {
     await wait(1050,undefined,{signal:deadline});
   }
   void wake(info.key).catch(()=>undefined);
+  // Réduire le délai d'affichage en fin de génération sans multiplier les
+  // lectures sur un traitement long. Le délai entre demandes reste côté SQL.
+  const started = Date.now();
   while (!deadline.aborted) {
-    await wait(800, undefined, { signal: deadline });
+    const elapsed = Date.now() - started;
+    await wait(elapsed < 1500 ? 750 : elapsed < 8500 ? 350 : 800, undefined, { signal: deadline });
     const data = await exchange("result", id);
     if (!data?.reply) continue;
     const result = packet.open(data.reply);

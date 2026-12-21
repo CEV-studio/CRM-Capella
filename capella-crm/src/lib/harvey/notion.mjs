@@ -69,13 +69,26 @@ function blockText(block) {
 
 async function readTree(token, request, sleep) {
   const visited = new Set([root]);
+  // Les pages d'une même branche restent séquentielles. Limiter les lectures
+  // simultanées sur l'ensemble de l'arbre et conserver l'ordre de Notion.
+  const readers = Array.from({length: 4}, () => Promise.resolve());
+  let stopped = false;
+  function pageOf(id, cursor) {
+    const next = readers.shift().then(async () => {
+      check(!stopped);
+      return getChildren(id, cursor, token, request, sleep);
+    });
+    readers.push(next.then(() => {}, () => { stopped = true; }));
+    return next;
+  }
   async function children(id) {
     const result = [];
     const cursors = new Set();
     let cursor = null;
     do {
-      const page = await getChildren(id, cursor, token, request, sleep);
+      const page = await pageOf(id, cursor);
       check(page.object === "list" && Array.isArray(page.results) && typeof page.has_more === "boolean");
+      const branches = [];
       for (const block of page.results) {
         const parent = block.parent;
         check(block.object === "block" && uuid.test(block.id) && !visited.has(block.id) &&
@@ -87,10 +100,14 @@ async function readTree(token, request, sleep) {
         if (block.type === "synced_block" && block.synced_block?.synced_from !== null) continue;
         check(textTypes.has(block.type) || containers.has(block.type) || block.type === "synced_block");
         check(typeof block.last_edited_time === "string" && Number.isFinite(Date.parse(block.last_edited_time)));
-        const nested = block.has_children || block.type === "child_page" ? await children(block.id) : [];
-        result.push({ type: block.type, text: blockText(block), edited: block.last_edited_time,
-          pageId: block.type === "child_page" ? block.id : undefined, children: nested });
+        const node = { type: block.type, text: blockText(block), edited: block.last_edited_time,
+          pageId: block.type === "child_page" ? block.id : undefined, children: [] };
+        result.push(node);
+        if (block.has_children || node.pageId) branches.push({node,id:block.id});
       }
+      await Promise.all(branches.map(async branch => {
+        branch.node.children = await children(branch.id);
+      }));
       cursor = page.next_cursor;
       if (!page.has_more) {
         check(cursor === null);
@@ -101,7 +118,8 @@ async function readTree(token, request, sleep) {
     } while (cursor);
     return result;
   }
-  return children(root);
+  try { return await children(root); }
+  finally { stopped = true; }
 }
 
 export async function readNotion({ token, request = fetch, sleep = wait }) {
