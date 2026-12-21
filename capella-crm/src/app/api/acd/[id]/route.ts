@@ -81,7 +81,7 @@ function buildAcdPdf(data: {
   let y = 655;
   chunks.push(textCommand(`Je soussigné ${data.nomPrenom} agissant en qualité de gérant de la société ${data.societe}`, 56.7, y, 10));
   y -= 22;
-  chunks.push(textCommand(`immatriculée sous le numéro ${data.immatriculation}`, 56.7, y, 10));
+  chunks.push(textCommand(`immatriculée sous le numéro SIRET ${data.immatriculation}`, 56.7, y, 10));
   y -= 22;
   chunks.push(textCommand(`Mail : ${data.mail}`, 56.7, y, 10));
   y -= 17;
@@ -169,6 +169,8 @@ function buildAcdPdf(data: {
   return Buffer.concat(parts);
 }
 
+import { acdIdentity } from "@/lib/acd-identity";
+
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -181,26 +183,25 @@ export async function GET(
   const supabase = await createClient();
   const { data: prospect, error } = await supabase
     .from("prospects")
-    .select("id, stage, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, siren, pdl, pce")
+    .select("id")
     .eq("id", id)
     .is("deleted_at", null)
     .maybeSingle();
 
   if (error || !prospect) return Response.json({ error: "Prospect introuvable." }, { status: 404 });
-  const {data:acd}=await supabase.from("acd_requests").select("id").eq("prospect_id",id).limit(1).maybeSingle();
-  if (prospect.stage !== "Demande ACD" && !acd) {
-    return Response.json({ error: "Le prospect doit être à l'étape Demande ACD." }, { status: 400 });
-  }
-
-  const nomPrenom = nomComplet(prospect.nom, prospect.prenom);
-  const telephone = prospect.tel_mobile || prospect.tel_fixe || "";
-  const societe = prospect.raison_sociale || "";
-  const immatriculation = prospect.siren || "";
-  const mail = prospect.mail || "";
+  const acd=await acdIdentity(supabase,id,new URL(_req.url).searchParams.get('demande'));
+  if(!acd)return Response.json({error:'Une demande d’ACD valide avec un SIRET de 14 chiffres est obligatoire.'},{status:400});
+  const {data:meters,error:meterError}=await supabase.from('acd_request_meters').select('energy_type,identifier').eq('request_id',acd.id).order('position');
+  if(meterError||!meters?.length)return Response.json({error:'Compteurs de la demande indisponibles.'},{status:422});
+  const identifiers=(energy:string)=>meters.filter(m=>m.energy_type===energy).map(m=>m.identifier).join(',');
+  const nomPrenom = nomComplet(acd.signatory_last_name,acd.signatory_first_name);
+  const telephone = acd.signatory_phone;
+  const societe = acd.raison_sociale;
+  const immatriculation = acd.siret;
+  const mail = acd.signatory_email;
   const manquants: string[] = [];
   if (!nomPrenom) manquants.push("nom/prénom");
   if (!societe) manquants.push("raison sociale");
-  if (!immatriculation) manquants.push("SIRET/SIREN");
   if (!mail) manquants.push("email");
   if (!telephone) manquants.push("téléphone");
   if (manquants.length) {
@@ -213,8 +214,8 @@ export async function GET(
     immatriculation,
     mail,
     telephone,
-    pdl: prospect.pdl || "",
-    pce: prospect.pce || "",
+    pdl: identifiers('electricite'),
+    pce: identifiers('gaz'),
   });
   const filename = `ACD_${safeFilename(societe)}_${safeFilename(nomPrenom)}.pdf`;
   return new Response(new Uint8Array(pdf), {

@@ -168,3 +168,64 @@ for(const value of ['Exemple','Jean','ancien@example.fr','0600000000','012345678
 assert.doesNotMatch(draft,/Retirer|name="(naf|segment|tel_fixe)"/);
 assert.doesNotMatch(draft,/brouillon/i);assert.equal(draft.match(/type="submit"/g)?.length,1);assert.match(draft,/Demander l’envoi de l’ACD/);
 console.log('PASS Terrain - contacts and legacy partner draft, signatory and invoices');
+
+{
+ const {qualityCoverage}=compile('src/lib/quality-coverage.ts');
+ const {qualityPopulation,qualityIndex}=compile('src/lib/quality.ts');
+ assert.equal(qualityCoverage(0,0).percent,null);
+ assert.equal(qualityCoverage(5,1).label,'20 % atteints');
+ assert.equal(qualityCoverage(32,3).missing,4);
+ assert.equal(qualityCoverage(32,3).formatted,'9,38 %');
+ assert.equal(qualityCoverage(127,45).label,'Au-dessus de 20 %');
+ assert.equal(qualityCoverage(100001,20000).missing,1);
+ const sale={key:'A',supplier:'MEGA',energy:'Elec',mega_id:'42',entry_id:'one',status_class:'Signé'};
+ const contracts=[sale,{...sale,status_class:'Effectif'},{...sale,key:'B',entry_id:'two',energy:'Gaz'},{...sale,key:'C',entry_id:'three',mega_id:'43',status_class:'Annulé'}];
+ const index=qualityIndex(contracts);
+ const done=new Set(['SAISIE:one','MEGA:42:PENDING:ELEC','A','C'].map(sale_reference=>index.resolve({sale_reference})?.key));
+ const eligible=qualityPopulation(contracts);
+ assert.equal(eligible.length,2);
+ assert.equal(eligible.filter(s=>done.has(s.key)).length,1);
+ console.log('PASS Qualité · seuil de 20 %, éligibilité et dédoublonnage des ventes');
+}
+{
+ const {AcdRequestForm}=compile('src/components/acd-request-form.tsx');
+ const form=renderToStaticMarkup(React.createElement(AcdRequestForm,{openImmediately:true,prospect:{meters:[],siret:'012 345 678 90123'}}));
+ for(const html of [draft,form]){
+  const field=html.match(/<input[^>]*name="siret"[^>]*>/)?.[0]||'';
+  assert.match(field,/required/);assert.match(field,/pattern="\[0-9\]\{14\}"/);
+ }
+ assert.match(form,/value="012345678"/);
+ const acd={id:'req',status:'a_traiter',siret:'01234567890123',siren:'012345678',raison_sociale:'Test',signatory_last_name:'Test',signatory_first_name:'Lou',signatory_email:'test@example.test',signatory_phone:'0102030405'};
+ const tables={prospects:{id:'person',assigned_to:'owner',siren:'123456789'},acd_requests:acd,acd_request_meters:[{identifier:'01234567891234',energy_type:'electricite'}]};
+ const db={from(name){const filters={};return {
+  select(){return this},eq(k,v){filters[k]=v;return this},is(){return this},order(){return name==='acd_request_meters'?{data:tables[name]}:this},limit(){return this},
+  maybeSingle(){
+   if(name==='acd_requests'){assert.equal(filters.prospect_id,'person');if(filters.id!==acd.id)return {data:null}}
+   return {data:tables[name]};
+  }
+ }}};
+ const deps={'@/lib/acd-identity':compile('src/lib/acd-identity.ts'),'@/lib/permissions':permissions,'@/lib/auth':{requireProfile:async()=>({id:'owner',permissions:['adv'],is_active:true})},'@/lib/supabase/server':{createClient:async()=>db}};
+ const {POST}=compile('src/app/api/acd/[id]/demander/route.ts',deps);
+ const ctx={params:Promise.resolve({id:'person'})};
+ for(const siret of [undefined,'','012345678','123456789012345','0123456789A123','99999999901234']){
+  const result=await POST({json:async()=>({siret})},ctx);
+  assert.equal(result.status,400);assert.match((await result.json()).error,/SIRET/);
+ }
+ const {GET}=compile('src/app/api/acd/[id]/route.ts',deps);
+ const pdf=()=>GET(new Request('https://example.test/api/acd/person?demande=req'),ctx);
+ const file=await pdf();
+ assert.equal(file.status,200);
+ assert.match(Buffer.from(await file.arrayBuffer()).toString('latin1'),/SIRET 01234567890123/);
+ acd.status='annulee';assert.equal((await pdf()).status,400);
+ acd.status='a_traiter';acd.siret=acd.siren;assert.equal((await pdf()).status,400);
+ console.log('PASS ACD · SIRET obligatoire, demande précise et PDF');
+}
+{
+ const {AdvDesk}=compile('src/components/atlas/adv-desk.tsx',{...mocks,'@/components/acd-request-status':{AcdRequestStatus:()=>null}});
+ const rows=[{id:'ac1',lead:'prospect',name:'Entreprise test',stage:'ACD demandée',step:1,request:'a_traiter',identifier:'12345678901234',owner:'Lou',url:'/admin/acd?fiche=ac1'}];
+ const html=renderToStaticMarkup(React.createElement(AdvDesk,{rows,meters:[],vue:'acd',query:'',today:'2026-12-01'}));
+ assert.match(html,/<button[^>]*data-adv-row[^>]*aria-pressed="true"/);
+ assert.match(html,/12345678901234/);
+ assert.doesNotMatch(html,/\bad(Item|Desk|Top|Info|Scroll)\b/);
+ console.log('PASS ADV · demande sélectionnée et contenu de la file');
+}

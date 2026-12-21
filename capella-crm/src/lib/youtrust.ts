@@ -1,4 +1,5 @@
 import "server-only";
+import {acdIdentity} from "@/lib/acd-identity";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -105,16 +106,17 @@ export async function envoyerAcdYoutrustSiNecessaire(prospectId: string): Promis
     return { ok: true, skipped: true, message: "ACD déjà envoyée." };
   }
 
-  const email = String(prospect.mail ?? "").trim();
-  const telephone = String(prospect.tel_mobile ?? prospect.tel_fixe ?? "").trim();
-  const societe = String(prospect.raison_sociale ?? "").trim();
-  const numeroSociete = String(prospect.siren ?? "").trim();
-  const firstName = String(prospect.prenom ?? "Client").trim();
-  const lastName = String(prospect.nom ?? societe ?? "Capella").trim();
+  const acd=await acdIdentity(admin,prospectId);
+  if(!acd)return {ok:false,message:'SIRET obligatoire. Complétez la demande d’ACD avec 14 chiffres.'};
+  const email = acd.signatory_email.trim();
+  const telephone = acd.signatory_phone.trim();
+  const societe = acd.raison_sociale.trim();
+  const numeroSociete = acd.siret;
+  const firstName = acd.signatory_first_name.trim();
+  const lastName = acd.signatory_last_name.trim();
 
   const manquants = [
     !societe && "raison sociale",
-    !numeroSociete && "SIREN/SIRET",
     !email && "email décisionnaire",
     !telephone && "téléphone",
   ].filter(Boolean);

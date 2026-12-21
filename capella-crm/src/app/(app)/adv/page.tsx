@@ -1,6 +1,5 @@
-import {AdvDesk} from '@/components/atlas/adv-desk';
+import {AdvQueue} from '@/components/atlas/adv-queue';
 import {AdvCommissions} from '@/components/atlas/adv-commissions';
-import {pipelineData,paris,collect} from '@/components/atlas/sales-data';
 import { hasAnyPermission } from '@/lib/permissions';
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,8 +22,7 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  const supabase=await createClient();
  if(filtres.vue==='commissions')return <AdvCommissions/>;
  if(!filtres.statut&&!filtres.commercial&&!filtres.relances&&!['detail','commissions'].includes(filtres.vue||'')){
-  const [rows,meters]=await Promise.all([pipelineData(true),collect(i=>supabase.from('acd_request_meters').select('request_id,energy_type,identifier,contract_expiry,city').order('request_id').order('position').range(i,i+499))]);
-  return <AdvDesk key={filtres.vue||'all'} vue={filtres.vue||''} rows={rows} meters={meters} today={paris()} query={filtres.q||''}/>;
+  return <AdvQueue vue={filtres.vue} query={filtres.q}/>;
  }
  const [{data:affaires,error},{data:profils}]=await Promise.all([
   supabase.from("affaires").select("id, ref, raison_sociale, commercial_id, prospect_id, stage, commission, date_signature, date_relance, date_entree, ko_reason").is("deleted_at",null).order("date_entree",{ascending:false}),
@@ -61,7 +59,7 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  const chip=(key:string,label:string,n:number)=> <Link href={url(key)} className={statut===key?"rounded-full bg-navy-800 px-3 py-1.5 text-xs font-semibold text-white":"rounded-full border border-navy-200 bg-white px-3 py-1.5 text-xs font-semibold text-navy-700"}>{label} <span className="ml-1 opacity-70">{n}</span></Link>;
 
  return <main className="w-full px-6 py-8">
-  <header className="mb-5"><h1 className="font-display text-2xl font-bold text-navy-800">ADV</h1></header>
+  <header className="mb-5"><h1 className="font-display text-2xl font-bold text-navy-800">ADV · Affaires</h1><div className="mt-2 flex gap-4 text-sm font-semibold underline"><Link href="/adv">File de traitement</Link><Link href="/admin/acd">Demandes ACD</Link></div></header>
 
   <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
    <div className="rounded-xl border border-navy-100 bg-white p-4"><div className="text-xs text-grey-brand">À traiter</div><div className="mt-1 text-2xl font-bold text-navy-800">{aTraiter.length}</div></div>

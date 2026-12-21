@@ -1,5 +1,6 @@
 import {QualityDesk} from '@/components/atlas/quality-desk';
-import {isQualityEligibleSale,qualitySaleAgent} from '@/lib/quality';
+import {paris} from '@/components/atlas/sales-data';
+import {qualityPopulation,qualityStage,qualitySaleAgent} from '@/lib/quality';
 import { hasPermission, hasAnyPermission } from '@/lib/permissions';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -26,7 +27,7 @@ function parisBoundary(day:string,end=false){
 export default async function QualityPage({searchParams}:{searchParams:Promise<{vue?:string;status?:string;from?:string;to?:string;activity?:string;agent?:string;centre?:string;sale?:string;controller?:string;page?:string}>}){
  const profile=await requireProfile();if(!hasAnyPermission(profile,['administration','qualite']))redirect('/?motif=acces-refuse');
  const params=await searchParams;const db=await createClient();const rows:QualityListReview[]=[];
- for(let offset=0;;offset+=1000){let query=db.from('quality_reviews').select('id,controller_id,controller_name,reviewed_at,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent,status').order('reviewed_at',{ascending:false}).range(offset,offset+999);
+ for(let offset=0;;offset+=1000){let query=db.from('quality_reviews').select('id,controller_id,controller_name,reviewed_at,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent,status').order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
   if(statuses.includes(params.status as QualityStatus))query=query.eq('status',params.status as QualityStatus);
   if(params.from&&parisBoundary(params.from))query=query.gte('reviewed_at',parisBoundary(params.from)!);if(params.to&&parisBoundary(params.to,true))query=query.lte('reviewed_at',parisBoundary(params.to,true)!);
   if(params.activity)query=query.ilike('activity_name',`%${params.activity}%`);if(params.agent)query=query.ilike('agent_name',`%${params.agent}%`);if(params.centre)query=query.eq('agent_centre',params.centre);if(params.sale)query=query.ilike('sale_reference',`%${params.sale}%`);
@@ -42,9 +43,9 @@ export default async function QualityPage({searchParams}:{searchParams:Promise<{
  const aggregates=aggregateQualityScores(rows);const averageReview=rows.length?rows.reduce((sum,r)=>sum+Number(r.score_percent),0)/rows.length:null;
  if(!Object.keys(params).length||params.vue==='coaching'||params.vue==='reviews'&&!params.page){
   const reviewed=new Set(rows.map(r=>r.sale_reference));
-  const eligible=contracts.filter(c=>c.supplier==='MEGA'&&['Elec','Gaz'].includes(c.energy)&&isQualityEligibleSale(c.status_class));
-  return <QualityDesk score={aggregates.averageSaleScore} count={aggregates.saleCount} view={params.vue||'file'}
-    sales={eligible.map(c=>({id:c.key,name:c.client,agent:qualitySaleAgent(c.agent),centre:c.centre,stage:c.status_class,ref:c.reference||c.ean||c.mega_id,energy:c.energy,done:reviewed.has(c.key)}))}
+  const eligible=qualityPopulation(contracts);
+  return <QualityDesk currentMonth={paris().slice(0,7)} score={aggregates.averageSaleScore} count={aggregates.saleCount} view={params.vue||'file'}
+    sales={eligible.map(c=>({id:c.key,name:c.client,agent:qualitySaleAgent(c.agent),centre:c.centre,stage:qualityStage(c.status_class),month:c.registered_date?.slice(0,7)||'',ref:c.reference||c.ean||c.mega_id,energy:c.energy,done:reviewed.has(c.key)}))}
     reviews={rows.map(r=>({id:r.id,agent:r.agent_name,centre:r.agent_centre||'',name:index.resolve(r)?.client||r.sale_reference,score:Number(r.score_percent),date:r.reviewed_at}))}/>;
  }
  const grave=rows.filter(r=>r.status==='Non conforme — faute grave').length;
