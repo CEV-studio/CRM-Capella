@@ -99,3 +99,32 @@
  .goalTrack:after{content:'';position:absolute;left:20%;top:-3px;height:13px;border-left:2px solid #142b4c}
  @media(max-width:850px){.qualityGoals{grid-template-columns:1fr;gap:10px}.qualityGoal p{font-size:12px}}
 }
+
+@scope (.atlas) to (.native,.mount > :not(.wrap)) {
+ .pricingBoard{min-width:0}
+ .pricingTools .queueFilters{max-width:620px;margin:0}
+ .pricingTools .prospectTabs{gap:20px;overflow:auto;margin:12px 0 0}
+ .pricingTools .prospectTabs button{flex:none}
+ .pricingLine{display:grid;grid-template-columns:1.15fr .97fr .86fr 1.16fr;gap:14px;align-items:start;padding:19px 4px;border-bottom:1px solid var(--line);font-size:13px;line-height:1.5}
+ .pricingLine>div{min-width:0;overflow-wrap:anywhere}
+ .pricingLine sub,.pricingLine p,.quoteBrief p{margin:4px 0;color:var(--muted);font-size:12px}
+ .pricingLine summary{cursor:pointer;font-size:12px;color:var(--accent);margin-top:7px}
+ .pricingLine .textLink{text-align:left;white-space:normal;height:auto}
+ .pricingLine .pill{margin-top:6px}
+ .pricingCaption{display:none}
+ .pricingLabels{padding-block:11px;color:var(--muted);font-size:12px}
+ .sharedNotice{background:#e2f9ef;color:#075441;border-radius:12px;padding:14px;margin-bottom:16px}
+ .quoteBrief{margin-block:14px;padding:12px 15px;border-radius:10px;background:#f4f7fc;overflow-wrap:anywhere}
+ .comparisonUpload{display:flex;flex-wrap:wrap;gap:9px;min-width:0;align-items:center}
+ .comparisonUpload>span{display:block;width:100%;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+ .comparisonUpload input[hidden]{display:none}
+ :scope .comparisonUpload button.primary,:scope .comparisonUpload button.secondary{padding:10px 12px;min-height:36px;height:auto;white-space:normal;font-size:13px;max-width:100%}
+ .comparisonUpload .textLink{font-size:12px}
+ @media(max-width:1100px){
+  .pricingLine{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .pricingLabels{display:none}
+  .pricingLine>div:first-child,.pricingLine>.comparisonUpload{grid-column:span 2}
+  .pricingCaption{display:block;color:var(--muted);font-size:11px}
+ }
+ @media(max-width:640px){.pricingTools .prospectTabs{gap:13px}.pricingTools .prospectTabs button{font-size:12px}.queueTitle{flex-wrap:wrap;gap:10px}}
+}

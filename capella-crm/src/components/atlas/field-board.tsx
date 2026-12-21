@@ -12,7 +12,7 @@ export function FieldBoard({vue,rows,amount}:{vue:string;rows:Deal[];amount:numb
  return <main className="wrap">
   <div className="title row between"><div><h1>{labels[vue]}</h1><p>{vue==='commissions'?money(amount)+' projetés sur les contrats signés du terrain':visible.length+' dossiers Terrain'}</p></div><SearchBox value={q} set={setQ} hint="Entreprise, contact, référence…"/></div>
   <div className="panel table">{vue==='portefeuille'&&<div className="prospectTabs">{['Signés','En cours','Clôturés'].map((l,i)=><button key={l} className={tab===i?'selected':''} onClick={()=>setTab(i)}>{l} <small>{sets[i].length}</small></button>)}</div>}
-   {visible.length?visible.map(d=><Jump to={d.url} key={d.id} css="event"><Art name="mark" id={d.id}/><span>{d.name}<sub>{[d.city,d.next].filter(Boolean).join(' · ')}</sub></span><span className="end"><b className="pill blue">{d.stage}</b><sub>{dateFR(d.signed||d.date)}</sub></span></Jump>):<Empty>Aucun dossier dans cette sélection.</Empty>}
+   {visible.length?visible.map(d=><Jump to={d.url} key={d.id} css="event"><Art name="mark" id={d.id}/><span>{d.name}<sub>{[d.city,d.next].filter(Boolean).join(' · ')}</sub></span><span className="end"><b className="pill blue">{d.stage}</b>{d.pdf&&<sub>Comparatif PDF disponible</sub>}<sub>{dateFR(d.signed||d.date)}</sub></span></Jump>):<Empty>Aucun dossier dans cette sélection.</Empty>}
   </div>
  </main>
 }
