@@ -1,5 +1,5 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, publicEncrypt, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createPublicKey, createCipheriv, createDecipheriv, publicEncrypt, randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { createClient } from "@/lib/supabase/server";
 import { harveyProduction } from "./preview";
@@ -25,6 +25,21 @@ export function envelope(publicKey: string, ticket: string, content: string) {
   };
 }
 
+// Ce signal est indicatif. Il ne contient ni ticket ni information métier.
+// Seul le relais authentifié peut récupérer une requête chiffrée.
+async function wake(key:string) {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/,"");
+  const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !apikey) return;
+  const der = createPublicKey(key).export({type:"spki",format:"der"});
+  const topic = createHash("sha256").update("wake-v1:").update(der).digest("hex");
+  await fetch(base+"/realtime/v1/api/broadcast",{
+    method:"POST", signal:AbortSignal.timeout(1500), redirect:"error", cache:"no-store",
+    headers:{apikey, "Content-Type":"application/json"},
+    body:JSON.stringify({messages:[{topic,event:"wake",payload:{},private:false}]}),
+  });
+}
+
 export async function askHermes(evidence: Evidence): Promise<string | null> {
   if (!harveyProduction()) return null;
   const content = encodeRequest(evidence);
@@ -47,6 +62,7 @@ export async function askHermes(evidence: Evidence): Promise<string | null> {
     if (retry>=8) return null;
     await wait(1050,undefined,{signal:deadline});
   }
+  void wake(info.key).catch(()=>undefined);
   while (!deadline.aborted) {
     await wait(800, undefined, { signal: deadline });
     const data = await exchange("result", id);

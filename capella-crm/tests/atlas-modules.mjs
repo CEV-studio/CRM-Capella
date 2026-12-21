@@ -113,7 +113,7 @@ for(const keys of samples){
  profile=profileOf(...keys);
  for(const [path,method] of routes){
   if(path==='/connexion')continue;
-  const authorized=keys===admin||common.includes(path)||keys.some(k=>permits(k,path));
+  const authorized=path!=='/api/harvey/veille' && (keys===admin||common.includes(path)||keys.some(k=>permits(k,path)));
   const label=keys.join('+')+' '+method+' '+path;
   assert.equal(canAccessPath(profile,path,method),authorized,label);
   const response=await proxy(new NextRequest('https://example.test'+path,{method}));
@@ -132,7 +132,7 @@ assert.match(render('/belgique',['belgique_centre']),/Encoder une vente/);
 assert.match(render('/admin/reservoir',admin),/Fiches attribuées/);
 const keys=permissions.PERMISSIONS.map(p=>p.key);
 const matrix=routes.filter(([path])=>path!=='/connexion').map(([path,method])=>({
- path,method,bits:keys.reduce((bits,k,i)=>bits|((k==='administration'||permits(k,path))?1<<i:0),0)
+ path,method,bits:path==='/api/harvey/veille'?0:keys.reduce((bits,k,i)=>bits|((k==='administration'||permits(k,path))?1<<i:0),0)
 }));
 for(let mask=0;mask<2**keys.length;mask++){
  const account=profileOf(...keys.filter((k,i)=>mask&(1<<i)));

@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { answer, draftFrom, message } from "./answer";
 import { belgium, fold, guard, restricted } from "./filters.mjs";
 import { asksForHelp, search, tokens, verifiedRules, type Document, type Passage } from "./search";
@@ -30,7 +30,7 @@ type Title = [number,string,number];
 type Page = [number,number,number,string];
 export type Evidence = {
   v: 2; question: string; tours: number; catalogue: Title[]; passages: Page[];
-  suite?: number;
+  suite?: number; stamp?: string;
 };
 const bytes = (s:string) => new TextEncoder().encode(s).length;
 const integer = (n: unknown) => Number.isSafeInteger(n) && Number(n) > 0;
@@ -38,16 +38,17 @@ const safe = (s:unknown, max:number) => typeof s === "string" && s.trim().length
   s.length <= max && !confidential(s);
 
 export function encodeRequest(input: Evidence) {
-  const {v, question, tours, catalogue, passages, suite} = input;
+  const {v, question, tours, catalogue, passages, suite, stamp} = input;
   if (v !== 2 || !safe(question,560) || guard(question) ||
       !Number.isInteger(tours) || tours < 0 || tours > 3 ||
+      (stamp !== undefined && (!/^[a-f0-9]{64}$/.test(stamp) || tours!==3 || suite || passages?.length)) ||
       (suite !== undefined && !integer(suite)) ||
       !Array.isArray(catalogue) || !Array.isArray(passages) ||
       (!catalogue.length && !passages.length) ||
       !catalogue.every(r => Array.isArray(r) && r.length === 3 && integer(r[0]) && safe(r[1],120) && integer(r[2])) ||
       !passages.every(r => Array.isArray(r) && r.length === 4 && integer(r[0]) && integer(r[1]) &&
         integer(r[2]) && r[1] <= r[2] && safe(r[3],680))) return;
-  const raw = JSON.stringify({v,question,tours,catalogue,passages,suite});
+  const raw = JSON.stringify({v,question,tours,catalogue,passages,suite,stamp});
   if (bytes(raw) <= 2900) return raw;
 }
 
@@ -267,22 +268,61 @@ function recentReadings(snapshot:Document[], actor:string, question:string) {
   };
 }
 
+
+export function canRemember(question:string) {
+  return safe(question,560) && !guard(question);
+}
+
+function refersBack(s:string) {
+  const q = fold(s).replace(/^brouillon de mail\s*—\s*/,"");
+  return /^(?:et\b|pourquoi\s*\??$|maintenant\b|plus (?:court|simple|clair)|simplifie|reformule|developpe|continue|precise|detaille|donne[- ]moi un exemple|un exemple|il (?:me |a |veut)|elle (?:me |a |veut))|\b(?:plus simplement|plus simple|plus court|autrement|ce (?:cas|client|prospect|sujet|point|mail)|cet exemple|cette (?:situation|objection|notion|relance)|le meme|la meme|explique[- ](?:lui|le)|repondre a ca|a ce sujet|la dessus|avec un exemple)\b/.test(q);
+}
+
+// Seules les questions du fil courant peuvent lever une ambiguïté.
+// Ni la réponse précédente ni les indications de l'utilisateur ne font preuve.
+function followUp(input:Question) {
+  const current = compact(input.question);
+  if (!input.history.length || !(refersBack(current) || /\b(?:19|20)\d{2}\b/.test(current) &&
+      search([],input).query !== search([],{question:current,history:[]}).query)) return current;
+  const previous:string[] = [];
+  for (const turn of input.history.slice(-3).reverse()) {
+    if (turn.role!=="user" || !canRemember(turn.text)) return current;
+    const topic = compact(turn.text);
+    previous.unshift(topic);
+    if (!refersBack(topic)) break;
+  }
+  const combined = current + " (Contexte des questions précédentes — " + previous.join(" / ") + ")";
+  return safe(combined,540) && !guard(combined) ? combined : current;
+}
+
+function pack(cards:Card[]) {
+  const pages = cards.map(({source,pages}) => [source.titre,pages] as const);
+  return { pages, stamp:createHash("sha256").update(JSON.stringify(pages)).digest("hex") };
+}
+
+export function studyCards(docs:Document[]) {
+  return pack(library(docs,{question:"",history:[]}));
+}
+
 export async function groundedAnswer(documents:Document[], input:Question, ask:Ask, actor?:string):Promise<Reply> {
   const docs = documents.filter(d => d.origin === "notion" && /^Notion(?: ·|$)/.test(d.source));
   if (input.record || guard(input.question)) return message("Reformule sans fiche ni donnée confidentielle.");
   if (asksForHelp(input.question)) return answer(docs,input);
   if (!safe(input.question,560)) return message("Pose une question courte, sans nom, coordonnées, identifiant ni lien externe.");
-  const {rules,period} = search([],input);
+  const question = followUp(input);
+  const contextual = {question,history:[]};
+  const {rules,period} = search([],contextual);
   if (rules.gas && !period) return message("À quelle date débute la période d’abonnement au gaz concernée ?");
-  const mail = wantsMail(input.question);
-  const cards=library(docs,input,mail);
+  const mail = wantsMail(question);
+  const cards=library(docs,contextual,mail);
   if (!cards.length) return mail ? message("Je n’ai trouvé aucun modèle validé pour préparer ce mail.") : missing();
   const shown=new Set<number>();
   const visited=new Set<string>();
-  const question = compact(input.question);
   const prompt = mail && !/^brouillon de mail/i.test(question) ? "Brouillon de mail — " + question : question;
   if (prompt.length > 560) return message("Raccourcis ta question pour que je puisse la transmettre.");
   const start = listing(cards,prompt,1,3);
+  if (!mail && !rules.gas && !rules.trv && !start.suite && bytes(JSON.stringify(start))<=2820)
+    start.stamp = pack(cards).stamp;
   // Seul Harvey choisit les lectures. Réouvrir ses passages pour une question
   // identique, hors mails et suivis. Il reste libre de chercher plus loin.
   const recent = actor && !mail && !input.history.length
@@ -303,12 +343,19 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
       const raw=await ask(packet);
       if (!raw) return fallback();
       const action=JSON.parse(raw);
+      if (action?.lecture !== undefined) {
+        // Reconstituer les pages localement avant tout contrôle des preuves.
+        if (!packet.stamp || !action.citations || !Array.isArray(action.lecture)) return fallback();
+        const opened = read(cards,packet,{lire:action.lecture},shown,visited);
+        if (!opened || JSON.stringify(opened.passages.map(([id,n])=>[id,n]))!==JSON.stringify(action.lecture)) return fallback();
+        packet = opened;
+      }
       if (reused && (action?.absent===true || action?.relecture===true)) {
         recent?.forget();
         reused = false;
         shown.clear();
         visited.clear();
-        packet = {...start,tours:1};
+        packet = {...start,tours:1,stamp:undefined};
         continue;
       }
       reused = false;

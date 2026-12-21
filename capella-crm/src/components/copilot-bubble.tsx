@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, BookOpen, Check, Copy, Mail, MessageCircleMore, RotateCcw, X } from "lucide-react";
 import { CapellaStar } from "@/components/brand";
-import type { Reply, Turn } from "@/lib/harvey/types";
+import { conversationLifetime, type Reply, type Turn } from "@/lib/harvey/types";
 
 const storageKey = "harvey.open";
-type Exchange = { question: string; reply: Reply };
+type Exchange = { at: number; question: string; reply: Reply };
 
 function Draft({ draft }: { draft: NonNullable<Reply["draft"]> }) {
   const [status, setStatus] = useState("Copier le brouillon");
@@ -51,6 +51,29 @@ export function CopilotBubble() {
   const feed = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const preparedAt = useRef(0);
+  const [expires, setExpires] = useState(0);
+
+  useEffect(() => {
+    if (!expires) return;
+    const expire = () => {
+      if (Date.now() < expires) return;
+      request.current?.abort();
+      request.current = null;
+      setEntries([]);
+      setPending("");
+      setQuestion("");
+      setMail(false);
+      setExpires(0);
+    };
+    const timer = window.setTimeout(expire, Math.max(0,expires - Date.now()));
+    document.addEventListener("visibilitychange",expire);
+    window.addEventListener("pageshow",expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange",expire);
+      window.removeEventListener("pageshow",expire);
+    };
+  },[expires]);
 
   useEffect(() => {
     const restore = requestAnimationFrame(() => {
@@ -85,6 +108,7 @@ export function CopilotBubble() {
   }
 
   function reset() {
+    setExpires(0);
     request.current?.abort();
     request.current = null;
     setEntries([]);
@@ -97,11 +121,16 @@ export function CopilotBubble() {
   async function submit() {
     if (!question.trim() || request.current) return;
     const prompt = (mail ? "Brouillon de mail — " : "") + question.trim();
-    // La précision d'une période de TVA se résout localement sur le serveur.
-    // Ne jamais sérialiser de fiche, d'identifiant ni de réponse d'Harvey.
-    const previous = entries.at(-1)?.question;
-    const history: Turn[] = previous && /\b(?:19|20)\d{2}\b/.test(prompt)
-      ? [{role:"user", text:previous}] : [];
+    const at = Date.now();
+    const fresh = !expires || at >= expires;
+    const until = fresh ? at + conversationLifetime : expires;
+    if (fresh) { setEntries([]); setExpires(until); }
+    // Aucune réponse, aucun brouillon ni identifiant dans le contexte.
+    const history: Turn[] = [];
+    if (!fresh) for (const entry of entries.slice(-3).reverse()) {
+      if (!entry.reply.remember) break;
+      history.unshift({ role:"user", text:entry.question, at:entry.at });
+    }
     const controller = new AbortController();
     request.current = controller;
     setQuestion("");
@@ -120,7 +149,8 @@ export function CopilotBubble() {
     }
     if (controller.signal.aborted) return;
     request.current = null;
-    setEntries(previous => [...previous, { question: prompt, reply }]);
+    if (Date.now() >= until) { reset(); return; }
+    setEntries(previous => [...previous.slice(-5), { at, question: prompt, reply }]);
     setPending("");
   }
 
@@ -144,6 +174,7 @@ export function CopilotBubble() {
       {!entries.length && !pending && <div className="space-y-3 pt-3">
         <h3 className="text-lg font-semibold">Sur quoi veux-tu avancer ?</h3>
         <p className="text-navy-600">Je peux t’expliquer une notion, t’aider à répondre à un client ou préparer un mail. Décris le cas sans nom ni coordonnées.</p>
+        <p className="text-xs text-navy-600">Je garde le fil dans cet onglet pendant 24 h maximum. Tu peux l’effacer à tout moment.</p>
         {[[false, "Poser une question métier"], [true, "Préparer un brouillon de mail"]].map(([value, label]) =>
           <button key={String(label)} type="button" aria-pressed={mail === value}
             className="flex w-full items-center gap-3 rounded-xl border border-navy-200 bg-white px-3.5 py-3 text-left font-medium hover:border-star-500 aria-pressed:border-star-600 aria-pressed:bg-star-50 aria-pressed:text-star-900"
@@ -151,7 +182,7 @@ export function CopilotBubble() {
             {value ? <Mail size={18}/> : <BookOpen size={18}/>} {label}
           </button>)}
       </div>}
-      {entries.map((entry, i) => <ExchangeView key={i} entry={entry}/>)}
+      {entries.map((entry) => <ExchangeView key={entry.at} entry={entry}/>)}
       {entries.length > 0 && !pending && !question && <button type="button"
         className="text-xs font-semibold text-star-800 hover:underline"
         onClick={() => {
