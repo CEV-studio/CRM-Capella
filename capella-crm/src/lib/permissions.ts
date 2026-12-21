@@ -47,7 +47,11 @@ export function homePath(profile:PermissionProfile):string{
  return '/notifications';
 }
 /** Route checks are additive. Row ownership and operation checks remain in SQL. */
+export function canUseHarvey(profile: PermissionProfile & { must_change_password?: boolean }): boolean {
+ return profile.is_active === true && !profile.must_change_password && hasAnyPermission(profile, ['administration','crm']);
+}
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
+ if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(profile.is_active===false)return false;
  path=path.split('?')[0].replace(/\/+$/,'')||'/';
  if(hasPermission(profile,'administration'))return true;

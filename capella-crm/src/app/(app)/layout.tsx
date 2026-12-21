@@ -1,3 +1,5 @@
+import { hasHarveyAccess } from "@/lib/harvey/access";
+import { CopilotBubble } from "@/components/copilot-bubble";
 import {recoverAcdNotifications} from '@/lib/partners/notifications';
 import {AtlasRuntime} from '@/components/atlas/runtime';
 import { hasPermission } from '@/lib/permissions';
@@ -25,5 +27,5 @@ export default async function AppLayout({
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;
-  return <><AtlasRuntime/><AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame></>;
+  return <><AtlasRuntime/><AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame>{await hasHarveyAccess(profile) && <CopilotBubble key={profile.id} />}</>;
 }
