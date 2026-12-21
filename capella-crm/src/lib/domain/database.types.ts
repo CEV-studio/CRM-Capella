@@ -173,6 +173,7 @@ export interface Database {
       acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
       prospect_contacts:Table<{id:string;prospect_id:string;nom:string;prenom:string;telephone:string|null;email:string|null;fonction:string|null;is_primary:boolean;created_at:string;updated_at:string}>;
       prospect_notes:Table<ProspectNoteRow>;
+      terrain_opportunities:Table<{prospect_id:string;owner_id:string;created_at:string},never,never>;
       field_visits:Table<{id:string;prospect_id:string;author_id:string;visited_on:string;outcome:string;note:string;created_at:string}>;
       prospects:Table<Prospect,ProspectInsert,ProspectUpdate>;
       entreprises:Table<Entreprise>;
@@ -202,7 +203,7 @@ export interface Database {
       calendar_accounts:Table<CalendarAccount,CalendarAccountInsert>;
       calendar_events:Table<CalendarEvent,CalendarEventInsert>;
     };
-    Views:Record<never,never>;
+    Views:{terrain_origins:{Row:{author_id:string;prospect_id:string};Relationships:[]}};
     Functions:{
       ovh_mail_matches:{Args:{p_addresses:string[]};Returns:{address:string;target:string}[]};
       ovh_connection_allowed:{Args:{p_profile:string};Returns:boolean};
@@ -237,6 +238,7 @@ export interface Database {
       crm_prospect_summary:{Args:Record<never,never>;Returns:ProspectSummary};
       atlas_reservoir_powers:{Args:Record<never,never>;Returns:Array<{puissance:string|null;total:number}>};
       crm_reservoir_counts:{Args:Record<never,never>;Returns:Array<{source_id:string|null;total:number}>};
+      terrain_submit:{Args:{p_id:string;p_data:Record<string,unknown>};Returns:string};
       partner_command:{Args:{p_action:string;p_id:string;p_data?:Record<string,unknown>};Returns:string};
       transfer_prospect_to_quote:{Args:{p_prospect_id:string};Returns:string};
       is_admin:{ Args:Record<never,never>; Returns:boolean };

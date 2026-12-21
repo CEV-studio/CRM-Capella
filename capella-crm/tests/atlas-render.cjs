@@ -14,7 +14,7 @@ const deal={...lead,commission:1000,commercial_id:id,apporteur_id:second,prospec
 const ledger={affaires:[deal,{...deal,id:second,raison_sociale:'Beta démo',ref:'CE2',commission:300,prospect_id:null,apporteur_id:null,stage:'Demande de cotation',date_signature:null}],profils:[profile],apporteurs:[{id:second,name:'Régie exemple',payment_status:'En attente',commission_rate:0.2}]};
 const emptyCounts={toutes:0,retard:0,zeroDouze:0,douzeDixHuit:0,plusTard:0};
 const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'12345678901234',acd_status:'archivee',prospect_id:second,created_at:now,updated_at:now,details:{},meters:[],documents:[]};
-const tables={profiles:[profile],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
+const tables={profiles:[profile],terrain_origins:[{prospect_id:id,author_id:id}],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
 rpcs.atlas_pipeline={requests:tables.acd_requests,affaires:ledger.affaires,leads:[lead],files:[],appointments:[],sleeping:[]};
 rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
@@ -25,7 +25,7 @@ const api=createServer(async (req,res)=>{
  let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
  if(k==='affaires'&&v.get('id')==='eq.'+id)data=[deal];
  if(k==='prospects'&&v.get('stage')==='eq.DDF trop éloignée')data=[];
- if(k==='field_visits'&&!['administration','terrain'].some(v=>profile.permissions.includes(v)))data=[];
+ if(['field_visits','terrain_origins','terrain_opportunities'].includes(k)&&!['administration','terrain'].some(v=>profile.permissions.includes(v)))data=[];
  if(Array.isArray(data)){
   const start=+v.get('offset')||0,limit=+(v.get('limit')||1000);
   res.setHeader('content-range','0-'+(data.length-1)+'/'+data.length);
@@ -178,6 +178,9 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/belgique?tab=agents",
   "/prospection/terrain?vue=visites",
   "/prospection/terrain?vue=lot",
+  "/prospection/terrain?vue=opportunites",
+  "/prospection/terrain?vue=opportunite",
+  "/prospection/terrain?vue=affaire&retour=opportunites&id=[id]",
   "/prospection/terrain?vue=acd",
   "/prospection/terrain?vue=cotations",
   "/prospection/terrain?vue=contrats",
@@ -217,6 +220,8 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    [['comptabilite'],'/commissions'],[['comptabilite'],'/comptabilite/belgique'],
    [['adv'],'/adv'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
    [['crm','equipe'],'/pilotage'],[['terrain'],'/prospection/terrain?vue=acd'],
+   [['terrain'],'/prospection/terrain?vue=opportunites'],[['terrain'],'/prospection/terrain?vue=opportunite'],
+   [['terrain','apporteur'],'/prospection/terrain?vue=opportunites'],
    [['belgique_encodage'],'/belgique/encoder']
  ]) {
    profile.permissions=keys;

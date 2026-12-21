@@ -9,8 +9,8 @@ export const inputClass='mt-1 w-full rounded-lg border border-navy-200 bg-white 
 const buttonClass='rounded-lg bg-navy-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const emptyMeter=():Meter=>({energy_type:'electricite',identifier:'',contract_expiry:'',address:'',postal_code:'',city:''});
 class CommandRejected extends Error {}
-async function command(action:string,id:string,data:Record<string,unknown>={}){
- const r=await fetch('/api/partenaires/commandes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,id,data})});
+async function command(action:string,id:string,data:Record<string,unknown>={},terrain=false){
+ const r=await fetch(terrain?'/api/terrain/opportunites':'/api/partenaires/commandes',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,id,data})});
  const result=await r.json();if(r.status===400)throw new CommandRejected(result.error||'Demande refusée.');if(!r.ok)throw new Error('Transmission non confirmée. Vérifiez le suivi ACD avant de réessayer.');return result;
 }
 function Feedback({text}:{text:string}){return text?<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-navy-900">{text}</p>:null;}
@@ -77,7 +77,7 @@ const contactFields=[
  ['signatory_phone','Téléphone'],['signatory_role','Fonction du signataire']
 ];
 
-export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossier?:Dossier;base?:string;invoices?:string[]}){
+export function OpportunityForm({dossier,base='/partenaires',invoices=[],terrain=false}:{dossier?:Dossier;base?:string;invoices?:string[];terrain?:boolean}){
  const router=useRouter();
  const [id]=useState(()=>dossier?.id??crypto.randomUUID());
  const [values,setValues]=useState(()=>opportunityValues(dossier));
@@ -89,7 +89,7 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
  async function search(){
   setLookup(true);setStatus('');
   try{
-   const r=await fetch('/api/partenaires/entreprise?siret='+values.siret);
+   const r=await fetch((terrain?'/api/terrain/opportunites':'/api/partenaires/entreprise')+'?siret='+values.siret);
    const data=await r.json();if(!r.ok)throw new Error(data.error);
    setValues(v=>({...v,...data}));
   }catch(e){setStatus((e as Error).message);}finally{setLookup(false);}
@@ -132,9 +132,9 @@ export function OpportunityForm({dossier,base='/partenaires',invoices=[]}:{dossi
     uploads.push({path,name:file.name});
    }
    submitted=true;
-   const result=await command('submit',id,{...data,invoices:uploads});
+   const result=await command('submit',id,{...data,invoices:uploads},terrain);
    setStatus('Demande transmise à l’ADV.');
-   router.replace(base+'/dossiers/'+id+(result.email?.failed?'?alerte=email':''));
+   router.replace(terrain?'/prospection/terrain?vue=fiche&retour=opportunites&id='+result.id:base+'/dossiers/'+id+(result.email?.failed?'?alerte=email':''));
    router.refresh();
   }catch(e){
    // A missing HTTP response can mean a successful commit. Never remove a

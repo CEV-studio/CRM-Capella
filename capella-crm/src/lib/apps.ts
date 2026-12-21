@@ -75,7 +75,9 @@ export const CRM_APPS: CrmApp[] = [
     href: "/prospection/terrain", icon: MapPin, iconClass: "bg-sky-50 text-sky-700",
     routes: ["/prospection/terrain"],
     nav: [section("Terrain", "/prospection/terrain", MapPin, [
-      {href:"/prospection/terrain",label:"Mes visites",icon:MapPin},
+      {href:"/prospection/terrain",label:"Mon suivi",icon:MapPin},
+      {href:"/prospection/terrain?vue=visites",label:"Mes visites",icon:MapPin},
+      {href:"/prospection/terrain?vue=opportunites",label:"Opportunités",icon:FileCheck2},
       {href:"/prospection/terrain?vue=acd",label:"Suivi ACD",icon:FileCheck2},
     ])],
     needs: (p) => hasAnyPermission(p, ["terrain","administration"]),

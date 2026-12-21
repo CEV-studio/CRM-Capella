@@ -1,3 +1,5 @@
+import {OpportunityForm} from '@/components/partner-forms';
+import {FieldOpportunities} from '@/components/atlas/field-opportunities';
 import {FieldBoard} from '@/components/atlas/field-board';
 import {FieldRecord} from '@/components/atlas/field-record';
 import FicheAffairePage from '../../conversion/[id]/page';
@@ -17,9 +19,17 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  const profile=await requireProfile();
  if(!hasAnyPermission(profile,['administration','terrain']))notFound();
  const {status,vue,id,q,retour,page}=await searchParams;
- const origin=['acd','cotations','contrats','portefeuille','commissions','retours','visites'].find(v=>v===retour);
+ const origin=['opportunites','acd','cotations','contrats','portefeuille','commissions','retours','visites'].find(v=>v===retour);
  const db=await createClient();
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+ if(vue==='opportunite')return <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+  <Link className="text-sm font-semibold text-star-700" href="/prospection/terrain?vue=opportunites">← Opportunités</Link>
+  <h1 className="text-2xl font-bold text-navy-800">Nouvelle opportunité Terrain</h1>
+  <p className="rounded-xl border border-navy-100 bg-white p-4 text-sm">
+   Vous avez déjà saisi une visite ? <Link className="font-semibold text-star-700 underline" href="/prospection/terrain?vue=visites">Retrouvez la fiche dans Mes visites</Link> et demandez l’ACD depuis cette fiche.
+  </p>
+  <OpportunityForm terrain/>
+ </main>;
  if(vue==='mails'&&id)return <TerrainMailPage key={id} id={id} profile={profile} today={today}/>;
  const recent=vue==='lot'||vue==='visites'?await db.from('terrain_mail_items').select('batch_id').eq('owner_id',profile.id).order('created_at',{ascending:false}).limit(1).maybeSingle():null;
  const latest=recent?.data&&<Link className="mt-2 block text-sm font-semibold text-star-700" href={'/prospection/terrain?vue=mails&id='+recent.data.batch_id}>Revoir mon dernier lot d’e-mails →</Link>;
@@ -27,7 +37,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  if(vue==='affaire'&&id){
    const {data:item}=await db.from('affaires').select('prospect_id').eq('commercial_id',profile.id).eq('id',id).is('deleted_at',null).maybeSingle();
    if(!item?.prospect_id)notFound();
-   const {data:proof}=await db.from('field_visits').select('id').eq('author_id',profile.id).eq('prospect_id',item.prospect_id).limit(1).maybeSingle();
+   const {data:proof}=await db.from('terrain_origins').select('prospect_id').eq('author_id',profile.id).eq('prospect_id',item.prospect_id).limit(1).maybeSingle();
    if(!proof)notFound();
    return <FicheAffairePage params={Promise.resolve({id})} searchParams={Promise.resolve({espace:'terrain',retour:origin})}/>;
  }
@@ -36,7 +46,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
   <div className="tourGrid"><section className="panel tBox"><h2>{vue==='lot'?'Adresses collectées':'Nouveau contact'}</h2><div className="native"><VisitForm key={vue} today={today} single={vue==='nouvelle'}/></div></section>
   <section className="panel tBox"><h3>Après la visite</h3><p>Chaque nouveau contact est enregistré dans Mes visites avec son rappel. Les adresses déjà dans vos fiches sont ignorées. Vous pourrez choisir un modèle et vérifier les messages avant de confirmer l’envoi individuel depuis votre boîte OVH.</p>{latest}
    <Link className="textLink" href={'/prospection/terrain?vue='+(vue==='lot'?'nouvelle':'lot')}>{vue==='lot'?'Créer une seule fiche':'Saisir plusieurs adresses'} →</Link></section></div></main>;
- const isBoard=!!vue&&['acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue);
+ const isBoard=!!vue&&['opportunites','acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue);
  const isHome=!vue&&!status;
  const loadPipeline=()=>Promise.all([
    pipelineData(false,true),
@@ -51,6 +61,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  ]);
  const [pipeline,amount]=board??[[],0];
  const deals=pipeline.map(d=>({...d,url:'/prospection/terrain?vue='+(d.request?'fiche&id='+d.lead:'affaire&id='+d.id)+(isBoard?'&retour='+vue:'')}));
+ if(vue==='opportunites')return <FieldOpportunities rows={deals} query={q||''} today={today}/>;
  if(isBoard&&vue)return <FieldBoard key={vue} vue={vue} rows={deals} amount={amount}/>;
  if(!result?.data||result.error)throw new Error('Lecture des visites impossible.');
  const stats=result.data,filtered=stats.items;
@@ -62,7 +73,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  const tabs=['',...stats.statuses];
  if(status&&!tabs.includes(status))tabs.push(status);
  return <main className="mx-auto max-w-6xl space-y-5 px-5 py-8">
-  <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Mon suivi.</p>{latest}</header>
+  <header><h1 className="text-2xl font-bold">Mes visites</h1><p className="mt-1 text-sm text-grey-brand">Les prochaines actions sont reprises dans Mon suivi. Dès la demande d’ACD, retrouvez le dossier dans <Link className="font-semibold text-star-700" href="/prospection/terrain?vue=opportunites">Opportunités</Link>.</p>{latest}</header>
   <section className="grid gap-3 sm:grid-cols-3">
    <KpiTile label="Contacts terrain" value={String(stats.total)}/>
    <KpiTile label="À contacter" value={String(stats.fresh)}/>

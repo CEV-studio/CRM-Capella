@@ -154,6 +154,9 @@ export async function convertirProspect(_prev: ActionResult | null, formData: Fo
   revalidatePath("/adv");
   revalidatePath('/suivi-acd');
   revalidatePath('/prospection/terrain');
-  if(formData.get('espace')==='terrain')redirect('/prospection/terrain?vue=affaire&id='+affaireId);
+  if(formData.get('espace')==='terrain'){
+    const origin=formData.get('retour')==='opportunites'?'opportunites':'cotations';
+    redirect('/prospection/terrain?vue=affaire&retour='+origin+'&id='+affaireId);
+  }
   redirect(`/conversion/${affaireId}`);
 }

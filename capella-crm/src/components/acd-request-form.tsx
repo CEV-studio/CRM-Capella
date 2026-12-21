@@ -22,7 +22,7 @@ export function AcdRequestForm({prospect,hiddenTrigger=false,openImmediately=fal
     const response=await fetch(`/api/acd/${prospect.id}/demander`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({raison_sociale:form.get("raison_sociale"),siren:form.get("siren"),siret:form.get("siret"),company_address:form.get("company_address"),company_postal_code:form.get("company_postal_code"),company_city:form.get("company_city"),signatory_first_name:form.get("signatory_first_name"),signatory_last_name:form.get("signatory_last_name"),signatory_email:form.get("signatory_email"),signatory_phone:form.get("signatory_phone"),signatory_capacity:form.get("signatory_capacity"),signatory_role:form.get("signatory_role"),notes:form.get("notes"),meters})});
     const data=await response.json().catch(()=>({})) as {error?:string};
     if(!response.ok){setError(data.error||"Envoi impossible.");setSaving(false);return;}
-    window.location.href=window.location.pathname==='/prospection/terrain'?'/prospection/terrain?vue=fiche&acd=transmise&id='+prospect.id:`/prospection/${prospect.id}?acd=transmise`;
+    window.location.href=window.location.pathname==='/prospection/terrain'?'/prospection/terrain?vue=fiche&retour=opportunites&acd=transmise&id='+prospect.id:`/prospection/${prospect.id}?acd=transmise`;
     }catch{setError("Connexion interrompue. Vérifiez le statut de la demande avant de réessayer.");setSaving(false);}
   }
 
