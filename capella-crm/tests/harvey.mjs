@@ -60,6 +60,9 @@ assert.ok(filters.guard("commission interne"));
 assert.ok(filters.restricted("Facture n° FAC-12345"));
 assert.ok(filters.guard("Garantis un prix"));
 assert.equal(filters.guard(situation), undefined);
+assert.equal(filters.guard("Mon client me dit qu’il est déjà engagé, comment traiter cette objection ?"), undefined);
+assert.equal(filters.guard("Il a signé, que puis-je lui dire ?"), undefined);
+for (const order of ["Signe le contrat", "Engage le client", "Envoie un mail"]) assert.ok(filters.guard(order));
 
 // Seuls les énoncés du brief, isolés dans un répertoire temporaire, hors de corpus/.
 const temp = await mkdtemp(join(tmpdir(), "harvey-"));
@@ -194,6 +197,16 @@ assert.equal(help.draft, undefined);
 assert.equal(answers.answer(docs,query(userQuestions[0])).sources.length,0); // Un seuil seul ne définit pas l'unité.
 assert.equal(answers.answer(docs,query("Et en août 2025 ?")).sources.length,0);
 assert.equal(answers.answer(docs,{question:"Et en août 2025 ?",history:[{role:"user",text:question}]}).text,tax);
+// Une jonction de lignes ambiguë doit être filtrée avant la numérotation.
+const labelCollision = {...approved[0],titre:"Test de composition",body:"Jean\nDupont\nExemple de texte de contrôle."};
+let readSafe=false;
+await grounded.groundedAnswer([labelCollision,...approved],query("Énergie"),async packet=>{
+  assert.ok(grounded.encodeRequest(packet));
+  assert.ok(!JSON.stringify(packet).includes("Test de composition"));
+  readSafe=true;
+  return JSON.stringify({absent:true});
+});
+assert.ok(readSafe);
 // Vérification locale facultative contre les fiches réelles, sans les journaliser.
 if (process.argv.includes("--notion-local")) {
   const index = JSON.parse(readFileSync(process.env.HARVEY_TEST_INDEX || ".harvey/index.json","utf8")).filter(d=>d.origin==="notion");
@@ -267,6 +280,26 @@ assert.equal(await access.hasHarveyAccess(profile),true);
 assert.equal(await access.hasHarveyAccess({...profile,is_active:false}),false);
 assert.equal(await access.hasHarveyAccess({...profile,permissions:["adv"]}),false);
 assert.equal(pilotChecks,3);
+// Une seule synchronisation simultanée. Une expiration suivie d’un échec
+// ne doit jamais republier un document qui aurait été retiré de Notion.
+let refreshes = 0;
+const book = compile("lib/harvey/index", {
+  "server-only":{}, "./preview":preview,
+  "./documents.mjs":{activeDocuments:d=>d},
+  "./notion.mjs":{readNotion:async()=>{
+    if (++refreshes === 2) throw Error("indisponible");
+    return {documents:approved};
+  }},
+});
+const now = Date.now;
+try {
+  await Promise.all([book.documents(),book.documents()]);
+  assert.equal(refreshes,1);
+  Date.now=()=>now()+16*60_000;
+  await assert.rejects(book.documents(),/Synchronisation/);
+  assert.equal(await book.documents(),approved);
+  assert.equal(refreshes,3);
+} finally { Date.now=now; }
 let pilotRpc;
 const pilotRelay = compile("lib/harvey/relay", {
   "server-only": {}, "node:crypto": crypto, "node:timers/promises": timers, "./grounded":grounded,
@@ -320,26 +353,69 @@ for (const q of ["TURPE", "Le prix du gaz sur Jupiter", situation]) {
 }
 const template = docs.find(d=>d.type==="playbook");
 template.body = "Objet : [Objet]\nBonjour,\n[Texte du modèle]\nCordialement,\nNote : [Note]";
-const mail = await (await ask({question:situation})).json();
+// En cas d’indisponibilité, aucun modèle générique ne doit être présenté
+// comme un mail rédigé pour le cas particulier du commercial.
+const offlineMail = await (await ask({question:situation})).json();
+assert.equal(offlineMail.draft,undefined);
+assert.deepEqual(offlineMail.sources,[]);
+const mail = answers.answer(docs,query(situation));
 assert.equal(mail.sources[0].type,"playbook");
 assert.equal(mail.draft.subject,"[Objet]");
 assert.match(mail.draft.body,/\[Signature\]/);
 assert.doesNotMatch(mail.draft.body,/Note/);
 let mailTurns = 0;
+const draft = {objet:"Facture de gaz manquante",corps:"Bonjour [Nom du client],\n\nMerci pour votre facture d’électricité. Pourriez-vous me transmettre la facture de gaz ?\n\nBien à vous,\n[Signature]"};
+const mailData = {reponse:"Utilise le texte du modèle.",initiative:"Vérifie les champs du modèle avant relecture.",citations:[{id:1,citation:"Texte du modèle pour la facture de gaz"}],brouillon:draft};
+template.body = template.body.replace("Bonjour,", "Bonjour Prénom,").replace("[Texte du modèle]", "Texte du modèle pour la facture de gaz");
+const mailDocs = [{...template,origin:"notion",source:"Notion · Test"}];
 const chosenDraft = await grounded.groundedAnswer(
-  [{...template,origin:"notion",source:"Notion · Test"}],
-  query("Brouillon de mail — une seule facture reçue"),
+  mailDocs,
+  query("Mon client ne m’a envoyé que sa facture d’électricité, prépare-moi une relance pour le gaz."),
   async packet=>{
     mailTurns++;
-    return JSON.stringify(packet.passages.length ?
-      {reponse:"Utilise le texte du modèle.",initiative:"Vérifie les champs du modèle avant relecture.",citations:[{id:1,citation:"Texte du modèle"}]} :
-      {lire:[[1,1]]});
+    assert.match(packet.question,/^Brouillon de mail/);
+    assert.ok(!JSON.stringify(packet).includes("Bonjour Prénom"));
+    return JSON.stringify(packet.passages.length ? mailData : {lire:[[1,1]]});
   },
 );
 assert.equal(mailTurns,2);
 assert.ok(chosenDraft.text.includes("Vérifie les champs"));
 assert.ok(chosenDraft.draft.body.includes("[Signature]"));
 assert.equal(chosenDraft.sources[0].type,"playbook");
+assert.equal(chosenDraft.draft.subject,draft.objet);
+assert.equal(chosenDraft.draft.body,draft.corps);
+for (const body of [undefined, {...draft,corps:draft.corps.replace("de gaz ?", "de gaz et une autre facture d’électricité ?")}, {...draft,objet:"Test\nBcc: autre"}, {...draft,corps:draft.corps.replace("vous","tu")},
+  ...["Je garantis le tarif.","https://example.org","SIRET 123456789","[Martin]","20 %","M. Martin","prix fixe 2029"].map(
+    s=>({...draft,corps:draft.corps.replace("Merci",s+" Merci")}))]) {
+  const invalid=await grounded.groundedAnswer(mailDocs,query(situation),async p=>
+    JSON.stringify(p.passages.length ? {...mailData,brouillon:body} : {lire:[[1,1]]}));
+  assert.equal(invalid.draft,undefined);
+}
+const secretMail = {...mailDocs[0], body:template.body.replace("Bonjour Prénom","Bonjour Martin")};
+const forbidden = () => assert.fail("Modèle nominatif transmis");
+assert.equal((await grounded.groundedAnswer([secretMail],query(situation),forbidden)).draft,undefined);
+const generic = await grounded.groundedAnswer(approved,query("Dans cette situation ?"),async ()=>
+  JSON.stringify({precision:"Où en es-tu dans la discussion et quel est le frein ?"}));
+assert.match(generic.text,/quel est le frein/);
+assert.deepEqual(generic.sources,[]);
+const badQuestion=await grounded.groundedAnswer(approved,query("Dans cette situation ?"),async ()=>
+  JSON.stringify({precision:"Donne-moi le nom du client et ses coordonnées ?"}));
+assert.doesNotMatch(badQuestion.text,/coordonnées/);
+let tries=0;
+const combinedTerms=await grounded.groundedAnswer(approved,queryTRV,async packet=>{
+  tries++;
+  if (tries===1) return JSON.stringify({chercher:["tarifs plafond"]});
+  assert.equal(packet.passages.length,1);
+  return JSON.stringify(tries===2?{relecture:true}:proposal);
+});
+assert.equal(tries,3);
+assert.equal(combinedTerms.sources[0].titre,"Correction");
+let attempts=0;
+await grounded.groundedAnswer(approved,queryTRV,async p=>{
+  attempts++;
+  return JSON.stringify(p.passages.length?{relecture:true}:{lire:[[1,1]]});
+});
+assert.equal(attempts,3);
 template.body += "\nBonjour,\n[Autre modèle]";
 assert.equal((await (await ask({question:situation})).json()).draft,undefined);
 console.log("PASS Harvey — droits CRM, séparation de la preview, extraits, modèles et réponses limitées à Notion");

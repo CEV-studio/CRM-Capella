@@ -21,9 +21,9 @@ export async function documents(): Promise<Document[]> {
       return next;
     })
     .catch(() => {
-      if (!snapshot) throw Error("Synchronisation indisponible");
-      refreshAt = Date.now() + 60_000;
-      return snapshot;
+      // Une fiche peut avoir été retirée. Ne jamais prolonger un cache expiré.
+      snapshot = undefined;
+      throw Error("Synchronisation indisponible");
     })
     .finally(() => { reading = undefined; });
   return reading;

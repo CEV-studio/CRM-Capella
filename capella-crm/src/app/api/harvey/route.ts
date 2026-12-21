@@ -24,8 +24,8 @@ export async function POST(request: Request) {
   if (!input) return invalid;
   const blocked = guard(input.question);
   if (blocked) return respond(message(blocked));
-  if (input.record) return respond(message("Harvey consulte uniquement Courtage France. Décochez « Utiliser la fiche en cours » pour continuer."), 403);
-  input.history = input.history.filter(turn => !guard(turn.text));
+  if (input.record) return respond(message("Harvey ne peut consulter aucune fiche client. Pose ta question sans donnée personnelle."), 403);
+  input.history = input.history.filter(turn => turn.role === "user" && !guard(turn.text)).slice(-1);
   try {
     const until = Date.now() + 165_000;
     return respond(await groundedAnswer(await documents(), input, packet =>

@@ -98,7 +98,7 @@ export function search(documents: Document[], input: Question, includeGuidance =
   const followup = previous && gasTax(fold(previous)) && gasPeriod(current) &&
     /^(?:(?:et|pour|en|le|au|du|aout|janvier|fevrier|mars|avril|mai|juin|juillet|septembre|octobre|novembre|decembre)\b|[\s\d./?-])+$/.test(current);
   const query = followup ? normalizeQuestion(previous) + " " + current : current;
-  const draft = /\b(?:e-?mail|courriel|brouillon|relance[rz]?|repondre (?:au |a un |a mon )?(?:client|prospect)|prospection|playbook|manque|manquant\w*)\b|n'a (?:envoye|fourni|transmis) que/.test(query);
+  const draft = /\b(?:(?:e-?)?mail|courriel|brouillon|relance[rz]?|repondre (?:au |a un |a mon )?(?:client|prospect)|prospection|playbook|manque|manquant\w*)\b|n'a (?:envoye|fourni|transmis) que/.test(query);
   const rules = { trv: trv.test(query), gas: gasTax(query) };
   const keywords = tokens(query);
   const matches: (Passage & { score: number })[] = [];

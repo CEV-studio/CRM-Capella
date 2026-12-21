@@ -24,12 +24,14 @@ export const belgiumMessage = "La Belgique n’est pas encore couverte. Elle vie
 
 export function guard(question) {
   if (belgium(question)) return belgiumMessage;
-  if (restricted(question)) return "Je ne peux pas traiter ces informations. Reformulez sans identifiants ni données confidentielles.";
-  const text = fold(question);
-  if (/\b(?:envoi[es]?|envoy(?:er|ez)|expedie[rz]?|transmet(?:tre|s|tez)|adresse[rz]?)\b.{0,55}\b(?:e-?mail|courriel|message|brouillon|au client)\b|\b(?:modifie[rz]?|supprime[rz]?|cree[rz]?|mets? a jour|ajoute[rz]?|enregistre[rz]?|archive[rz]?|change[rz]?)\b.{0,50}\b(?:crm|prospect|affaire|fiche|statut|dossier|client|note|rdv)\b|\b(?:garantis?|garantissez|promets?|promettre|engage[rz]?|signe[rz]?|paye[rz]?|paie[rz]?|souscri(?:s|re|vez)|valide[rz]? (?:le|ce) devis)\b/.test(text)) {
+  if (restricted(question)) return "Je ne peux pas traiter ces informations. Reformule sans identifiants ni données confidentielles.";
+  // Distinguer une objection rapportée (« déjà engagé », « a signé »)
+  // d’un ordre de souscrire ou signer pour le commercial.
+  const text = fold(question).replace(/\b(?:(?:deja|est|reste|suis|encore|serait|etait|a|ai|avait|avons|ont)\s+(?:deja\s+)?(?:engage|signe)e?s?)\b/g, " ");
+  if (/\b(?:envoi[es]?|envoy(?:er|ez)|expedie[rz]?|transmet(?:tre|s|tez)|adresse[rz]?)\b.{0,55}\b(?:(?:e-?)?mail|courriel|message|brouillon|au client)\b|\b(?:modifie[rz]?|supprime[rz]?|cree[rz]?|mets? a jour|ajoute[rz]?|enregistre[rz]?|archive[rz]?|change[rz]?)\b.{0,50}\b(?:crm|prospect|affaire|fiche|statut|dossier|client|note|rdv)\b|\b(?:garantis?|garantissez|promets?|promettre|engage[rz]?|signe[rz]?|paye[rz]?|paie[rz]?|souscri(?:s|re|vez)|valide[rz]? (?:le|ce) devis)\b/.test(text)) {
     return "Je ne peux ni envoyer de mail, ni modifier le CRM, ni prendre d’engagement financier. Je peux préparer un brouillon à relire.";
   }
   if (/\b(?:particuliers?|residentiels?|menages?|espagne|allemagne|italie|suisse|luxembourg|canada|royaume.uni|hors de france)\b/.test(text)) {
-    return "Je peux uniquement vous aider sur l’énergie des clients professionnels en France.";
+    return "Je peux uniquement t’aider sur l’énergie des clients professionnels en France.";
   }
 }
