@@ -48,3 +48,6 @@ next-env.d.ts
 
 # OCR assets copied at build time
 /public/atlas/ocr/
+
+.harvey/
+corpus/

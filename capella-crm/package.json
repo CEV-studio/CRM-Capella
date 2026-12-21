@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "test:harvey": "node tests/harvey.mjs && node tests/harvey-notion.mjs",
     "prebuild": "node prepare-atlas.cjs",
     "predev": "node prepare-atlas.cjs",
     "dev": "next dev",

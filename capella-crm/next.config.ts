@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
      {source:'/:path*',headers:[{key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},{key:'X-Content-Type-Options',value:'nosniff'}]}
     ];
   },
+  outputFileTracingExcludes: { "/*": ["./.harvey/**/*", "./corpus/**/*"] },
   serverExternalPackages: ['exceljs','imapflow','mailparser','nodemailer'],
   deploymentId: process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA,
   env: { NEXT_PUBLIC_ATLAS_VERSION: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 8) || "local" },

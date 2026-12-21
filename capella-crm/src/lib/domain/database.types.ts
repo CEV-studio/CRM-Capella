@@ -205,6 +205,10 @@ export interface Database {
     };
     Views:{terrain_origins:{Row:{author_id:string;prospect_id:string};Relationships:[]}};
     Functions:{
+      harvey_pilot_crm:{
+        Args:{action:"enabled"|"info"|"ask"|"result";ticket?:string;data?:string};
+        Returns:{enabled?:boolean;key?:string;mode?:"continuous";accepted?:boolean;reply?:string|null}|null;
+      };
       ovh_mail_matches:{Args:{p_addresses:string[]};Returns:{address:string;target:string}[]};
       ovh_connection_allowed:{Args:{p_profile:string};Returns:boolean};
       terrain_mail_import:{Args:{p_rows:{email:string;company:string;first:string;last:string;phone:string;city:string}[];p_day:string;p_note:string;p_action:string;p_due:string|null};Returns:{count:number;batch:string|null}};
