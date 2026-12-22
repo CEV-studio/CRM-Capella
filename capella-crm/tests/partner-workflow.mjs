@@ -535,6 +535,23 @@ for(const prospect of [directId,mixedLead,pid]){
  assert.ok(emails[0].body.includes(payload.raison_sociale));
  assert.ok(!emails[0].body.includes(payload.signatory_email));
 }
+// Les appels du serveur d'envoi n'ont pas de session commerciale. Le test doit
+// exécuter le vrai trigger sous service_role, même si ce rôle contourne la RLS.
+await db.exec("reset role;select set_config('request.jwt.claim.sub','',false);set role service_role;");
+const claimMail=async item=>db.query(`update public.crm_notifications
+ set email_status='sending',email_attempt_at=now(),acd_attempts=acd_attempts+1
+ where id=$1 and acd_request_id=$2 and recipient_id=$3 and email_to=$4
+ and email_status='pending' and acd_attempts=0 returning id`,
+ [item.id,item.acd_request_id,item.recipient_id,item.email_to]);
+for(const mail of requestMail){
+ assert.equal((await claimMail(mail)).rows.length,1);
+ assert.equal((await claimMail(mail)).rows.length,0,'aucun doublon pendant un envoi');
+ const ack=await db.query("update public.crm_notifications set email_status='sent',email_error=null where id=$1 and email_status='sending' returning acd_attempts",[mail.id]);
+ assert.equal(ack.rows[0].acd_attempts,1);
+ assert.equal((await claimMail(mail)).rows.length,0,'aucun renvoi après confirmation');
+}
+assert.ok(requestMail.length>=3);
+console.log('PASS ACD · prise en charge et confirmation par service_role sans doublon');
 await asUser(field);
 assert.equal((await db.query('select * from crm_notifications where acd_request_id is not null')).rows.length,0);
 console.log('PASS file des alertes ACD · destinataire, doubles soumissions et changements de statut');
