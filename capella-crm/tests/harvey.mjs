@@ -112,7 +112,7 @@ assert.equal(search.gasPeriod("01/08/2025"), "after");
 assert.equal(search.gasPeriod("2025"), undefined);
 assert.equal(search.hasGasRates(tax.replace("5,5 %", "20 %")), false);
 
-let profile = { permissions: ["crm"], is_active: true };
+let profile = { permissions: ["crm","harvey"], is_active: true };
 let reads = 0;
 const answers = compile("lib/harvey/answer", {
   "server-only": {}, "./search": search, "./filters.mjs": filters,
@@ -331,11 +331,11 @@ process.env.HARVEY_TEST_PUBLISHABLE_KEY = "sb_publishable_test";
 assert.equal((await ask()).status,403);
 delete process.env.HARVEY_TEST_PUBLISHABLE_KEY;
 process.env.VERCEL_ENV="production";
-for (const grants of [["adv"], ["apporteur"], ["equipe"], []]) {
+for (const grants of [["crm"], ["administration"], ["terrain"], ["adv"], ["apporteur"], ["equipe"], []]) {
   profile.permissions = grants;
   assert.equal((await ask()).status, 403);
 }
-profile = { permissions: ["crm"], is_active: false };
+profile = { permissions: ["crm","harvey"], is_active: false };
 assert.equal((await ask()).status, 403);
 profile.is_active = true;
 profile.must_change_password = true;
@@ -349,7 +349,7 @@ assert.equal((await ask({ question:"a".repeat(1501) })).status, 400);
 assert.equal(reads, 0);
 await ask(testQuestion);
 assert.equal(calls,1);
-for (const grants of [["crm"], ["administration"], ["crm", "equipe"]]) {
+for (const grants of [["harvey"], ["administration","harvey"], ["terrain","harvey"], ["crm","equipe","harvey"]]) {
   profile.permissions = grants;
   assert.ok(permissions.canAccessPath(profile, "/api/harvey", "POST"));
   assert.match((await (await ask()).json()).text, /date/);

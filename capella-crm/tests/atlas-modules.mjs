@@ -88,7 +88,8 @@ for(const file of fs.readdirSync('src/app',{recursive:true}).map(s=>s.replaceAll
 }
 const common=['/','/parametres','/notifications','/api/notifications/lire','/api/notifications/health','/api/notifications/device','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/qualite/'+id,'/api/qualite/'+id+'/commentaires'];
 const expected={
- crm:['/api/harvey','/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
+ harvey:['/api/harvey'],
+ crm:['/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
  terrain:['/api/terrain/opportunites','/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
  apporteur:['/partenaires','/api/partenaires','/pieces'],
  adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
@@ -101,6 +102,7 @@ const expected={
  export:['/admin/export'],crm_gestion:['/admin/corbeille'],crm_lecture_globale:[]
 };
 function permits(key,path){
+ if(key==='administration')return path!=='/api/harvey';
  if(common.includes(path))return true;
  if(key==='belgique_lecture'&&path==='/belgique/encoder')return false;
  if(key==='crm'&&path.startsWith('/prospection/terrain'))return false;
@@ -113,7 +115,7 @@ for(const keys of samples){
  profile=profileOf(...keys);
  for(const [path,method] of routes){
   if(path==='/connexion')continue;
-  const authorized=path!=='/api/harvey/veille' && (keys===admin||common.includes(path)||keys.some(k=>permits(k,path)));
+  const authorized=path!=='/api/harvey/veille' && (common.includes(path)||keys.some(k=>permits(k,path)));
   const label=keys.join('+')+' '+method+' '+path;
   assert.equal(canAccessPath(profile,path,method),authorized,label);
   const response=await proxy(new NextRequest('https://example.test'+path,{method}));
@@ -132,7 +134,7 @@ assert.match(render('/belgique',['belgique_centre']),/Encoder une vente/);
 assert.match(render('/admin/reservoir',admin),/Fiches attribuées/);
 const keys=permissions.PERMISSIONS.map(p=>p.key);
 const matrix=routes.filter(([path])=>path!=='/connexion').map(([path,method])=>({
- path,method,bits:path==='/api/harvey/veille'?0:keys.reduce((bits,k,i)=>bits|((k==='administration'||permits(k,path))?1<<i:0),0)
+ path,method,bits:path==='/api/harvey/veille'?0:keys.reduce((bits,k,i)=>bits|(permits(k,path)?1<<i:0),0)
 }));
 for(let mask=0;mask<2**keys.length;mask++){
  const account=profileOf(...keys.filter((k,i)=>mask&(1<<i)));

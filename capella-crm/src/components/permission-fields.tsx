@@ -5,7 +5,7 @@ import {PERMISSIONS,type Permission} from '@/lib/permissions';
 const GROUPS:{title:string;keys:readonly Permission[]}[]=[
  {title:'Applications',keys:['crm','terrain','apporteur','adv','qualite','comptabilite']},
  {title:'Production Belgique',keys:['belgique_lecture','belgique_centre','belgique_encodage']},
- {title:'Outils et périmètre',keys:['email','equipe','crm_gestion','crm_lecture_globale','export']},
+ {title:'Outils et périmètre',keys:['harvey','email','equipe','crm_gestion','crm_lecture_globale','export']},
  {title:'Administration',keys:['administration']},
 ];
 const models:{title:string;keys:Permission[]}[]=[
@@ -26,6 +26,6 @@ export function PermissionFields({selected=[],disabled=false}:{selected?:readonl
   return <label key={key} className={'flex items-center gap-2 rounded-lg border p-3 text-sm '+(values.has(key)?'border-blue-300 bg-blue-50':'border-slate-200 bg-white')}>
     <input type="checkbox" name="permissions" value={key} checked={values.has(key)} onChange={e=>{const next=new Set(values);if(e.target.checked)next.add(key);else next.delete(key);set(next)}}/>{permission.label}
   </label>})}</fieldset>)}
- <p role="status" className="text-sm text-slate-600">{values.has('administration')?'Administration donne accès à toutes les applications et à la gestion des comptes.':values.size?values.size+' accès sélectionné'+(values.size>1?'s':''):'Aucun accès métier sélectionné.'}</p>
+ <p role="status" className="text-sm text-slate-600">{values.has('administration')?'Harvey nécessite sa propre permission, même pour les administrateurs.':values.size?values.size+' accès sélectionné'+(values.size>1?'s':''):'Aucun accès métier sélectionné.'}</p>
  </div>
 }

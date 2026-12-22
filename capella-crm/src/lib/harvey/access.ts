@@ -3,7 +3,7 @@ import { canUseHarvey, type PermissionProfile } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { harveyProduction } from "./preview";
 
-// L'identité du pilote est vérifiée par Postgres à partir de la session signée.
+// La permission Harvey est vérifiée par Postgres à partir de la session signée.
 // En cas d'indisponibilité, seul Harvey est masqué.
 export async function hasHarveyAccess(profile: PermissionProfile & { must_change_password?: boolean }) {
   if (!canUseHarvey(profile)) return false;

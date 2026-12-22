@@ -49,10 +49,18 @@ function Entry({id,today,single,reset}:Props & {reset:()=>void}){
  }} action={submit} className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
   {id?<><input type="hidden" name="id" value={id}/><label>Résultat<select className={style} name="outcome" value={outcome} onChange={e=>setOutcome(e.target.value)}>
    {['Contacté','Sans réponse','Rappel','Rendez-vous','KO'].map(o=><option key={o}>{o}</option>)}
-  </select></label></>:single?<label className="col-span-full">Adresse e-mail du contact
+  </select></label></>:single?<><label className="col-span-full">Nom de l’entreprise · raison sociale
+   <input className={style} name="company" maxLength={200} autoComplete="organization" placeholder="À compléter si vous le connaissez"/>
+  </label>
+  <label>Prénom du contact<input className={style} name="first" maxLength={120}/></label>
+  <label>Nom du contact<input className={style} name="last" maxLength={120}/></label>
+  <label className="col-span-full">Adresse e-mail du contact
    <input type="hidden" name="mode" value="single"/>
    <input className={style} required type="email" name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="contact@entreprise.fr"/>
-  </label>:<div className="col-span-full min-w-0">
+  </label>
+  <label>Téléphone<input className={style} type="tel" name="phone" maxLength={50}/></label>
+  <label>Ville<input className={style} name="city" maxLength={120}/></label>
+  </>:<div className="col-span-full min-w-0">
    <label>Adresses e-mail
     <textarea className={style} rows={6} required name="emails" value={addresses} onChange={e=>setAddresses(e.target.value)} placeholder="Collez les adresses depuis Excel ou Outlook, séparées par un espace, une virgule, un point-virgule ou un retour à la ligne."/>
    </label>

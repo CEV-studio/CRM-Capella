@@ -1,11 +1,11 @@
 "use client";
 
-import { hasRawTags,personalize } from "@/lib/mail-merge";
+import {EditTemplate} from "./atlas/template-edit";
+import { hasRawTags,personalize,type Template } from "@/lib/mail-merge";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { EmailMessage } from "@/lib/domain/database.types";
 
-type TemplateLite = { id: string; name: string; subject: string; body: string };
 type PieceLite = { id: string; file_name: string; type: "ACD" | "Facture" | "Contrat" | "Offre" };
 
 
@@ -30,7 +30,7 @@ export function EmailClient({
   prospectId,
   prospectEmail,
   variables,
-  templates,
+  templates:initialTemplates,
   messages,
   pieces,
   mailboxId,
@@ -39,7 +39,7 @@ export function EmailClient({
   prospectId: string;
   prospectEmail: string | null;
   variables: Record<string, string>;
-  templates: TemplateLite[];
+  templates: Template[];
   messages: EmailMessage[];
   pieces: PieceLite[];
   mailboxId: string | null;
@@ -49,6 +49,7 @@ export function EmailClient({
   const free = prospectId==="nouveau";
   const [recipient,setRecipient]=useState("");
   const maxMb = sender?.provider === "outlook" ? 2 : sender?.provider === "ovh" ? 11 : 18;
+  const [templates,setTemplates] = useState(initialTemplates);
   const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
@@ -89,19 +90,22 @@ export function EmailClient({
   useEffect(() => {
     if (!mailboxId || !prospectEmail) return;
     const key = `capella-mail-sync-${mailboxId}-${prospectId}`;
-    const last = Number(sessionStorage.getItem(key) || 0);
-    if (Date.now() - last < 60_000) return;
-    sessionStorage.setItem(key, String(Date.now()));
-    void synchroniser(true);
+    const task = window.setTimeout(() => {
+      const last = Number(sessionStorage.getItem(key) || 0);
+      if (Date.now() - last < 60_000) return;
+      sessionStorage.setItem(key, String(Date.now()));
+      void synchroniser(true);
+    }, 0);
+    return () => window.clearTimeout(task);
     // Synchronisation volontairement limitée à une fois par minute et par fiche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mailboxId, prospectEmail, prospectId]);
 
   const address=reply?(reply.direction==="incoming"?reply.from_email:reply.to_emails?.[0])||prospectEmail:free?recipient:prospectEmail;
   const unresolved=hasRawTags(subject+"\n"+body);
-  function choisirTemplate(id: string) {
+  function choisirTemplate(id: string, saved?:Template) {
     setTemplateId(id);
-    const template = templates.find((t) => t.id === id);
+    const template = saved??templates.find((t) => t.id === id);
     if(!template){if(!reply)setSubject("");setBody("");return;}
     const merged=personalize(template,{...variables,email:address||""});
     if(!reply)setSubject(merged.subject);
@@ -216,13 +220,18 @@ export function EmailClient({
             </div>
             <div className="grid gap-3">
               <div className="grid gap-3 md:grid-cols-[240px_1fr]">
-                <select value={templateId} onChange={(e) => choisirTemplate(e.target.value)} className="h-10 rounded-lg border border-navy-200 bg-white px-3 text-sm">
+                <select aria-label="Modèle d’e-mail" value={templateId} onChange={(e) => choisirTemplate(e.target.value)} className="h-10 rounded-lg border border-navy-200 bg-white px-3 text-sm">
                   <option value="">Aucun modèle</option>
-                  {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+                  {templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.personal?" · Ma version":""}</option>)}
                 </select>
                 <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Objet du mail" className="h-10 rounded-lg border border-navy-200 px-3 text-sm" />
               </div>
 
+              <EditTemplate key={templateId} template={templates.find(t=>t.id===templateId)} disabled={sending}
+                onSaved={updated=>{
+                  setTemplates(list=>list.map(t=>t.id===updated.id?updated:t));
+                  choisirTemplate(updated.id,updated);
+                }}/>
               <div className="rounded-lg border border-navy-100 bg-navy-50/30 p-3">
                 {free?<label className="mb-3 grid gap-1 text-sm font-semibold">Destinataire<input type="email" placeholder="contact@entreprise.fr" value={recipient} onChange={event=>changeRecipient(event.target.value)} className="h-10 w-full rounded-lg border border-navy-200 px-3 font-normal"/></label>:<div className="mb-2 text-xs text-grey-brand">À : <strong className="text-navy-700">{address}</strong></div>}
                 <div className="grid gap-2 md:grid-cols-2">

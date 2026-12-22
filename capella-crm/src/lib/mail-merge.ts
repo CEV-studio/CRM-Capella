@@ -7,7 +7,7 @@ export const mailFields={
 } as const;
 export type Fields=Record<keyof typeof mailFields,string>;
 export type MailContent={subject:string;body:string};
-export type Template=MailContent & {id:string;name:string};
+export type Template=MailContent & {id:string;name:string;personal?:boolean};
 
 export function mailVariables(source:{
   prenom?:string|null;nom?:string|null;company?:string|null;mail?:string|null;phone?:string|null;

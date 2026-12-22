@@ -58,7 +58,7 @@ export async function pipelineData(adv=false,terrain=false){
   const stage=({a_traiter:'ACD demandée',en_cours:'ACD en cours',envoyee:'ACD envoyée',terminee:'ACD signée',annulee:'ACD annulée'} as Record<string,string>)[r.status]||r.status;
   const event=slot(r.prospect_id);
   const step=r.status==='annulee'||adv&&r.status==='terminee'?5:1;
-  rows.push({id:r.id,lead:r.prospect_id,name:r.raison_sociale,person:r.signatory_first_name+' '+r.signatory_last_name,city:r.company_city,owner:adv?owners.get(r.requested_by)||'—':me.full_name,
+  rows.push({id:r.id,lead:r.prospect_id,name:adv?r.raison_sociale:p?.raison_sociale?.trim()||r.raison_sociale,person:r.signatory_first_name+' '+r.signatory_last_name,city:r.company_city,owner:adv?owners.get(r.requested_by)||'—':me.full_name,
    stage,step,energy:p?.pdl&&p.pce?'Élec+Gaz':p?.pce?'Gaz':p?.pdl?'Électricité':'',mwh:Number(p?.car_electricite||0)+Number(p?.car_gaz||0),date:event?.date||p?.next_action_date||'',hour:event?.hour||'',signed:'',expiry:p?.date_fin_contrat||'',ref:p?.ref||'',
    next:({a_traiter:adv?'Démarrer la préparation':'Prise en charge ADV',en_cours:adv?'Confirmer l’envoi':'Envoi de l’ACD',envoyee:'Suivre la signature de l’ACD',terminee:adv?'Retour commercial':'Demander la cotation'} as Record<string,string>)[r.status]||stage,
    url:adv?'/admin/acd?fiche='+r.id:'/prospection/'+r.prospect_id,phone:r.signatory_phone,mail:r.signatory_email,identifier:r.siret,notes:r.notes||'',supplier:'',pdf:null,created:r.submitted_at,request:r.status,acdId:r.id});
@@ -68,7 +68,7 @@ export async function pipelineData(adv=false,terrain=false){
   for(const p of sleeping){
     if(linked.has(p.id)||acds.has(p.id))continue;
     const person=[p.prenom,p.nom].filter(Boolean).join(' ');
-    rows.push({id:p.id,lead:p.id,name:p.raison_sociale||person||'Fiche à compléter',person,city:p.ville||'',owner:me.full_name,stage:p.stage,step:0,energy:'',mwh:0,date:p.next_action_date||'',hour:'',signed:'',expiry:p.date_fin_contrat||'',ref:p.ref||'',next:p.next_action||'Relancer',url:'/prospection/'+p.id,phone:p.tel_mobile||p.tel_fixe||'',mail:p.mail||'',identifier:'',notes:'',supplier:'',pdf:null,created:p.created_at,request:'',acdId:undefined});
+    rows.push({id:p.id,lead:p.id,name:p.raison_sociale?.trim()||p.mail||'Entreprise à renseigner',person,city:p.ville||'',owner:me.full_name,stage:p.stage,step:0,energy:'',mwh:0,date:p.next_action_date||'',hour:'',signed:'',expiry:p.date_fin_contrat||'',ref:p.ref||'',next:p.next_action||'Relancer',url:'/prospection/'+p.id,phone:p.tel_mobile||p.tel_fixe||'',mail:p.mail||'',identifier:'',notes:'',supplier:'',pdf:null,created:p.created_at,request:'',acdId:undefined});
   }
  }
 

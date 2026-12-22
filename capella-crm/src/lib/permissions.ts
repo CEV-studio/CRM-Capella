@@ -10,6 +10,7 @@ export const PERMISSIONS = [
  {key:'belgique_centre',label:'Belgique — gestion de mon centre'},
  {key:'belgique_encodage',label:'Belgique — encodage de mes ventes'},
  {key:'email',label:'Messagerie'},
+ {key:'harvey',label:'Harvey · assistant commercial'},
  {key:'crm_gestion',label:'Gestion et distribution des dossiers CRM'},
  {key:'crm_lecture_globale',label:'Lecture de tous les dossiers CRM'},
  {key:'export',label:'Export des données autorisées'},
@@ -48,12 +49,12 @@ export function homePath(profile:PermissionProfile):string{
 }
 /** Route checks are additive. Row ownership and operation checks remain in SQL. */
 export function canUseHarvey(profile: PermissionProfile & { must_change_password?: boolean }): boolean {
- return profile.is_active === true && !profile.must_change_password && hasAnyPermission(profile, ['administration','crm']);
+ return profile.is_active === true && !profile.must_change_password && hasPermission(profile, 'harvey');
 }
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
- if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(profile.is_active===false)return false;
  path=path.split('?')[0].replace(/\/+$/,'')||'/';
+ if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(path==='/api/harvey/veille')return false; // Signature machine uniquement, y compris pour un administrateur.
  if(hasPermission(profile,'administration'))return true;
  // Décision Lead (cadrage Jeremy) : /parametres reste accessible à TOUT profil

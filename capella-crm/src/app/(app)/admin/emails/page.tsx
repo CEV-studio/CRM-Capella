@@ -36,14 +36,14 @@ export default async function AdminEmailsPage({searchParams}:{searchParams:Promi
       <a className="mt-4 inline-flex text-sm font-semibold text-star-600 underline" href="/admin/boites-email">Gérer les connexions e-mail</a>
       <section className="mt-6 space-y-3">
         <h2 className="font-semibold text-navy-800">Modèles d’e-mail</h2>
-        <p className="text-sm">Les modèles actifs sont disponibles dans les fiches et les envois Terrain. Les champs obligatoires manquants bloquent l’envoi.</p>
+        <p className="text-sm">Ces modifications sont partagées avec toute l’équipe. Les versions personnelles restent prioritaires. Les champs obligatoires manquants bloquent l’envoi.</p>
         {modele&&<p role="status" className="rounded-lg bg-navy-50 p-3 text-sm">{modele==="ok"?"Modèle enregistré.":modele==="supprime"?"Modèle supprimé.":modele==="invalide"?"Vérifiez les champs et les balises.":"Modification impossible. Vous pouvez désactiver un modèle déjà utilisé."}</p>}
         <details className="rounded-xl border border-star-200 bg-white p-5" key={templates.length}>
           <summary className="cursor-pointer font-semibold text-star-700">+ Créer un modèle</summary>
           <TemplateEditor action={creerTemplate}/>
         </details>
         {templates.map(template=><details key={template.id+template.updated_at} className="rounded-xl border border-navy-100 bg-white p-5">
-          <summary className="cursor-pointer break-words font-semibold">{template.name} <span className="ml-2 text-xs text-grey-brand">{template.is_active?"Actif":"Inactif"}</span></summary>
+          <summary className="cursor-pointer break-words font-semibold">{template.name} <span className="ml-2 inline-block rounded-lg border border-star-200 px-3 py-1 text-sm text-star-700">Modifier le modèle</span> <span className="ml-2 text-xs text-grey-brand">{template.is_active?"Actif":"Inactif"}</span></summary>
           <TemplateEditor template={template} action={modifierTemplate}/>
           <details className="mt-4 text-xs text-red-700"><summary className="cursor-pointer">Supprimer le modèle</summary>
            <form action={supprimerTemplate} className="mt-2"><input type="hidden" name="id" value={template.id}/><button className="underline">Confirmer la suppression</button></form>

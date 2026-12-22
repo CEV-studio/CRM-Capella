@@ -132,7 +132,7 @@ export type PipelinePacket={
  affaires:Pick<Database['public']['Tables']['affaires']['Row'],'id'|'prospect_id'|'commercial_id'|'ref'|'raison_sociale'|'nom'|'prenom'|'mail'|'telephone'|'type_energie'|'stage'|'car_mwh'|'date_relance'|'date_echeance'|'date_entree'|'date_signature'|'fournisseur'|'ko_reason'|'notes'|'siren'>[];
  appointments:Pick<Database['public']['Tables']['calendar_events']['Row'],'prospect_id'|'start_at'|'kind'>[];
  sleeping:Pick<Database['public']['Tables']['prospects']['Row'],'id'|'raison_sociale'|'prenom'|'nom'|'ref'|'ville'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'mail'|'tel_mobile'|'tel_fixe'|'created_at'>[];
- leads:Pick<Database['public']['Tables']['prospects']['Row'],'id'|'ref'|'assigned_to'|'ville'|'car_electricite'|'car_gaz'|'pce'|'pdl'|'next_action'|'next_action_date'|'date_fin_contrat'>[];
+ leads:Pick<Database['public']['Tables']['prospects']['Row'],'id'|'ref'|'assigned_to'|'raison_sociale'|'ville'|'car_electricite'|'car_gaz'|'pce'|'pdl'|'next_action'|'next_action_date'|'date_fin_contrat'>[];
  files:Pick<Database['public']['Tables']['pieces_jointes']['Row'],'id'|'affaire_id'|'file_name'|'created_at'>[];
 };
 export interface Database {
@@ -198,6 +198,7 @@ export interface Database {
       email_account_members:Table<EmailAccountMember,EmailAccountMemberInsert>;
       terrain_mail_items:Table<TerrainMailItem>;
       email_templates:Table<EmailTemplate,EmailTemplateInsert>;
+      email_template_overrides:Table<{profile_id:string;template_id:string;subject:string;body:string}>;
       email_signatures:Table<EmailSignature,EmailSignatureInsert>;
       email_messages:Table<EmailMessage,EmailMessageInsert>;
       calendar_accounts:Table<CalendarAccount,CalendarAccountInsert>;

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
-import {createClient} from "@/lib/supabase/server";
+import {visibleTemplates} from "@/lib/template-actions";
 import {getGmailAccountForProfile} from "@/lib/gmail-account";
 import {hasPermission} from "@/lib/permissions";
 import {terrainRecipients,uuid} from "@/lib/terrain-mail";
@@ -9,10 +9,9 @@ import {TerrainMail} from "./terrain-mail";
 
 export async function TerrainMailPage({id,profile,today}:{id:string;profile:Profile;today:string}){
  if(!uuid.test(id))notFound();
- const db=await createClient();
  const [rows,box,templates]=await Promise.all([
   terrainRecipients(profile,"batch_id",id),getGmailAccountForProfile(profile.id,"send",true).catch(()=>null),
-  db.from("email_templates").select("id,name,subject,body").eq("is_active",true).order("sort_order").order("name")
+  visibleTemplates()
  ]);
  if(!rows.length)notFound();
  const sender=box&&box.connection_error!=="reauth"?{id:box.id,email:box.email}:null;

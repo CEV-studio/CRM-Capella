@@ -31,7 +31,7 @@ type Client = {
 };
 
 function libelle(client: Client) {
-  return client.raison_sociale || [client.prenom, client.nom].filter(Boolean).join(" ") || "Client sans nom";
+  return client.raison_sociale?.trim() || client.mail || "Entreprise à renseigner";
 }
 
 export default async function MesClientsPage({searchParams}:{searchParams:Promise<{vue?:string;etape?:string}>}){

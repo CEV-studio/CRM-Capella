@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { telephone } from "@/lib/telephone";
 import { Mail, Phone, UserRound } from "lucide-react";
@@ -13,6 +14,7 @@ function InlineContactField({ prospectId, field, value, placeholder, type = "tex
   placeholder: string;
   type?: "text" | "email" | "tel";
 }) {
+  const router = useRouter();
   const [current, setCurrent] = useState(value ?? "");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value ?? "");
@@ -35,6 +37,7 @@ function InlineContactField({ prospectId, field, value, placeholder, type = "tex
       setCurrent(data.value == null ? "" : String(data.value));
       setDraft(data.value == null ? "" : String(data.value));
       setEditing(false);
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Enregistrement impossible.");
     } finally {

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useRef,useState} from 'react';
+import {EditTemplate} from './template-edit';
 import {MailEditor,mailButton,mailInput} from './mail-editor';
 import type {Recipient} from '@/lib/terrain-mail';
 import {dayAfterVisit,personalize,slots,type MailContent,type Template} from '@/lib/mail-merge';
@@ -14,7 +15,8 @@ const countLabel=(n:number)=>n+' e-mail'+(n>1?'s':'');
 const available=(r:Recipient)=>r.eligible&&(r.state==='ready'||r.state==='failed');
 const empty={subject:'',body:''};
 
-export function TerrainMail({rows,templates,sender,today}:Props){
+export function TerrainMail({rows,templates:initialTemplates,sender,today}:Props){
+ const [templates,setTemplates]=useState(initialTemplates);
  const start=templates.find(t=>t.name==='Après ma visite')||templates[0];
  const [model,choose]=useState(start?.id||'');
  const [content,edit]=useState<MailContent>(start||empty);
@@ -118,11 +120,13 @@ export function TerrainMail({rows,templates,sender,today}:Props){
     <fieldset disabled={disabled} className={panel}>
      <label className="block font-semibold">Modèle d’e-mail
       <select className={mailInput} value={model} onChange={e=>{choose(e.target.value);edit(templates.find(t=>t.id===e.target.value)||empty);}}>
-       <option value="">Message libre</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+       <option value="">Message libre</option>{templates.map(t=><option key={t.id} value={t.id}>{t.name}{t.personal?' · Ma version':''}</option>)}
       </select>
      </label>
+     <EditTemplate key={model} template={templates.find(t=>t.id===model)} initial={content} disabled={disabled}
+      onSaved={updated=>{setTemplates(list=>list.map(t=>t.id===updated.id?updated:t));edit(updated);}}/>
      <MailEditor value={content} onChange={edit}/>
-     <p className="text-xs text-grey-brand">Ces modifications s’appliquent à ce lot uniquement. La signature CRM est ajoutée à l’envoi.</p>
+     <p className="text-xs text-grey-brand">Le texte ci-dessus s’applique à ce lot. Pour le réutiliser, cliquez sur « Modifier le modèle » puis « Enregistrer ma version ». La signature est ajoutée à l’envoi.</p>
     </fieldset>
     <section className={panel+' [overflow-wrap:anywhere]'}>
      <div className="flex flex-wrap items-center justify-between gap-2">
