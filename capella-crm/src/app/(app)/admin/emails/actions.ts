@@ -21,6 +21,8 @@ async function saveTemplate(data:FormData,edit:boolean) {
  const result=edit?await db.from("email_templates").update(fields).eq("id",id).select("id").single():
    await db.from("email_templates").insert({...fields,created_by:profile.id}).select("id").single();
  revalidatePath("/admin/emails");
+ revalidatePath("/prospection/terrain");
+ revalidatePath("/popup/email/[id]","page");
  redirect("/admin/emails?modele="+(result.error?"erreur":"ok"));
 }
 export async function creerTemplate(formData:FormData){await saveTemplate(formData,false);}
@@ -31,6 +33,8 @@ export async function supprimerTemplate(formData: FormData) {
  const db=await createClient();
  const result=await db.from("email_templates").delete().eq("id",texte(formData,"id")).select("id").single();
  revalidatePath("/admin/emails");
+ revalidatePath("/prospection/terrain");
+ revalidatePath("/popup/email/[id]","page");
  redirect("/admin/emails?modele="+(result.error?"erreur":"supprime"));
 }
 

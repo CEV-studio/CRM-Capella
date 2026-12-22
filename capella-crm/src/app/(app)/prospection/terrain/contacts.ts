@@ -46,7 +46,7 @@ export function parseVisitRows(source:string){
   const get=(...names:string[])=>cells[index(...names)]||'';
   const [first,...rest]=get('contact','prenomnom','nomcomplet').split(/\s+/);
   const separate=index('prenom','nom')>=0;
-  rows.push({email,company:get('entreprise','societe','raisonsociale'),first:separate?get('prenom'):first,
+  rows.push({email,company:get('entreprise','societe','raisonsociale','nomentreprise','nomdelentreprise','nomsociete','nomdelasociete'),first:separate?get('prenom'):first,
    last:separate?get('nom'):rest.join(' '),phone:get('telephone','tel','portable','mobile'),city:get('ville')});
  }
  const error=invalid.length?'Vérifiez les colonnes et l’adresse des lignes '+invalid.slice(0,8).join(', ')+'.':

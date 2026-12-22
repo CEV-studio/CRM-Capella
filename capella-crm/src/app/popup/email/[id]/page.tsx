@@ -1,3 +1,4 @@
+import {visibleTemplates} from "@/lib/template-actions";
 import { mailVariables } from "@/lib/mail-merge";
 import { resolveMailTarget, type MailTarget } from "@/lib/mail-target";
 import { MailChoice } from "@/components/atlas/mail-choice";
@@ -7,7 +8,7 @@ import { requireProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EmailClient } from "@/components/email-client";
 import { getGmailAccountForProfile } from "@/lib/gmail-account";
-import type { EmailMessage, EmailTemplate, PieceJointe } from "@/lib/domain/database.types";
+import type { EmailMessage, PieceJointe } from "@/lib/domain/database.types";
 
 export const dynamic = "force-dynamic";
 
@@ -29,14 +30,13 @@ export default async function EmailPopupPage({ params,searchParams }: { params: 
     history=history.eq("email_account_id",target.message.email_account_id).eq("gmail_thread_id",target.message.gmail_thread_id)
       .is("prospect_id",null).is("affaire_id",null);
   }else notFound();
-  const [{data:templateData},{data:messageData,error},{data:piecesData},mailbox,sender]=await Promise.all([
-    supabase.from("email_templates").select("id,name,subject,body").eq("is_active",true).order("sort_order").order("name"),
+  const [{data:templates,error:templateError},{data:messageData,error},{data:piecesData},mailbox,sender]=await Promise.all([
+    visibleTemplates(),
     id==="nouveau"?{data:[],error:null}:history.order("sent_at",{ascending:false,nullsFirst:false}).order("id").range((page-1)*50,page*50),
     target.prospect_id?supabase.from("pieces_jointes").select("id,file_name,type").eq("prospect_id",target.prospect_id).order("created_at"):{data:[]},
     getGmailAccountForProfile(profile.id,"read",ovhOnly).catch(()=>null),
     getGmailAccountForProfile(profile.id,"send",ovhOnly).catch(()=>null),
   ]);
-  const templates=(templateData??[]) as EmailTemplate[];
   const messages=(messageData??[]) as EmailMessage[];
   const visible=messages.slice(0,50);
   // Un lien de la boîte peut cibler un échange bien antérieur à la page d’historique affichée.
@@ -60,11 +60,13 @@ export default async function EmailPopupPage({ params,searchParams }: { params: 
       <MailChoice messageId={target.message.id}/>
     </details>}
     {error&&<p role="alert">Impossible de lire l’historique.</p>}
+    {hasPermission(profile,"administration")&&<a href="/admin/emails" className="mb-3 inline-block text-sm font-semibold text-star-700 underline">Modifier les modèles de l’équipe</a>}
+    {templateError&&<p role="alert">Impossible de charger les modèles.</p>}
     <EmailClient key={id}
       prospectId={id}
       prospectEmail={target.mail}
       variables={variables}
-      templates={templates.map((t) => ({ id: t.id, name: t.name, subject: t.subject, body: t.body }))}
+      templates={templates}
       messages={visible}
       pieces={piecesVisibles.map((piece) => ({ id: piece.id, file_name: piece.file_name, type: piece.type }))}
       mailboxId={mailbox?.id || null}

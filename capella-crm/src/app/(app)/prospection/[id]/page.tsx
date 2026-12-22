@@ -145,7 +145,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const ownerName = estAdmin ? ((profils ?? []).find((x) => x.id === p.assigned_to)?.full_name ?? (p.assigned_to === profil.id ? profil.full_name : null)) : null;
   const sourceName = sources.find((s) => s.id === p.source_id)?.name ?? null;
   const phone = telephone(p.tel_mobile || p.tel_fixe);
-  const prospectLabel = p.raison_sociale || contactNom(p);
+  const prospectLabel = p.raison_sociale?.trim() || "Entreprise à renseigner";
   const prochaineAction = calendarEvents[0] ?? null;
   const nextComparatif = calendarEvents.find((event) => event.kind === "rdv") ?? null;
   const prochaineActionManuelle = !prochaineAction && p.next_action && !/^(Rappel|Présentation comparatif)/.test(p.next_action) ? p.next_action : null;
@@ -168,7 +168,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const actionProgrammee = Boolean(prochaineAction || prochaineActionManuelle || p.next_action_date);
 
   return (
-    <RecordSheet mailTarget={p.id} name={prospectLabel} person={contactNom(p)} phone={p.tel_mobile||p.tel_fixe||''} mail={p.mail||''} refCode={[p.ville,p.ref].filter(Boolean).join(' · ')} stage={acdSignee?'ACD signée':acdEnvoyee?'ACD envoyée':p.stage} group={p.entered_conversion_at?2:acdStatut||p.stage==='Demande ACD'?1:0} next={prochaineAction?calendarLabel(prochaineAction):p.next_action||p.stage} due={p.next_action_date||''} energy={p.pce?p.pdl?'Électricité et gaz':'Gaz':p.pdl?'Électricité':'Énergie à préciser'} volume={Number(p.car_electricite||0)+Number(p.car_gaz||0)} expiry={p.date_fin_contrat||''} notes={p.notes||''} files={piecesVisibles.map(x=>({id:x.id,name:x.file_name}))} back={acdStatut?'/suivi-acd':'/prospection'} expanded={!!(query.acd||query.calendar||query.popup||query.message)} action={acdSignee&&!p.entered_conversion_at?<><QuoteReadiness acd={activeAcdRequest} contact={p} attachments={pieces} contracts={contratsData??[]} meters={compteursData??[]}/><DemanderCotationButton prospectId={p.id}/></>:null}>
+    <RecordSheet identity={p.assigned_to===profil.id||peutGerer(profil)?{kind:"prospect" as const,id:p.id,revision:p.updated_at,company:p.raison_sociale,first:p.prenom,last:p.nom,email:p.mail,phone:p.tel_mobile,fixed:p.tel_fixe,address:p.adresse_entreprise,postcode:p.code_postal,city:p.ville}:undefined} mailTarget={p.id} name={prospectLabel} person={contactNom(p)} phone={p.tel_mobile||p.tel_fixe||''} mail={p.mail||''} refCode={[p.ville,p.ref].filter(Boolean).join(' · ')} stage={acdSignee?'ACD signée':acdEnvoyee?'ACD envoyée':p.stage} group={p.entered_conversion_at?2:acdStatut||p.stage==='Demande ACD'?1:0} next={prochaineAction?calendarLabel(prochaineAction):p.next_action||p.stage} due={p.next_action_date||''} energy={p.pce?p.pdl?'Électricité et gaz':'Gaz':p.pdl?'Électricité':'Énergie à préciser'} volume={Number(p.car_electricite||0)+Number(p.car_gaz||0)} expiry={p.date_fin_contrat||''} notes={p.notes||''} files={piecesVisibles.map(x=>({id:x.id,name:x.file_name}))} back={acdStatut?'/suivi-acd':'/prospection'} expanded={!!(query.acd||query.calendar||query.popup||query.message)} action={acdSignee&&!p.entered_conversion_at?<><QuoteReadiness acd={activeAcdRequest} contact={p} attachments={pieces} contracts={contratsData??[]} meters={compteursData??[]}/><DemanderCotationButton prospectId={p.id}/></>:null}>
     <main className="crm-fiche mx-auto w-full max-w-[1760px] px-4 py-5 sm:px-6 lg:px-7">
       {!isPopup && <ProspectTopbar previousId={fichePrecedente?.id} nextId={ficheSuivante?.id} />}
 
@@ -193,7 +193,7 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
                     <span>Créé le {formatCreated(p.created_at)}</span>
                     {p.last_action_at && <span>Dernière action le {fmtDateHeure(p.last_action_at)}</span>}
                   </div>
-                  <ProspectContactHeader prospectId={p.id} prenom={p.prenom} nom={p.nom} mail={p.mail} mobile={p.tel_mobile || p.tel_fixe} />
+                  <ProspectContactHeader prospectId={p.id} prenom={p.prenom} nom={p.nom} mail={p.mail} mobile={p.tel_mobile} fixe={p.tel_fixe} key={p.updated_at} />
                 </div>
               </div>
 

@@ -6,7 +6,7 @@ import type {Prospect} from '@/lib/domain/database.types';
 import {Art,Jump,Empty,Modal,SearchBox,dateFR} from './ui';
 import {qualify} from './qualify';
 type Lead=Pick<Prospect,'id'|'ref'|'raison_sociale'|'prenom'|'nom'|'mail'|'tel_mobile'|'tel_fixe'|'ville'|'pdl'|'pce'|'car_electricite'|'car_gaz'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'notes'|'updated_at'>;
-const name=(d:Lead)=>d.raison_sociale||person(d)||d.mail||d.ref||'Fiche à compléter';
+const name=(d:Lead)=>d.raison_sociale?.trim()||d.mail||d.ref||'Entreprise à renseigner';
 const person=(d:Lead)=>[d.prenom,d.nom].filter(Boolean).join(' ');
 const phone=(d:Lead)=>d.tel_mobile||d.tel_fixe||'';
 const category=(d:Lead)=>d.stage==='NRP'?3:d.stage==='Demande de facture'?4:d.stage==='DDF trop éloignée'?5:d.stage==='Rappels'?d.next_action_date?2:1:6;

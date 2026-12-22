@@ -9,6 +9,8 @@ export async function testMailLots({compile,modules,box,me,rows,smtpData,rcpt,db
  const table=[["Entreprise","Prénom","Nom","E-mail","Téléphone","Ville"],...examples,examples[0]].map(r=>r.join("\t")).join("\r\n");
  const parsed=parseVisitRows(table);
  assert.equal(parsed.error,"");assert.equal(parsed.duplicates,1);assert.equal(parsed.rows.length,27);
+ const named=parseVisitRows("Nom de l’entreprise;Nom;Prénom;Email\nLes Lilas;Martin;Lou;atelier@example.test").rows[0];
+ assert.equal(named.company,"Les Lilas");assert.equal(named.last,"Martin");
  assert.equal(parseVisitRows("Contact;Email\nJean Dupont;a@example.test").rows[0].last,"Dupont");
  assert.equal(parseVisitRows("a@example.test, b@example.test").rows.length,2);
  assert.ok(parseVisitRows("Entreprise;E-mail\nA;invalide").error);

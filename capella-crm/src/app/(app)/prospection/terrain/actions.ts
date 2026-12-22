@@ -19,8 +19,10 @@ export async function registerVisit(_: {ok:boolean;message:string;lead?:string}|
  if(!id&&field('mode')==='single'&&emails.length!==1)return {ok:false,message:'Utilisez la saisie en lot pour plusieurs contacts.'};
  const db=await createClient();
  const common={p_day:field('day'),p_note:field('note'),p_action:field('action'),p_due:field('due')||null};
- const {data:result,error}=!id&&field('mode')!=='single'
-  ?await db.rpc('terrain_mail_import',{...common,p_rows:rows})
+ const entries=field('mode')==='single'?rows.map(row=>({...row,single:true,company:field('company'),
+  first:field('first'),last:field('last'),phone:field('phone'),city:field('city')})):rows;
+ const {data:result,error}=!id
+  ?await db.rpc('terrain_mail_import',{...common,p_rows:entries})
   :await db.rpc('atlas_visit',{...common,p_emails:emails,p_prospect:id,p_outcome:id?field('outcome'):'À contacter'});
  const data=typeof result==='number'?result:result?.count??0;
  const batch=result&&typeof result==='object'?result.batch:null;

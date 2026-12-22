@@ -54,6 +54,6 @@ export function TemplateEditor({template,action}:{template?:EmailTemplate;action
     {sample.invalid&&(value.subject||value.body)&&<p role="alert" className="mt-3 text-red-700">{sample.unknown.length?'Balises inconnues · '+sample.unknown.join(', '):'Vérifiez l’objet, le message et les accolades des balises.'}</p>}
    </div>
   </div>
-  <button className={mailButton+' justify-self-start'} disabled={sample.invalid}>{template?'Enregistrer':'Créer le modèle'}</button>
+  <button className={mailButton+' justify-self-start'} disabled={sample.invalid}>{template?'Enregistrer pour toute l’équipe':'Créer le modèle'}</button>
  </form>;
 }

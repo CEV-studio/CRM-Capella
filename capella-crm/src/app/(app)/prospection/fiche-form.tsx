@@ -25,7 +25,7 @@ export function FicheForm({ prospect, sources, commerciaux, estAdmin, champsPers
     {prospect ? <input type="hidden" name="id" value={prospect.id} /> : null}
 
     <Card><CardHeader title="Entreprise" /><div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Field label="Raison sociale"><Input name="raison_sociale" defaultValue={prospect?.raison_sociale ?? ""} /></Field>
+      <Field label="Nom de l’entreprise · raison sociale"><Input name="raison_sociale" defaultValue={prospect?.raison_sociale ?? ""} /></Field>
       <Field label="SIREN"><Input name="siren" defaultValue={prospect?.siren ?? ""} inputMode="numeric" /></Field>
       <Field label="Code NAF"><Input name="naf" defaultValue={prospect?.naf ?? ""} /></Field>
       <Field label="Code postal"><Input name="code_postal" defaultValue={prospect?.code_postal ?? ""} /></Field>
@@ -34,8 +34,8 @@ export function FicheForm({ prospect, sources, commerciaux, estAdmin, champsPers
     </div></Card>
 
     <Card><CardHeader title="Contact" /><div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Field label="Nom"><Input name="nom" defaultValue={prospect?.nom ?? ""} /></Field>
-      <Field label="Prénom"><Input name="prenom" defaultValue={prospect?.prenom ?? ""} /></Field>
+      <Field label="Nom du contact"><Input name="nom" defaultValue={prospect?.nom ?? ""} /></Field>
+      <Field label="Prénom du contact"><Input name="prenom" defaultValue={prospect?.prenom ?? ""} /></Field>
       <Field label="Email"><Input name="mail" type="email" defaultValue={prospect?.mail ?? ""} /></Field>
       <Field label="Téléphone mobile"><Input name="tel_mobile" defaultValue={prospect?.tel_mobile ?? ""} inputMode="tel" /></Field>
       <Field label="Téléphone fixe"><Input name="tel_fixe" defaultValue={prospect?.tel_fixe ?? ""} inputMode="tel" /></Field>
