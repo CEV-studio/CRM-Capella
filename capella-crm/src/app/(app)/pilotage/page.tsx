@@ -75,7 +75,10 @@ export default async function TableauDeBordPage({ searchParams }: { searchParams
     const caGlobalAnnuel = franceParMois.reduce((total, amount) => total + amount, 0) +
       caBelgiqueParMois.reduce((total, amount) => total + amount, 0);
 
-    return <AdminHome
+    const nbDossiersSignesMois = toutesAffaires.filter((affaire) => affaire.stage === "Signé" && affaire.date_signature?.slice(0, 7) === moisKey).length;
+    return <>
+      <section aria-label="Indicateurs Vente" className="mx-auto w-full max-w-7xl px-4 pt-4"><KpiTile label="Dossiers Vente signés ce mois" value={fmtNombre(nbDossiersSignesMois)} hint={MOIS[moisCourant - 1]} /></section>
+      <AdminHome
       prenom={profil.full_name.split(" ")[0]}
       annee={anneeGlobale}
       caGlobalAnnuel={caGlobalAnnuel}
@@ -84,7 +87,8 @@ export default async function TableauDeBordPage({ searchParams }: { searchParams
       caFranceMois={caFranceMois}
       moisCourant={moisCourant}
       mois={franceParMois.map((france, index) => ({ mois: index + 1, france, belgique: caBelgiqueParMois[index] }))}
-    />;
+    />
+    </>;
   }
   const semaine = bornesSemaine();
   const profilsQuery = estAdmin
