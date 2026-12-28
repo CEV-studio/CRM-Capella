@@ -69,6 +69,25 @@ assert.equal((await answer(proof)).text,proof.reponse);
 for (const lecture of [[],[[2,1]],[[1,2]],[[1,1],[1,1]]]) assert.equal((await answer({...proof,lecture})).sources.length,0);
 assert.equal((await answer({...proof,citations:[{id:1,citation:"Réponse sans preuve"}]})).sources.length,0);
 
+const engagement = {...source,titre:"Objections",body:"Avant de parler du prix ou du délai, il faut vérifier le contrat en cours."};
+const objection = async reponse=>{
+  let calls=0;
+  const reply=await grounded.groundedAnswer([engagement],parsed("Que répondre à un client déjà engagé ?",[]),async packet=>{
+    calls++;
+    return JSON.stringify({reponse,initiative:"",citations:[{id:1,citation:engagement.body}],...(packet.stamp?{lecture:[[1,1]]}:{})});
+  });
+  return {calls,reply};
+};
+const caution="S’il est déjà engagé, ne lui promets ni prix ni délai sans vérification.";
+const valid=await objection(caution);
+assert.equal(valid.calls,1);
+assert.equal(valid.reply.text,caution);
+for(const message of ["Je vous promets un prix fixe.","Je te garantis le prix.","Promets un prix et un délai.",caution+" Je vous promets ce prix."]){
+  const unsafe=await objection(message);
+  assert.equal(unsafe.reply.sources.length,0);
+  assert.notEqual(unsafe.reply.text,message);
+}
+
 const author=crypto.generateKeyPairSync("ed25519");
 const target=crypto.generateKeyPairSync("rsa",{modulusLength:3072});
 const der=key=>key.publicKey.export({format:"der",type:"spki"});

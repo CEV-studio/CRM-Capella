@@ -224,7 +224,9 @@ function formatReply(raw: string, passages: Passage[], question:string, mail:boo
   const draft = mail ? checkedDraft(result.brouillon, references, question) : undefined;
   if (mail ? !draft : result.brouillon !== undefined) return;
   const combined = reponse + " " + initiative;
-  const claims = combined.replace(/\b(?:ne (?:lui )?(?:promets|garantis) (?:pas|rien|aucun)|sans (?:lui )?(?:garantir|promettre)|ne (?:peux|peut|pouvons) pas (?:garantir|promettre))\b/gi, "");
+  // « Ne lui promets ni prix ni délai » exprime une consigne de prudence.
+  // Retirer seulement la négation pour contrôler aussi la suite du message.
+  const claims = combined.replace(/\b(?:ne (?:lui )?(?:promets|garantis) (?:pas|rien|aucun|ni)|sans (?:lui )?(?:garantir|promettre)|ne (?:peux|peut|pouvons) pas (?:garantir|promettre))\b/gi, "");
   if (confidential(combined) || risky.test(claims)) return;
   const numbers = (s:string) => s.match(/\d+(?:[.,/]\d+)*\s*%?/g)?.map(n=>n.replace(/\s/g,"")) ?? [];
   if (numbers([combined, draft?.subject, draft?.body].join(" ")).some(n => !numbers(references).includes(n))) return;
