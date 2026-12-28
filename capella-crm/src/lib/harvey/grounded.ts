@@ -306,7 +306,7 @@ export function studyCards(docs:Document[]) {
   return pack(library(docs,{question:"",history:[]}));
 }
 
-export async function groundedAnswer(documents:Document[], input:Question, ask:Ask, actor?:string):Promise<Reply> {
+export async function groundedAnswer(documents:Document[], input:Question, ask:Ask, actor?:string, onInstant?:()=>void):Promise<Reply> {
   const docs = documents.filter(d => d.origin === "notion" && /^Notion(?: ·|$)/.test(d.source));
   if (input.record || guard(input.question)) return message("Reformule sans fiche ni donnée confidentielle.");
   if (asksForHelp(input.question)) return answer(docs,input);
@@ -397,7 +397,10 @@ export async function groundedAnswer(documents:Document[], input:Question, ask:A
           recent?.forget();
           return fallback();
         }
-        recent?.save(packet.passages);
+        // A quick explanation needs the edition stamp again on repeat requests.
+        // Its evidence is validated exactly like any other first reading.
+        if (action.instant === true && action.lecture) onInstant?.();
+        else recent?.save(packet.passages);
         return response;
       }
       if (!packet.tours || !action || typeof action!=="object") return missing();

@@ -258,7 +258,7 @@ const {POST} = compile("app/api/harvey/route", {
   "next/server":{after:task=>task()},
   "@/lib/health":{sample:async (path,metric,ms)=>{
     assert.equal(path,"/harvey");
-    assert.ok(["harvey_access","harvey_library","harvey_once","harvey_multiple"].includes(metric));
+    assert.ok(["harvey_access","harvey_library","harvey_once","harvey_multiple","harvey_definition"].includes(metric));
     assert.ok(Number.isFinite(ms));
     measures.push(metric);
   }},
@@ -354,6 +354,40 @@ const pilotRelay = compile("lib/harvey/relay", {
 });
 await pilotRelay.askHermes(evidence);
 assert.equal(pilotRpc,"harvey_pilot_crm");
+{
+  const log=[],delays=[];
+  let payload,ticket;
+  const mock=async(name,{action,data,ticket:id})=>{
+    log.push(action);
+    if(action==="info")return {data:{key:pair.publicKey.export({type:"spki",format:"pem"}),mode:"continuous"}};
+    if(action==="ask"){
+      if(!ticket){ticket=id;payload=data;return {data:{accepted:false,retry_ms:165}};}
+      assert.equal(id,ticket);
+      assert.equal(data,payload);
+      return {data:{accepted:true}};
+    }
+    assert.equal(id,ticket);
+    if(log.length===4)return {data:{reply:null}};
+    const key=crypto.privateDecrypt({key:pair.privateKey,oaepHash:"sha256"},Buffer.from(payload,"base64").subarray(0,384));
+    const nonce=crypto.randomBytes(12);
+    const cipher=crypto.createCipheriv("aes-256-gcm",key,nonce);
+    cipher.setAAD(Buffer.from("reply:"+ticket));
+    const bytes=Buffer.concat([nonce,cipher.update("ok"),cipher.final(),cipher.getAuthTag()]);
+    return {data:{reply:bytes.toString("base64")}};
+  };
+  const testRelay=compile("lib/harvey/relay",{
+    "server-only":{}, "node:crypto":crypto,"node:timers/promises":{setTimeout:async ms=>delays.push(ms)},
+    "./grounded":grounded,"./preview":preview,
+    "@/lib/supabase/server":{createClient:()=>({rpc:(...args)=>({abortSignal:()=>mock(...args)})})}
+  });
+  const old=globalThis.fetch;
+  globalThis.fetch=async()=>new Response(null,{status:204});
+  try {
+    assert.equal(await testRelay.askHermes(evidence),"ok");
+    assert.deepEqual(log,["info","ask","ask","result","result"]);
+    assert.deepEqual(delays,[165,145,145]);
+  } finally {globalThis.fetch=old;}
+}
 process.env.VERCEL_ENV = "preview";
 process.env.VERCEL_GIT_COMMIT_REF = "main";
 assert.equal((await ask()).status, 403);

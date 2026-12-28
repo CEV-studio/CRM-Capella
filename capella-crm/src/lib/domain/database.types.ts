@@ -216,7 +216,7 @@ export interface Database {
       atlas_request_acd:{Args:{p_id:string;p_key:string;p_data:Record<string,unknown>};Returns:string};
       harvey_pilot_crm:{
         Args:{action:"enabled"|"info"|"ask"|"result";ticket?:string;data?:string};
-        Returns:{enabled?:boolean;key?:string;mode?:"continuous";accepted?:boolean;reply?:string|null}|null;
+        Returns:{enabled?:boolean;key?:string;mode?:"continuous";accepted?:boolean;retry_ms?:number;reply?:string|null}|null;
       };
       ovh_mail_matches:{Args:{p_addresses:string[]};Returns:{address:string;target:string}[]};
       ovh_connection_allowed:{Args:{p_profile:string};Returns:boolean};

@@ -1,0 +1,107 @@
+--- a/study.py
++++ b/study.py
+@@ -314,0 +315,4 @@
++        import notion_coach
++        current=load()
++        if current and not current.get("retry"):
++            notion_coach.refresh(current)
+--- a/continuous_relay.py
++++ b/continuous_relay.py
+@@ -2,0 +3,2 @@
++from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
++from queue import SimpleQueue
+@@ -132,0 +135,46 @@
++def quick_answer(question):
++    try:
++        from harvey_notion import allowed
++        from notion_coach import quick
++        if allowed(question):
++            return quick(json.loads(question))
++    except Exception:
++        # A missing or malformed edition must not stop normal generation.
++        pass
++
++def serve(question,ready,reply):
++    text=quick_answer(question)
++    if text:
++        reply(text)
++        return
++    child=ready.get()
++    try:
++        try:
++            result=call_model(question,child)
++        except Exception:
++            result="HORS_PERIMETRE"
++        reply(result)
++    finally:
++        ready.put(prepare_model())
++
++def run_queue(receive_job,work,wake,limit=2):
++    # No extra jobs are claimed until a worker is free. Never share a model
++    # child, ticket, output key or mutable network session between flights.
++    pending=set()
++    active_until=0
++    with ThreadPoolExecutor(max_workers=limit) as pool:
++        while True:
++            if len(pending)>=limit:
++                wait(pending,return_when=FIRST_COMPLETED)
++            for future in tuple(pending):
++                if future.done():
++                    pending.remove(future)
++                    future.result()
++            job=receive_job()
++            if job is None:
++                remaining=active_until-time.monotonic()
++                wake.idle(0.42 if remaining>75 else 1.5 if remaining>0 else 7)
++            elif job.get("mode")=="continuous":
++                pending.add(pool.submit(work,job))
++                active_until=time.monotonic()+90
++
+@@ -137,3 +185,2 @@
+-    session=requests.Session()
+-    session.trust_env=False
+-    session.headers["apikey"]=(ROOT/"pilot.publishable").read_text().strip()
++    sessions=threading.local()
++    apikey=(ROOT/"pilot.publishable").read_text().strip()
+@@ -141 +188,5 @@
+-        response=session.post(URL,json={"proof":secret,**fields},timeout=6,allow_redirects=False)
++        if not hasattr(sessions,"http"):
++            sessions.http=requests.Session()
++            sessions.http.trust_env=False
++            sessions.http.headers["apikey"]=apikey
++        response=sessions.http.post(URL,json={"proof":secret,**fields},timeout=6,allow_redirects=False)
+@@ -145,11 +196,4 @@
+-    wake=Wake(private)
+-    active_until = 0
+-    ready = prepare_model()
+-    while True:
+-        job=exchange()
+-        if job is None:
+-            remaining=active_until-time.monotonic()
+-            wake.idle(0.55 if remaining>75 else 2 if remaining>0 else 7)
+-            continue
+-        if job.get("mode") != "continuous":
+-            continue
++    ready=SimpleQueue()
++    for _ in range(2):
++        ready.put(prepare_model())
++    def work(job):
+@@ -164,10 +208,8 @@
+-            continue
+-        try:
+-            output=call_model(question, ready)
+-        except Exception:
+-            output="HORS_PERIMETRE"
+-        ready=prepare_model()
+-        active_until=time.monotonic()+90
+-        nonce=os.urandom(12)
+-        response=nonce+aes.encrypt(nonce,output.encode(),("reply:"+ticket).encode())
+-        exchange(ticket=ticket,data=base64.b64encode(response).decode())
++            return
++
++        def reply(output):
++            nonce=os.urandom(12)
++            response=nonce+aes.encrypt(nonce,output.encode(),("reply:"+ticket).encode())
++            exchange(ticket=ticket,data=base64.b64encode(response).decode())
++        serve(question,ready,reply)
++    run_queue(exchange,work,Wake(private))
