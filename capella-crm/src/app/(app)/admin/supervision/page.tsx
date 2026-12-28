@@ -23,7 +23,7 @@ async function loadHealth(){
 export default async function Health(){
  const {health,pending,failed,blocked,queue,late,legacy,now}=await loadHealth();
  const unavailable=[health,pending,failed,blocked,queue,late,legacy].some(r=>r.error);
- const metrics:Record<string,string>={harvey_access:'Harvey · contrôle des accès',harvey_library:'Harvey · lecture Notion',harvey_once:'Harvey · un échange',harvey_multiple:'Harvey · plusieurs échanges',harvey_response:'Harvey · réponse reçue',harvey_error:'Harvey · erreur de requête',LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
+ const metrics:Record<string,string>={harvey_access:'Harvey · contrôle des accès',harvey_library:'Harvey · lecture Notion',harvey_definition:'Harvey · définition rapide (durée serveur)',harvey_once:'Harvey · un échange',harvey_multiple:'Harvey · plusieurs échanges',harvey_response:'Harvey · réponse reçue',harvey_error:'Harvey · erreur de requête',LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
  return <main className="mx-auto max-w-6xl space-y-6 p-5 sm:p-8">
   <header><h1 className="text-2xl font-bold text-navy-900">Supervision</h1>
    <p className="mt-1 text-sm text-navy-600">Version {process.env.NEXT_PUBLIC_ATLAS_VERSION} · Indicateurs des sept derniers jours · Heure de Paris</p>

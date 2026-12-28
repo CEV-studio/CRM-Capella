@@ -42,6 +42,7 @@ export async function POST(request: Request) {
     const loaded = performance.now();
     const timings:string[] = [];
     let relayMs=0;
+    let instant=false;
     const reply = await groundedAnswer(library,input,async packet => {
       if (request.signal.aborted || Date.now()+43_000 > until) return null;
       const sent = performance.now();
@@ -50,10 +51,12 @@ export async function POST(request: Request) {
       relayMs+=elapsed;
       timings.push("relay"+(timings.length+1)+";dur="+Math.round(elapsed));
       return result;
-    },profile.id);
+    },profile.id,()=>{instant=true;});
+    const totalMs=performance.now()-start;
     // Aggregate timings after the response. No prompt, user or passage is recorded.
     after(async()=>{
       await Promise.all([
+        ...(instant?[sample("/harvey","harvey_definition",totalMs)]:[]),
         sample("/harvey","harvey_library",loaded-authorized),
         sample("/harvey","harvey_access",authorized-start),
         ...(timings.length?[sample("/harvey",timings.length===1?"harvey_once":"harvey_multiple",relayMs)]:[]),

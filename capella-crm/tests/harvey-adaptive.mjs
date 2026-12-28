@@ -88,6 +88,18 @@ for(const message of ["Je vous promets un prix fixe.","Je te garantis le prix.",
   assert.notEqual(unsafe.reply.text,message);
 }
 
+const originals=[source];
+let delivered=0;
+for(let i=0;i<2;i++){
+  const r=await grounded.groundedAnswer(originals,parsed(q,[]),async p=>{
+    assert.equal(p.stamp,study.stamp);
+    return JSON.stringify({...proof,instant:true});
+  },"test",()=>{delivered++;});
+  assert.equal(r.text,proof.reponse);
+}
+assert.equal(delivered,2);
+assert.equal((await answer({...proof,instant:true,citations:[{id:1,citation:"Réponse sans preuve"}]})).sources.length,0);
+
 const author=crypto.generateKeyPairSync("ed25519");
 const target=crypto.generateKeyPairSync("rsa",{modulusLength:3072});
 const der=key=>key.publicKey.export({format:"der",type:"spki"});

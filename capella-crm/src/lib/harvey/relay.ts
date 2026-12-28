@@ -55,12 +55,16 @@ export async function askHermes(evidence: Evidence): Promise<string | null> {
   if (!info?.key || info.mode !== "continuous") return null;
   const id = randomUUID();
   const packet = envelope(info.key, id, content);
-  // Le relais accepte une demande à la fois avec un délai de huit secondes.
-  // Une acceptation termine cette boucle, même si la réponse tarde.
-  for (let retry=0; ; retry++) {
-    if ((await exchange("ask",id,packet.payload))?.accepted) break;
-    if (retry>=8) return null;
-    await wait(1050,undefined,{signal:deadline});
+  // Back off only when admission is refused. Never resubmit an accepted job.
+  const admissionEnd=Date.now()+8500;
+  for(let retry=0; ; retry++) {
+    const status=await exchange("ask",id,packet.payload);
+    if(status?.accepted===true) break;
+    const hint=status?.retry_ms;
+    const delay=typeof hint==='number'&&Number.isInteger(hint)&&hint>0
+      ? Math.min(3000,Math.max(100,hint)) : Math.min(1000,250*(retry+1));
+    if(retry>=11 || Date.now()+delay>admissionEnd) return null;
+    await wait(delay,undefined,{signal:deadline});
   }
   void wake(info.key).catch(()=>undefined);
   // Réduire le délai d'affichage en fin de génération sans multiplier les
@@ -68,7 +72,7 @@ export async function askHermes(evidence: Evidence): Promise<string | null> {
   const started = Date.now();
   while (!deadline.aborted) {
     const elapsed = Date.now() - started;
-    await wait(elapsed < 1500 ? 750 : elapsed < 8500 ? 350 : 800, undefined, { signal: deadline });
+    await wait(elapsed < 700 ? 145 : elapsed < 1800 ? 270 : elapsed < 8500 ? 420 : 800, undefined, { signal: deadline });
     const data = await exchange("result", id);
     if (!data?.reply) continue;
     const result = packet.open(data.reply);
