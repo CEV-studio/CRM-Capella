@@ -7,16 +7,20 @@ async function loadHealth(){
  const db=createAdminClient();
  const since=new Date(Date.now()-6*86400000).toISOString().slice(0,10);
  const counts=(state:string)=>db.from('crm_notifications').select('id',{head:true,count:'exact'}).eq('email_status',state);
- const [health,pending,failed,blocked]=await Promise.all([
+ const [health,pending,failed,blocked,queue,late,legacy]=await Promise.all([
   db.from('atlas_health').select('*').gte('day',since).order('last_at',{ascending:false}).limit(150),
-  counts('pending'),counts('failed'),counts('sending').lt('email_attempt_at',new Date(Date.now()-600000).toISOString())
+  counts('pending').eq('delivery_enabled',true),counts('failed').eq('delivery_enabled',true),counts('sending').lt('email_attempt_at',new Date(Date.now()-600000).toISOString()),
+  db.from('crm_notifications').select('id,title,created_at,email_status,delivery_enabled,acd_request_id,acd_attempts')
+    .in('email_status',['pending','failed','sending']).order('delivery_enabled',{ascending:false}).order('created_at').limit(100),
+  counts('pending').eq('delivery_enabled',true).lt('created_at',new Date(Date.now()-300000).toISOString()),
+  counts('pending').eq('delivery_enabled',false)
  ]);
- return {health,pending,failed,blocked};
+ return {health,pending,failed,blocked,queue,late,legacy,now:Date.now()};
 }
 export default async function Health(){
- const {health,pending,failed,blocked}=await loadHealth();
- const unavailable=[health,pending,failed,blocked].some(r=>r.error);
- const metrics:Record<string,string>={LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
+ const {health,pending,failed,blocked,queue,late,legacy,now}=await loadHealth();
+ const unavailable=[health,pending,failed,blocked,queue,late,legacy].some(r=>r.error);
+ const metrics:Record<string,string>={harvey_response:'Harvey · réponse reçue',harvey_error:'Harvey · erreur de requête',LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
  return <main className="mx-auto max-w-6xl space-y-6 p-5 sm:p-8">
   <header><h1 className="text-2xl font-bold text-navy-900">Supervision</h1>
    <p className="mt-1 text-sm text-navy-600">Version {process.env.NEXT_PUBLIC_ATLAS_VERSION} · Indicateurs des sept derniers jours · Heure de Paris</p>
@@ -25,6 +29,20 @@ export default async function Health(){
   <section className="grid gap-3 sm:grid-cols-3">
    {[[pending.count,'Mails en attente'],[failed.count,'Envois en échec'],[blocked.count,'Envois à vérifier après 10 min']].map(([value,label])=>
     <div key={label} className="rounded-2xl border border-navy-100 bg-white p-5"><p className="text-sm">{label}</p><strong className="mt-2 block text-3xl">{value??'—'}</strong></div>)}
+  </section>
+  <section className="space-y-3 rounded-2xl border border-navy-100 bg-white p-5">
+   <h2 className="text-lg font-bold">Suivi des notifications</h2>
+   {!!late.count&&<p role="alert" className="rounded-lg bg-amber-50 p-3">{late.count} en attente depuis plus de 5 minutes. Vérifiez la boîte d’envoi et le traitement automatique.</p>}
+   <p className="text-sm">{legacy.count??'—'} anciens mails en attente bloqués. Seules les nouvelles alertes ACD bénéficient d’une reprise automatique, dans la limite de trois tentatives. Vérifiez les messages envoyés en cas de confirmation manquante.</p>
+   {queue.data?.map(n=>{
+    const minutes=Math.max(0,Math.floor((now-Date.parse(n.created_at))/60000));
+    const age=minutes>=1440?Math.floor(minutes/1440)+' j':minutes>=60?Math.floor(minutes/60)+' h':minutes+' min';
+    const state=!n.delivery_enabled?'Historique bloqué':n.email_status==='sending'?'Confirmation en attente':n.email_status==='failed'?'Échec':'En attente';
+    return <div key={n.id} className="flex flex-wrap justify-between gap-2 border-t border-navy-100 py-2 text-sm">
+     {n.acd_request_id?<Link className="underline" href={'/admin/acd?fiche='+n.acd_request_id}>{n.title}</Link>:<span>{n.title}</span>}
+     <span>{state} · {age}{n.acd_request_id?' · '+n.acd_attempts+'/3':''}</span></div>;
+   })}
+   {queue.data?.length===100&&<p>Les 100 premières notifications sont affichées.</p>}
   </section>
   <div className="flex flex-wrap justify-between gap-3 text-sm"><Link className="font-semibold text-star-700" href="/notifications">Gérer les notifications →</Link>
    <span>{process.env.SENTRY_DSN?'Sentry configuré':'Suivi interne actif'}</span></div>

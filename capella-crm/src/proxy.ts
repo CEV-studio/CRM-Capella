@@ -12,6 +12,8 @@ import { NextResponse, type NextRequest } from "next/server";
 export default async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  if (request.nextUrl.pathname === "/api/atlas/delivery" && request.method === "POST" &&
+      request.headers.get("x-atlas-worker")==="delivery" && !request.headers.has("cookie")) return response;
   // Endpoint machine isolé. Le handler vérifie la signature avant toute lecture.
   if (request.nextUrl.pathname === "/api/harvey/veille" && request.method === "POST" &&
       request.headers.has("x-study-proof") && !request.headers.has("cookie")) return response;

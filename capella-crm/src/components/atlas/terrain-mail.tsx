@@ -1,13 +1,13 @@
 'use client';
 import Link from 'next/link';
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {EditTemplate} from './template-edit';
 import {MailEditor,mailButton,mailInput} from './mail-editor';
 import type {Recipient} from '@/lib/terrain-mail';
 import {dayAfterVisit,personalize,slots,type MailContent,type Template} from '@/lib/mail-merge';
 
 type Result={state:Recipient['state'];message:string};
-type Props={rows:Recipient[];templates:Template[];sender:{id:string;email:string}|null;today:string};
+type Props={batch:string;rows:Recipient[];templates:Template[];sender:{id:string;email:string}|null;today:string};
 const panel='min-w-0 space-y-3 rounded-xl border border-navy-100 bg-white p-4';
 const status={ready:'À préparer',failed:'Échec',sending:'Envoi à vérifier',sent:'Envoyé',uncertain:'À vérifier dans les envois'};
 const dateLabel=(at:{day:string;hour:string})=>at.day.split('-').reverse().join('/')+' à '+at.hour;
@@ -15,7 +15,7 @@ const countLabel=(n:number)=>n+' e-mail'+(n>1?'s':'');
 const available=(r:Recipient)=>r.eligible&&(r.state==='ready'||r.state==='failed');
 const empty={subject:'',body:''};
 
-export function TerrainMail({rows,templates:initialTemplates,sender,today}:Props){
+export function TerrainMail({batch,rows,templates:initialTemplates,sender,today}:Props){
  const [templates,setTemplates]=useState(initialTemplates);
  const start=templates.find(t=>t.name==='Après ma visite')||templates[0];
  const [model,choose]=useState(start?.id||'');
@@ -28,9 +28,42 @@ export function TerrainMail({rows,templates:initialTemplates,sender,today}:Props
  const [interval,setIntervalMinutes]=useState(10);
  const [results,update]=useState<Record<string,Result>>({});
  const [review,confirm]=useState(false);
- const [running,run]=useState(false);
+ const [running,run]=useState(true);
  const [notice,report]=useState('');
- const lock=useRef(false),stop=useRef(false);
+ const lock=useRef(false);
+ const [refresh,checkAgain]=useState(0);
+ const [remaining,setRemaining]=useState(0);
+ const [summary,setSummary]=useState('');
+ const endpoint='/api/terrain/envoi/lot?id='+encodeURIComponent(batch);
+ useEffect(()=>{
+  let timer:ReturnType<typeof setTimeout>;
+  const controller=new AbortController();
+  async function poll(){
+   try{
+    const response=await fetch(endpoint,{cache:'no-store',signal:controller.signal});
+    if(!response.ok)throw new Error();
+    const data=await response.json() as {remaining:number;items:{id:string;state:Recipient['state']}[]};
+    if(controller.signal.aborted)return;
+    const pending=data.remaining>0;
+    update(Object.fromEntries(data.items.map(item=>[item.id,{state:item.state,message:item.state==='failed'?'Vérifiez la boîte et le destinataire.':''}])));
+    setRemaining(data.remaining);
+    run(pending);
+    if(pending){
+     report('Lot confirmé · '+data.remaining+' en cours ou en attente. Vous pouvez quitter cette page.');
+     timer=setTimeout(poll,5000);
+    }else{
+     if(refresh)report(summary||'Traitement terminé. Vérifiez les fiches et les relances avant tout nouvel envoi.');
+     lock.current=false;
+    }
+   }catch{
+    if(controller.signal.aborted)return;
+    report('Suivi momentanément indisponible. Nouvelle vérification dans 10 secondes.');
+    timer=setTimeout(poll,10000);
+   }
+  }
+  void poll();
+  return ()=>{controller.abort();clearTimeout(timer);};
+ },[endpoint,refresh,summary]);
  const messages=rows.map((r,i)=>{
   const state=results[r.id]?.state||r.state;
   const merged=personalize(content,r.fields);
@@ -58,42 +91,34 @@ export function TerrainMail({rows,templates:initialTemplates,sender,today}:Props
  }
  async function deliver(){
   if(!sender||!review||!ready||lock.current)return;
-  lock.current=true;stop.current=false;run(true);confirm(false);
-  let done=0;
+  lock.current=true;run(true);confirm(false);report('Enregistrement du lot…');
+  const messages=list.map(row=>({id:row.id,version:row.version,previous:row.previous,accountId:sender.id,templateId:model,
+   subject:content.subject,body:content.body,preview:{subject:row.merged.subject,body:row.merged.body},action,...planning.get(row.id)}));
   try{
-   for(const row of list){
-    if(stop.current)break;
-    preview(row.i);
-    report('Traitement de '+(done+1)+' sur '+list.length+' · Gardez cet écran ouvert.');
-    update(prev=>({...prev,[row.id]:{state:'sending',message:'Envoi en cours…'}}));
-    const at=planning.get(row.id);
-    let result:Result;
-    try{
-     const response=await fetch('/api/terrain/envoi',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({id:row.id,version:row.version,previous:row.previous,accountId:sender.id,templateId:model,
-       subject:content.subject,body:content.body,preview:{subject:row.merged.subject,body:row.merged.body},action,...at})});
-     result=await response.json();
-     if(!['sent','failed','uncertain','sending'].includes(result.state))throw new Error();
-     if(response.status===403||result.state==='uncertain'||result.state==='sending')stop.current=true;
-    }catch{
-     result={state:'uncertain',message:'Connexion interrompue. Vérifiez vos messages envoyés avant de continuer.'};
-     stop.current=true;
-    }
-    update(prev=>({...prev,[row.id]:result}));
-    select(prev=>{const next=new Set(prev);next.delete(row.id);return next;});
-    done++;
+   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed:true,messages})});
+   if(!response.ok&&response.status!==409){
+    report((await response.json()).message||'Lot non confirmé. Vérifiez les informations.');
+    lock.current=false;run(false);return;
    }
-  }finally{
-   report(done===list.length?'Traitement terminé.':'Envoi interrompu. '+(list.length-done)+' en attente.');
-   lock.current=false;run(false);
-  }
+   if(response.status===409){setSummary((await response.json()).message);checkAgain(x=>x+1);return;}
+   setSummary('');select(new Set());
+   report('Lot confirmé. Vous pouvez quitter cette page.');
+  }catch{report('Connexion interrompue. Vérification du lot…');}
+  checkAgain(x=>x+1);
+ }
+ async function cancel(){
+  try{
+   const response=await fetch(endpoint,{method:'DELETE'});
+   if(!response.ok)throw new Error();
+   setSummary('Envois non commencés annulés. Les messages déjà traités restent sur les fiches.');checkAgain(x=>x+1);
+  }catch{report('Arrêt non confirmé. Vérifiez le suivi du lot.');}
  }
  return <>
   <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-navy-800 p-4 text-white">
    <div className="break-all font-semibold">{sender?.email||'Boîte OVH à connecter'}</div>
    <span>{rows.length} au total · {sent} envoyé{sent>1?'s':''} · {issues} à vérifier</span>
    {notice&&<p role="status" className="w-full">{notice}</p>}
-   {running&&<button className="underline" onClick={()=>stop.current=true}>Arrêter après cet e-mail</button>}
+   {running&&remaining>0&&<button className="underline" onClick={cancel}>Arrêter après cet e-mail</button>}
   </section>
   <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.2fr)]">
    <aside className={panel}>
@@ -165,7 +190,7 @@ export function TerrainMail({rows,templates:initialTemplates,sender,today}:Props
      {retry>0&&<p className="text-amber-900">Vérifiez les échanges précédents pour {retry} des contacts sélectionnés.</p>}
      {review?<div className="space-y-3">
       <p className="break-words font-semibold">Envoyer maintenant {countLabel(list.length)} depuis {sender?.email} ?</p>
-      <p>Chaque destinataire recevra uniquement son message. Gardez cette page ouverte jusqu’à la fin.</p>
+      <p>Chaque destinataire recevra uniquement son message. Après confirmation du lot, vous pouvez fermer cette page. Les envois continuent en arrière-plan.</p>
       <div className="flex flex-wrap gap-4"><button className={mailButton} disabled={!ready} onClick={()=>void deliver()}>Confirmer l’envoi de {countLabel(list.length)}</button>
        <button className="font-semibold" onClick={()=>confirm(false)}>Modifier</button></div>
      </div>:<button className={mailButton} disabled={!ready} onClick={()=>confirm(true)}>Vérifier l’envoi de {countLabel(list.length)}</button>}

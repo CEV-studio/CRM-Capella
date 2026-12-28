@@ -147,12 +147,14 @@ export function CopilotBubble() {
     setMail(false);
     setPending(prompt);
     let reply: Reply;
+    let answered=false;
     try {
       const response = await fetch("/api/harvey", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ question: prompt, history }),
       });
       const result = await response.json();
+      answered=response.ok&&!!result.text;
       reply = result.text ? result : { text: "Accès à Harvey refusé.", sources: [] };
     } catch {
       reply = { text: "Impossible de joindre Harvey. Vérifiez votre connexion et votre session.", sources: [] };
@@ -160,6 +162,12 @@ export function CopilotBubble() {
     if (controller.signal.aborted) return;
     request.current = null;
     if (Date.now() >= until) { reset(); return; }
+    // Only fixed codes and elapsed milliseconds. No content or identifiers.
+    void fetch('/api/notifications/health',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({metric:answered?'harvey_response':'harvey_error',path:'/harvey',ms:Date.now()-at}),
+      keepalive:true
+    }).catch(()=>{});
     setEntries(previous => [...previous.slice(-5), { at, question: prompt, reply }]);
     setPending("");
   }

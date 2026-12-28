@@ -26,19 +26,20 @@ export function scheduleNotifications(profile:Profile,scope:'standard'|'acd'='st
  return {queued:true};
 }
 
-// When the admin reconnects, resume only the new ACD queue. Never replay the
-// historical partner backlog or an unconfirmed SMTP submission.
-export function recoverAcdNotifications(profile:Profile){
- if(profile.email!==mailbox||!hasPermission(profile,'administration')||process.env.VERCEL_ENV!=='production')return;
- after(async()=>{
-  const result=await deliverNotifications(profile,undefined,'recovery');
-  if(result.failed)await sample('/notifications','mail');
- });
+// Scheduled independently of the user's browser. Only fresh ACD records
+// are eligible for recovery, never a partner message or uncertain submission.
+export async function recoverAcdNotifications(){
+ if(process.env.VERCEL_ENV!=='production')return;
+ const {data:profile,error}=await createAdminClient().from('profiles').select('*')
+  .eq('email',mailbox).eq('is_active',true).is('archived_at',null).maybeSingle();
+ if(error||!profile||!hasPermission(profile,'administration')){await sample('/notifications','mail');return;}
+ const result=await deliverNotifications(profile,undefined,'recovery');
+ if(result.failed)await sample('/notifications','mail');
 }
 
 export async function deliverNotifications(profile:Profile,since?:string,scope:Delivery='standard'){
  const empty={failed:0,sent:0};
- if(!production()||!profile.is_active)return empty;
+ if(!production()||!profile.is_active||(!since&&scope!=='recovery'))return empty;
  if(scope==='acd'){
   if(!since||!hasAnyPermission(profile,['crm','terrain','administration']))return empty;
  }else if(scope==='recovery'){
@@ -49,21 +50,20 @@ export async function deliverNotifications(profile:Profile,since?:string,scope:D
   const db=createAdminClient();
   const states=since?['pending']:['pending','failed'];
   let query=db.from('crm_notifications').select('id,recipient_id,email_to,title,body,acd_request_id,acd_attempts')
-   .in('email_status',states).order('created_at',{ascending:scope==='standard'}).limit(20);
+   .eq('delivery_enabled',true).in('email_status',states).order('created_at',{ascending:scope==='standard'}).limit(20);
   if(since)query=query.gte('created_at',since);
   if(since||!hasPermission(profile,'administration'))query=query.eq('actor_id',profile.id);
   if(scope!=='standard')query=query.not('acd_request_id','is',null).eq('email_to',mailbox);
   if(scope==='recovery'){
    const cutoff=new Date(Date.now()-5*60000).toISOString();
-   query=query.eq('recipient_id',profile.id).lt('created_at',cutoff).lt('acd_attempts',3)
+   query=query.eq('recipient_id',profile.id).lt('created_at',new Date(Date.now()-60000).toISOString()).lt('acd_attempts',3)
     .or('email_attempt_at.is.null,email_attempt_at.lt.'+cutoff);
   }
   const {data:rows,error}=await query;
   if(error)throw error;
   if(!rows?.length)return empty;
   const ids=rows.flatMap(row=>row.acd_request_id?[row.acd_request_id]:[]);
-  // In the Ventes flow, meters are committed after the request. Do not send
-  // during that interval or when the request was rolled back.
+  // Legacy clients may still commit the meters after creating a request.
   const ready=new Set<string>();
   if(ids.length){
    const {data:meters,error:meterError}=await db.from('acd_request_meters').select('request_id').in('request_id',ids);
@@ -86,7 +86,7 @@ export async function deliverNotifications(profile:Profile,since?:string,scope:D
    let claim=db.from('crm_notifications').update({
     email_status:'sending',email_attempt_at:new Date().toISOString(),
     ...(acd?{acd_attempts:row.acd_attempts+1}:{})
-   }).eq('id',row.id).in('email_status',states);
+   }).eq('id',row.id).eq('delivery_enabled',true).in('email_status',states);
    if(acd)claim=claim.eq('acd_attempts',row.acd_attempts).eq('acd_request_id',acd).eq('recipient_id',sender.id).eq('email_to',mailbox);
    const {data:claimed,error:claimError}=await claim.select('id').maybeSingle();
    if(claimError)throw claimError;

@@ -29,6 +29,8 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run test:permissions
+      - run: npm run test:harvey
+      - run: node tests/quality-scale.mjs
       - run: npm run test:belgium
       - run: node tests/crm-read-performance.mjs
       - run: npm run build

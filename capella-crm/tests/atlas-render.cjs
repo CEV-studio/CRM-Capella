@@ -17,6 +17,7 @@ const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'1234567890123
 const tables={profiles:[profile],terrain_origins:[{prospect_id:id,author_id:id}],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
 rpcs.atlas_pipeline={requests:tables.acd_requests,affaires:ledger.affaires,leads:[lead],files:[],appointments:[],sleeping:[]};
+rpcs.atlas_follow_up={planning:1,reminders:1,renewals:1,total:1,page:1,items:[{...lead,name:'Atelier test',owner:'Camille',meters:[{number:'12345678901234',energy:'gaz',end:'2027-01-31'}]}]};
 rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
 rpcs.atlas_visits_page={items:[{...lead,open:true,outcome:'Contacté',visits:1}],statuses:['Contacté'],page:1,pages:1,total:1,active:1,fresh:0,due:1,late:1,matches:1};
 let calls=[];
@@ -132,6 +133,8 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/prospection/[id]",
   "/prospection/nouveau",
   "/prospection",
+  "/prospection?vue=suivi&status=rappels",
+  "/prospection/terrain?vue=suivi&status=echeances",
   "/prospection/terrain",
   "/qualite/[id]",
   "/qualite/agents",
@@ -264,6 +267,45 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
   const results=await Promise.all(Array.from({length:50},()=>test(visits)));
   assert.ok(results.every(r=>r.status===200&&!r.fail));
   console.log('PASS 50 concurrent pages (local fixture), p95 ms',results.map(r=>r.t).sort((a,b)=>a-b)[47]);
+ }
+ if(process.env.ATLAS_BROWSER==='1'){
+  const {chromium}=require('playwright-core');
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try{
+   for(const role of ['terrain','crm','adv','administration']){
+    profile.permissions=[role];profile.role=role==='administration'?'admin':'commercial';
+    const ctx=await browser.newContext({viewport:role==='terrain'?{width:390,height:840}:{width:1400,height:910},serviceWorkers:'block'});
+    await ctx.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+    await ctx.addCookies([{...cookie,url:base}]);
+    const page=await ctx.newPage();page.setDefaultTimeout(7500);
+    const crashes=[];page.on('pageerror',err=>crashes.push(err.message.slice(0,200)));
+    if(role==='terrain'||role==='crm'){
+     const url=role==='terrain'?'/prospection/terrain':'/prospection';
+     await page.goto(base+url);
+     await page.getByRole('link',{name:/Échéances à 8 mois/}).first().click();
+     await page.getByRole('heading',{name:'Relances et échéances'}).waitFor();
+     assert.equal(new URL(page.url()).pathname,url);
+     await page.getByRole('link',{name:/Rappels sans action/}).first().click();
+     await page.waitForURL(/status=rappels/);
+     const target=page.getByRole('link',{name:/Ouvrir la fiche/}).first();
+     const path=await target.getAttribute('href');
+     assert.ok(path.startsWith(role==='terrain'?url+'?vue=fiche&retour=suivi':url+'/'+id));
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow '+role);
+    }else if(role==='adv'){
+     await page.goto(base+'/admin/acd?vue=detail');
+     await page.getByText(/L’envoi au client et la signature/).first().waitFor();
+     assert.equal(await page.locator('a[href="/admin/commerciaux"]').count(),0);
+    }else{
+     await page.goto(base+'/admin/supervision');
+     await page.getByRole('heading',{name:'Suivi des notifications'}).waitFor();
+     await page.goto(base+'/notifications');
+     assert.equal(await page.getByText(/Relancer les mails en échec/).count(),0);
+    }
+    assert.deepEqual(crashes,[]);
+    await ctx.close();
+    console.log('PASS Edge',role);
+   }
+  }finally{await browser.close();}
  }
  console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 8 parcours avec droits restreints.');
  }finally{app.kill();api.close()}
