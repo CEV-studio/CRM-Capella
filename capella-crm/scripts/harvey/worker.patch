@@ -1,0 +1,111 @@
+--- a/harvey_notion.py
++++ b/harvey_notion.py
+@@ -137,5 +137,5 @@
+-    head=re.match(r"^(?:c'?est (?:quoi|uqoi)|qu'?est[- ]ce (?:qu[' ]|que )|(?:que |ca )?signifie(?:nt)?|(?:quelle est la )?difference entre|definition (?:de|du)|explique(?:[- ]moi|r)?|a quoi (?:sert|servent))\s*",q)
+-    if not head:
+-        return False
+-    words=set(re.findall(r"\b[a-z]+\b",q[head.end():]))
+-    subject=words-set("a l le la les des de du un une au aux en d et ou entre moi avec mots simples simplement rapidement svp stp".split())
++    head=re.match(r"^(?:c'?est (?:quoi|uqoi|qoui|koi)|qu'?est[- ]ce (?:qu[' ]|que )|(?:que |ca )?signifie(?:nt)?|(?:quelle est la )?difference entre|definition (?:de|du)|(?:m')?explique(?:[- ]moi|r)?|a quoi (?:sert|servent))\s*",q)
++    if not head and not re.fullmatch(r"[a-z]{3,8}\s*\?",q):
++        return False
++    words=set(re.findall(r"\b[a-z]+\b",q[head.end():] if head else q))
++    subject=words-set("a l le la les des de du un une au aux en d et ou entre moi avec mots simples simplement rapidement svp stp difference".split())
+@@ -154 +154,2 @@
+-    if definition(packet):
++    fast=definition(packet)
++    if fast:
+@@ -159 +160,6 @@
+-    if navigation:
++    if fast:
++        lesson=runpy.run_path(str(ROOT/"notion_speed.py"))
++        parts=lesson["numbered"](packet)
++        agent.ephemeral_system_prompt=instruction(True,False).removesuffix(NAVIGATION)+lesson["TEACH"]
++        question=lesson["lesson"](packet,parts)
++    elif navigation:
+@@ -165 +171 @@
+-    if related:
++    if related and not fast:
+@@ -174,0 +181,4 @@
++        if fast and isinstance(parsed,dict) and ("appuis" in parsed or "texte" in parsed):
++            parsed=lesson["explain"](parsed,parts)
++            if not parsed:
++                return '{"relecture":true}'
+@@ -250 +260 @@
+-        if time.monotonic()-started>5 or "index" not in locals():
++        if time.monotonic()-started>11 or "index" not in locals():
+--- a/study.py
++++ b/study.py
+@@ -153,0 +154,12 @@
++    # For "comment expliquer X à mon client qui ...", use Harvey's own
++    # vocabulary to open X first. Compose still sees the complete question
++    # at normal effort, and can request more passages or decline.
++    context=re.fullmatch(r"(?:comment |peux[- ]tu )?(?:expliquer|explique|présenter|présente)(?:[- ]moi)? (.{3,54}?) (?:à|a) (?:un|mon|ce|ton|notre) client\b.{0,100}",packet["question"],re.I)
++    if context and not re.search(r"\d|(?:brouillon|mail|contrat|taxe|risque|condition|obligation|négoci|garanti|résili|pénalité|droit)",packet["question"],re.I):
++        focus=context.group(1).strip()
++        if not re.search(r"\bclient\b",focus,re.I):
++            plan=choose({**packet,"question":focus})
++            if plan and plan.get("passages"):
++                plan["question"]=packet["question"]
++                if len(compact(plan).encode())<=2800:
++                    return plan
+--- a/continuous_relay.py
++++ b/continuous_relay.py
+@@ -5,0 +6 @@
++import threading
+@@ -46 +47,2 @@
+-sys.stdout.write(output)
++sys.stdout.write(output + chr(10))
++sys.stdout.flush()
+@@ -62,12 +64,39 @@
+-    with child:
+-        try:
+-            response,_=child.communicate(input=question.encode(),timeout=34)
+-        except BaseException:
+-            child.kill()
+-            child.communicate()
+-            raise
+-        if child.returncode:
+-            raise RuntimeError("model unavailable")
+-    text=response.decode().strip()
+-    if not 10<=len(text)<=1800:
+-        raise ValueError("output")
++    return receive(child, question)
++
++def reap(child):
++    # A model process handles a single request. Cleanup can finish after
++    # delivery; never keep a stalled child or reuse its conversation.
++    try:
++        child.wait(timeout=8)
++    except subprocess.TimeoutExpired:
++        child.kill()
++        child.wait()
++    finally:
++        if not child.stdin.closed:
++            child.stdin.close()
++        child.stdout.close()
++
++def receive(child, question, timeout=34):
++    deadline=time.monotonic()+timeout
++    response=bytearray()
++    try:
++        child.stdin.write(question.encode())
++        child.stdin.close()
++        while True:
++            left=deadline-time.monotonic()
++            if left<=0 or not select.select([child.stdout],[],[],left)[0]:
++                raise TimeoutError("model timeout")
++            chunk=os.read(child.stdout.fileno(),8192)
++            if not chunk or len(response)+len(chunk)>7201:
++                raise ValueError("incomplete model output")
++            response.extend(chunk)
++            if response.endswith(b"\n"):
++                break
++        text=response.decode().strip()
++        if not 10<=len(text)<=1800 or not isinstance(json.loads(text),dict):
++            raise ValueError("output")
++    except BaseException:
++        child.kill()
++        reap(child)
++        raise
++    threading.Thread(target=reap,args=(child,),daemon=True).start()

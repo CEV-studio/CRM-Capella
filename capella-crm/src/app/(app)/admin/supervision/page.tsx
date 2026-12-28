@@ -1,3 +1,6 @@
+import {Suspense} from 'react';
+import {hasHarveyAccess} from '@/lib/harvey/access';
+import {librarySummary} from '@/lib/harvey/index';
 import Link from 'next/link';
 import {requireAdmin} from '@/lib/auth';
 import {createAdminClient} from '@/lib/supabase/admin';
@@ -20,11 +23,12 @@ async function loadHealth(){
 export default async function Health(){
  const {health,pending,failed,blocked,queue,late,legacy,now}=await loadHealth();
  const unavailable=[health,pending,failed,blocked,queue,late,legacy].some(r=>r.error);
- const metrics:Record<string,string>={harvey_response:'Harvey · réponse reçue',harvey_error:'Harvey · erreur de requête',LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
+ const metrics:Record<string,string>={harvey_access:'Harvey · contrôle des accès',harvey_library:'Harvey · lecture Notion',harvey_once:'Harvey · un échange',harvey_multiple:'Harvey · plusieurs échanges',harvey_response:'Harvey · réponse reçue',harvey_error:'Harvey · erreur de requête',LCP:'Affichage principal',INP:'Réactivité',interface:'Page interrompue',navigateur:'Erreur navigateur',serveur:'Erreur serveur',promesse:'Erreur asynchrone',mail:'Alerte e-mail',push:'Notification mobile'};
  return <main className="mx-auto max-w-6xl space-y-6 p-5 sm:p-8">
   <header><h1 className="text-2xl font-bold text-navy-900">Supervision</h1>
    <p className="mt-1 text-sm text-navy-600">Version {process.env.NEXT_PUBLIC_ATLAS_VERSION} · Indicateurs des sept derniers jours · Heure de Paris</p>
   </header>
+  <Suspense fallback={null}><HarveyLibrary/></Suspense>
   {unavailable&&<p role="alert" className="rounded-xl bg-amber-50 p-4">Certaines mesures sont indisponibles. Vérifiez la configuration serveur.</p>}
   <section className="grid gap-3 sm:grid-cols-3">
    {[[pending.count,'Mails en attente'],[failed.count,'Envois en échec'],[blocked.count,'Envois à vérifier après 10 min']].map(([value,label])=>
@@ -60,4 +64,19 @@ export default async function Health(){
    {!unavailable&&!health.data?.length&&<p className="py-6 text-center text-sm">En attente des premiers relevés.</p>}
   </section>
  </main>;
+}
+
+async function HarveyLibrary(){
+ const actor=await requireAdmin();
+ if(!await hasHarveyAccess(actor))return null;
+ const info=await librarySummary().catch(()=>null);
+ return <section className="space-y-2 rounded-2xl border border-navy-100 bg-white p-5">
+  <h2 className="text-lg font-bold">Harvey · Bibliothèque Notion</h2>
+  {!info?.cards?<p role="alert" className="text-sm text-amber-900">Aucune fiche disponible. Vérifiez la connexion et les validations dans Notion.</p>:
+   <>
+    <p className="text-sm">Courtage France · <strong>{info.cards} fiches utilisables</strong> · {info.passages} passages</p>
+    <p className="text-sm text-navy-600">Lecture du {new Date(info.refreshedAt).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'})} (Paris) · Actualisation par tranche de 15 minutes.</p>
+    <a className="text-sm font-semibold underline" href="https://www.notion.so/4309137cd10181c79807c8b49517d3c2" target="_blank" rel="noopener noreferrer">Ouvrir Courtage France dans Notion ↗</a>
+   </>}
+ </section>;
 }
