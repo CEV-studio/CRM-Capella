@@ -54,6 +54,7 @@ export function canUseHarvey(profile: PermissionProfile & { must_change_password
 export function canAccessPath(profile:PermissionProfile,path:string,method='GET'):boolean{
  if(profile.is_active===false)return false;
  path=path.split('?')[0].replace(/\/+$/,'')||'/';
+ if(path==='/api/taches')return (method==='GET'||method==='POST')&&hasAnyPermission(profile,['crm','terrain','administration']);
  if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(path==='/api/harvey/veille'||path==='/api/atlas/delivery')return false; // Signature machine uniquement, y compris pour un administrateur.
  if(hasPermission(profile,'administration'))return true;

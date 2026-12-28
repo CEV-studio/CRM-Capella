@@ -5,6 +5,7 @@ import {Sun,PhoneCall,Kanban,Files,CalendarDays,AlarmClock,Mail,ChartNoAxesCombi
 import {CRM_APPS,canSeeApp,appDestination} from '@/lib/apps';
 import {canAccessPath,hasPermission,hasAnyPermission,permissionLabels} from '@/lib/permissions';
 import type {Profile} from '@/lib/domain/database.types';
+import {PersonalTasks} from './personal-tasks';
 import {Art,Jump,Modal,initials,stamp} from './ui';
 type Item=[string,string,LucideIcon];
 type Group=[string,Item[]];
@@ -33,6 +34,7 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
  const apps=CRM_APPS.filter(app=>canSeeApp(profile,app));
  const current=apps.find(a=>a.routes.some(r=>path===r||path.startsWith(r+'/')));
  const zone=path==='/agenda'||path==='/pilotage'&&!current||path==='/email'&&(hasPermission(profile,'crm')||hasPermission(profile,'administration'))?'ventes':current?.id||'home';
+ const showTasks=(zone==='ventes'||zone==='terrain'||path==='/email')&&canAccessPath(profile,'/api/taches');
  const isOps=['qualite','comptabilite','admin','reservoir'].includes(zone),isBe=zone==='belgique',isAdv=zone==='adv',isSales=zone==='ventes',isPartner=zone==='apporteurs'||zone==='terrain';
  const title=names[zone];
  const appHref=(id:string,href:string)=>appDestination(profile,id,href);
@@ -53,13 +55,14 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
  const mainTarget=zone==='terrain'?field+(newOpportunity?'?vue=opportunite':'?vue=nouvelle'):zone==='apporteurs'?'/partenaires/opportunites/nouvelle':'/prospection/nouveau';
  const profileButton=<button className="profile" onClick={()=>setPopup('apps')}><span className="avatar">{initials(profile.full_name)}</span><span>{profile.full_name}<sub>{zone==='home'?(hasPermission(profile,'administration')?'Administration':apps.length>1?apps.length+' applications':permissionLabels(profile).split(' · ')[0]):title}</sub></span><ChevronsUpDown size={15}/></button>;
  return <div className={'atlas '+extra}>
-  <link rel="stylesheet" href="/atlas/original.css?v=20261221adv" precedence="atlas"/><link rel="stylesheet" href="/atlas/adjust.css?v=20261221adv" precedence="atlas"/>
+  <link rel="stylesheet" href="/atlas/original.css?v=20261221adv" precedence="atlas"/><link rel="stylesheet" href="/atlas/adjust.css?v=20261228tasks" precedence="atlas"/>
   <aside>{logo}{menu}<div className="bottom"><nav><button onClick={()=>setPopup('apps')}><LayoutGrid size={18}/>Applications</button><button onClick={()=>setPopup('help')}><CircleHelp size={18}/>Guide Atlas</button></nav>{profileButton}</div></aside>
   <header className="row between"><button className="square mobile" aria-label="Navigation" onClick={()=>setPopup('menu')}><Menu size={18}/></button><span className="minibrand">{logo}</span>
    <div className="crumb row">{isBe?'🇧🇪':<PanelsTopLeft size={18}/>}{title}<ChevronRight size={15}/><b>{active?.[1]||'Capella Energy'}</b></div>
    <div className="row tools">{isSales||isPartner||isAdv?<><button className={isPartner?'square':'find'} aria-label="Rechercher" onClick={search}><Search size={18}/>{!isPartner&&<><span>Rechercher</span><kbd>Ctrl K</kbd></>}</button>
+   {showTasks&&<PersonalTasks key={profile.id} owner={profile.id}/>}
    <Jump to="/notifications" css="square" label="Notifications"><Bell size={18}/></Jump>
-   {isAdv&&params.get('vue')==='cotations'?<Jump to="/adv" css="primary"><Inbox size={16}/>File de traitement</Jump>:isAdv?<button className="primary" onClick={()=>{const next=document.querySelector<HTMLButtonElement>('button[data-adv-row][aria-pressed=true] + button[data-adv-row]')||document.querySelector<HTMLButtonElement>('button[data-adv-row]');if(next){next.click();if(innerWidth>=1000)next.scrollIntoView({block:'nearest'})}else router.push('/adv')}}><ArrowRight size={17}/>Demande suivante</button>:allowed([mainTarget,'',Plus])&&<Jump to={mainTarget} css="primary"><Plus size={18}/>{newOpportunity?'Nouvelle opportunité':zone==='terrain'?'Nouvelle visite':isPartner?'Nouveau dossier':'Nouveau prospect'}</Jump>}</>:<><span className="beDay row"><CalendarDays size={16}/> {stamp(today)}</span><button className="secondary" onClick={()=>setPopup('apps')}><LayoutGrid size={16}/>Espaces<ChevronDown size={14}/></button></>}</div>
+   {isAdv&&params.get('vue')==='cotations'?<Jump to="/adv" css="primary"><Inbox size={16}/>File de traitement</Jump>:isAdv?<button className="primary" onClick={()=>{const next=document.querySelector<HTMLButtonElement>('button[data-adv-row][aria-pressed=true] + button[data-adv-row]')||document.querySelector<HTMLButtonElement>('button[data-adv-row]');if(next){next.click();if(innerWidth>=1000)next.scrollIntoView({block:'nearest'})}else router.push('/adv')}}><ArrowRight size={17}/>Demande suivante</button>:allowed([mainTarget,'',Plus])&&<Jump to={mainTarget} css="primary"><Plus size={18}/>{newOpportunity?'Nouvelle opportunité':zone==='terrain'?'Nouvelle visite':isPartner?'Nouveau dossier':'Nouveau prospect'}</Jump>}</>:<>{showTasks&&<PersonalTasks key={profile.id} owner={profile.id}/>}<span className="beDay row"><CalendarDays size={16}/> {stamp(today)}</span><button className="secondary" onClick={()=>setPopup('apps')}><LayoutGrid size={16}/>Espaces<ChevronDown size={14}/></button></>}</div>
   </header>
   <div className="mount">{children}</div>
   {popup&&<Modal title={popup==='apps'?'Applications Capella':popup==='menu'?'Navigation':popup==='search'?'Rechercher':'Guide Atlas'} close={()=>setPopup('')}>

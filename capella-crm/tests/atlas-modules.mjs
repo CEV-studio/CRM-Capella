@@ -19,6 +19,7 @@ let pathname='/',params=new URLSearchParams(),profile;
 const nav={useRouter:()=>({}),usePathname:()=>pathname,useSearchParams:()=>params};
 const components=compile('src/components/atlas/ui.tsx',{'next/navigation':nav,'./illustrations.json':require('../src/components/atlas/illustrations.json')});
 const mocks={'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
+mocks['./personal-tasks']=compile('src/components/atlas/personal-tasks.tsx');
 const {AtlasFrame}=compile('src/components/atlas/frame.tsx',mocks);
 const {AppLauncher}=compile('src/components/app-launcher.tsx',mocks);
 const {PermissionFields}=compile('src/components/permission-fields.tsx',mocks);
@@ -39,6 +40,14 @@ assert.deepEqual(allowedApps(['qualite','adv']),['adv','qualite']);
 assert.deepEqual(allowedApps(['terrain','crm']),['terrain','ventes']);
 assert.deepEqual(allowedApps(['apporteur','adv']),['adv','apporteurs']);
 const admin=['administration'];
+for(const keys of [['crm'],['terrain'],['crm','terrain'],admin]){
+  const path=keys.includes('terrain')?'/prospection/terrain':'/journee';
+  assert.equal((render(path,keys).match(/aria-label="Mes tâches"/g)||[]).length,1);
+}
+for(const path of ['/adv','/commissions','/qualite','/partenaires','/admin/commerciaux']){
+  assert.doesNotMatch(render(path,admin),/Mes tâches/);
+}
+assert.equal(canAccessPath(profileOf('terrain'),'/api/taches','DELETE'),false);
 for(const keys of [['adv'],['adv','qualite'],['adv','apporteur'],admin]){
  const menu=render('/adv',keys);
  assert.match(menu,/Cotations/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
@@ -89,8 +98,8 @@ for(const file of fs.readdirSync('src/app',{recursive:true}).map(s=>s.replaceAll
 const common=['/','/parametres','/notifications','/api/notifications/lire','/api/notifications/health','/api/notifications/device','/api/partenaires/notifications','/changer-mot-de-passe','/deconnexion','/qualite/'+id,'/api/qualite/'+id+'/commentaires'];
 const expected={
  harvey:['/api/harvey'],
- crm:['/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
- terrain:['/api/terrain/opportunites','/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
+ crm:['/api/taches','/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
+ terrain:['/api/taches','/api/terrain/opportunites','/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
  apporteur:['/partenaires','/api/partenaires','/pieces'],
  adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
  comptabilite:['/commissions','/comptabilite','/api/belgique/document','/api/belgique/import','/api/belgique/export'],

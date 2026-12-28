@@ -24,6 +24,24 @@ let calls=[];
 const api=createServer(async (req,res)=>{
  let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
  let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
+ if(k==='atlas_personal_tasks'){
+   const rows=tables.atlas_personal_tasks??=[];
+   const body=[];
+   for await(const part of req)body.push(part);
+   const fields=body.length?JSON.parse(Buffer.concat(body)):null;
+   const hit=rows.filter(row=>['id','owner_id','revision','done'].every(field=>!v.has(field)||v.get(field)==='eq.'+row[field]));
+   if(req.method==='POST'){
+     const item={...fields,revision:1,done:false};
+     if(rows.some(row=>row.id===item.id)){
+       res.writeHead(409,{'content-type':'application/json'});res.end('{"code":"23505"}');return;
+     }
+     rows.push(item);data=[item];
+   }else{
+     data=hit;
+     if(req.method==='PATCH')for(const row of hit)Object.assign(row,fields,{revision:row.revision+1});
+     if(req.method==='DELETE')tables.atlas_personal_tasks=rows.filter(row=>!hit.includes(row));
+   }
+ }
  if(k==='affaires'&&v.get('id')==='eq.'+id)data=[deal];
  if(k==='prospects'&&v.get('stage')==='eq.DDF trop éloignée')data=[];
  if(['field_visits','terrain_origins','terrain_opportunities'].includes(k)&&!['administration','terrain'].some(v=>profile.permissions.includes(v)))data=[];
@@ -58,6 +76,33 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  {
    const route=(path,method="GET")=>fetch(base+path,{method,redirect:"manual",headers:{cookie:cookie.name+"="+cookie.value}});
    const permissions=profile.permissions;
+   const tasks=(payload,actor=id,origin=base)=>fetch(base+'/api/taches',{
+     method:payload?'POST':'GET',headers:{cookie:cookie.name+'='+cookie.value,origin,
+       'x-atlas-account':actor,'content-type':'application/json'},
+     body:payload?JSON.stringify(payload):undefined,redirect:'manual'
+   });
+   const task={id:second,title:'Relance',action:'add',due_on:null};
+   profile.permissions=['crm'];
+   assert.equal((await tasks(null,second)).status,403);
+   assert.equal((await tasks(task,id,'https://example.test')).status,403);
+   assert.equal((await tasks({...task,due_on:'2026-02-31'})).status,400);
+   assert.equal((await tasks({...task,title:'    '})).status,400);
+   assert.equal((await tasks({...task,owner_id:second})).status,201);
+   assert.equal(tables.atlas_personal_tasks[0].owner_id,id);
+   assert.equal((await tasks(task)).status,200,'network retry');
+   profile.permissions=['terrain'];
+   const all=await tasks();
+   assert.match(all.headers.get('cache-control'),/no-store/);
+   assert.equal((await all.json()).count,1);
+   const toggle={id:second,action:'check',done:true,revision:1};
+   assert.equal((await tasks(toggle)).status,200);
+   assert.equal((await tasks(toggle)).status,409,'stale tab');
+   assert.equal((await tasks({id:second,action:'remove',revision:2})).status,200);
+   profile.permissions=['adv'];
+   assert.equal((await tasks()).status,403);
+   assert.equal((await tasks(task)).status,403);
+   console.log('PASS Mes tâches · session, origine, date, création unique, changement de module et conflits');
+
    profile.permissions=["email","terrain"];
    for(const role of ["crm","terrain"]){
      profile.permissions=[role];
@@ -282,6 +327,45 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
     if(role==='terrain'||role==='crm'){
      const url=role==='terrain'?'/prospection/terrain':'/prospection';
      await page.goto(base+url);
+     const button=(name)=>page.getByRole('button',{name,exact:true});
+     const openTasks=async()=>{
+       await button('Mes tâches').click();
+       await page.getByRole('dialog',{name:'Mes tâches'}).waitFor();
+     };
+     const label='Préparer le comparatif';
+     const item=page.getByRole('checkbox',{name:label});
+     await openTasks();
+     await page.getByRole('textbox',{name:'Nouvelle tâche'}).fill(label);
+     await page.getByLabel('Échéance facultative').fill('2025-03-01');
+     await button('Ajouter').click();
+     await item.waitFor();
+     await page.getByText('En retard',{exact:false}).first().waitFor();
+     assert.equal(await page.locator('dialog.personalSheet').evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+     await button('Fermer les tâches').click();
+     assert.equal(page.url(),base+url);
+     await page.reload();await openTasks();
+     await item.waitFor();
+     await button('Modifier '+label).click();
+     await page.getByRole('textbox',{name:'Modifier la tâche'}).fill('Vérifier le comparatif');
+     await button('Enlever la date').click();
+     await button('Enregistrer').click();
+     const edited=page.getByRole('checkbox',{name:'Vérifier le comparatif'});
+     await edited.click();
+     await page.getByText('Tâche terminée.').waitFor();
+     await page.getByRole('button',{name:/^Terminées/}).click();
+     assert.equal(await edited.isChecked(),true);
+     await edited.click();
+     await page.getByText('Tâche rouverte.').waitFor();
+     await page.getByRole('button',{name:/^À faire/}).click();
+     await button('Supprimer Vérifier le comparatif').click();
+     await button('Annuler').click();
+     await button('Supprimer Vérifier le comparatif').click();
+     await button('Supprimer').click();
+     await page.getByText('Vous êtes à jour').waitFor();
+     await page.keyboard.press('Escape');
+     assert.equal(page.url(),base+url);
+     console.log('PASS Mes tâches · parcours complet',role);
+
      await page.getByRole('link',{name:/Échéances à 8 mois/}).first().click();
      await page.getByRole('heading',{name:'Relances et échéances'}).waitFor();
      assert.equal(new URL(page.url()).pathname,url);

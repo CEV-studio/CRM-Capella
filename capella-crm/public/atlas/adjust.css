@@ -128,3 +128,101 @@
  }
  @media(max-width:640px){.pricingTools .prospectTabs{gap:13px}.pricingTools .prospectTabs button{font-size:12px}.queueTitle{flex-wrap:wrap;gap:10px}}
 }
+
+/* Personal tasks stay in the current workspace, including on small screens. */
+@scope (.atlas) {
+ :scope .tools:has(.taskLauncher){gap:13px}
+ :scope .taskLauncher{position:relative;flex-shrink:0;gap:7px;min-height:37px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:white;color:var(--text);white-space:nowrap}
+ .taskLauncher svg{color:var(--accent)}
+ .taskLauncher b,.taskTabs b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;font-size:11px;color:var(--accent);background:#e8efff}
+ :scope .taskLauncher:hover{border-color:#9bb8f9;background:#f6f9ff}
+ :scope dialog.personalSheet{position:fixed;inset:0 0 0 auto;margin:0;padding:0;border:0;border-radius:22px 0 0 22px;width:min(470px,100%);height:100dvh;max-height:100dvh;max-width:100%;overflow:hidden;background:white;box-shadow:-14px 0 60px #10244425}
+ .personalSheet[open]{display:flex;flex-direction:column}
+ .personalTop,.taskOptions,.taskRow,.taskConfirm,.taskPages,.taskTabs{display:flex;align-items:center}
+ .personalTop{gap:13px;padding:26px 23px 20px}
+ .personalTop p{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin:5px 0 0;letter-spacing:0}
+ .personalTop h2{font-size:23px;margin:0}
+ .taskMark{display:grid;place-items:center;height:45px;width:45px;border-radius:14px;background:#ebf1ff;color:var(--accent)}
+ .personalTop .taskIcon{margin-left:auto}
+ :scope .taskIcon,.taskCheck,.taskPages button{flex:none;width:36px;height:36px;color:var(--muted);border-radius:10px}
+ .personalSheet button:disabled{opacity:.5}
+ .personalSheet button:not(:disabled):hover:not(.taskSave){color:var(--accent);background:var(--low)}
+ .personalSheet button.danger:not(:disabled):hover{background:#fff1f2;color:var(--red)}
+ :scope .personalSheet form.taskEditor{display:grid;gap:10px;padding:10px 12px 12px;margin:0 22px;border-radius:15px;border:1px solid #d6e0f1;background:#f7f9fd;min-width:0}
+ .personalSheet form.taskEditor:focus-within{border-color:#86aafa;box-shadow:0 0 0 3px #edf3ff}
+ :scope .personalSheet .taskEditor input[type=text]{min-width:0;width:100%;height:34px;padding:0 3px;border:0;box-shadow:none;background:transparent;font-size:15px;outline:none}
+ .taskOptions{gap:6px;min-width:0;flex-wrap:wrap}
+ .taskSpacer{flex:1}
+ :scope .taskCalendar{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:9px;background:white;color:var(--muted);font-size:12px;font-weight:650;cursor:pointer}
+ .taskCalendar:focus-within{outline:2px solid var(--accent)}
+ :scope .taskEditor .taskCalendar input{position:absolute;inset:0;width:100%;min-width:0;height:100%;margin:0;opacity:0;cursor:pointer}
+ .taskOptions button{font-size:12px;min-height:34px;gap:5px;padding:0 7px;border-radius:9px}
+ .taskOptions button.clearDate{padding:0 4px;color:var(--muted)}
+ :scope .taskSave{padding:0 12px;color:white;background:var(--accent);font-weight:750}
+ .taskSave:not(:disabled):hover{background:#184dcd;color:white}
+ :scope .personalSheet .taskSave:disabled{background:#e2e9f8;color:#516687;opacity:1}
+ .taskTabs{margin:17px 22px 0;border-bottom:1px solid var(--line);gap:14px}
+ .taskTabs button{color:var(--muted);gap:7px;padding:12px 5px;border-bottom:2px solid transparent}
+ .taskTabs button[aria-pressed=true]{color:var(--accent);border-bottom-color:currentColor}
+ .taskFeedback:not(:empty){padding:10px 22px 0;font-size:12px;color:var(--muted)}
+ .taskScroll{overflow:auto;overscroll-behavior:contain;min-height:0;padding:0 22px calc(22px + env(safe-area-inset-bottom))}
+ .taskScroll ul{padding:0;margin:0;list-style:none}
+ .taskScroll li{border-bottom:1px solid #e8edf5;padding:11px 0}
+ .taskRow{gap:1px}
+ :scope .taskScroll li .taskEditor{margin:0}
+ .taskCheck span{display:grid;place-items:center;width:20px;height:20px;border:1.6px solid #aebed9;border-radius:7px}
+ .taskCheck[aria-checked=true] span{background:var(--mint);border-color:var(--mint);color:white}
+ .taskCheck[aria-checked=true]+.taskCaption{color:var(--muted);text-decoration:line-through}
+ .taskCaption{min-width:0;flex:1;padding:2px 6px;font-size:14px;line-height:1.5;overflow-wrap:anywhere;font-weight:650}
+ .taskCaption time{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:12px;color:var(--muted)}
+ .taskCaption .late{color:var(--red)}
+ .taskCaption .due{color:var(--accent)}
+ .taskBlank{display:grid;justify-items:center;gap:9px;text-align:center;padding:50px 16px;font-size:13px;color:var(--muted)}
+ .taskBlank svg{color:var(--mint)}
+ .taskBlank strong{color:var(--text);font-size:16px}
+ .taskConfirm{gap:8px;flex-wrap:wrap;margin-top:7px;background:#fff2f3;border-radius:10px;padding:8px;font-size:12px}
+ .taskConfirm button{font-size:12px;min-height:32px;padding:0 6px}
+ .taskConfirm button:first-child{margin-left:auto}
+ .taskConfirm button:last-child{color:#b91c3c}
+ .taskPages{justify-content:center;gap:14px;padding-top:12px;font-size:12px}
+ @media(max-width:1300px){
+  :scope .tools:has(.taskLauncher) .find{width:36px;padding:0;border:0;background:transparent}
+  :scope .tools:has(.taskLauncher) .find span,:scope .tools:has(.taskLauncher) .find kbd{display:none}
+ }
+ @media(max-width:1100px){
+  :scope .tools:has(.taskLauncher){gap:8px}
+  :scope .taskLauncher{padding:0;width:36px;border:0}
+  .taskLauncher>span{display:none}
+  .taskLauncher b{position:absolute;right:-4px;top:-2px;color:white;background:var(--accent);font-size:10px;height:17px;min-width:17px;padding:0 4px}
+ }
+ @media(max-width:650px){
+  :scope header:has(.taskLauncher){gap:4px;padding-inline:10px}
+  :scope .tools:has(.taskLauncher){gap:4px}
+  :scope header:has(.taskLauncher) .minibrand{display:none}
+  :scope dialog.personalSheet{border-radius:0}
+  :scope .personalSheet .taskEditor input[type=text]{font-size:16px}
+  .personalTop{padding:19px 15px}
+  :scope .personalSheet form.taskEditor,.taskTabs{margin-inline:14px}
+  .taskScroll{padding-inline:14px}
+  .taskCheck,:scope .personalSheet .taskIcon{width:39px;height:42px}
+ }
+ @media(min-width:380px) and (max-width:900px){
+  :scope .taskLauncher{width:auto;padding:0 10px;gap:6px;border:1px solid var(--line);font-size:12px}
+  .taskLauncher>span{display:inline}
+  .taskLauncher b{top:-7px;right:-6px}
+ }
+ @media(min-width:380px) and (max-width:430px){
+  :scope .taskLauncher{padding:0 6px}
+  .taskLauncher>svg{display:none}
+ }
+ @media(max-width:365px){
+  :scope .tools:has(.taskLauncher) .primary{font-size:11px;gap:4px;padding-inline:6px;white-space:normal;line-height:1.15}
+  :scope .tools:has(.taskLauncher) .primary svg{display:none}
+ }
+ @media(max-height:500px){
+  .personalTop{padding-block:8px}.taskTabs{margin-top:5px}
+  .taskTabs button{padding-block:6px}
+  .personalSheet[open]{overflow:auto;display:block}
+  .taskScroll{overflow:visible}
+ }
+}
