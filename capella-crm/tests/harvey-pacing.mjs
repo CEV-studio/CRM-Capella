@@ -13,7 +13,7 @@ try {
       archived_at timestamptz, must_change_password boolean default false,permissions text[] default '{harvey}',
       constraint profiles_permissions_known check(permissions is not null));`);
   await migration("20261222085912_atlas_harvey_access.sql");
-  await migration("20261228112639_harvey_per_account_pacing.sql");
+  await migration("20261228112639_atlas_harvey_per_account_pacing.sql");
   await db.exec(`grant usage on schema harvey_pilot,auth to authenticated,anon;
     insert into harvey_pilot.relay(public_key,worker_digest,mode,last_seen) values('test','test','continuous',now());`);
   const [a,b,c,d,blocked]=Array.from({length:5},()=>randomUUID());
