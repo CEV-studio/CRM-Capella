@@ -123,6 +123,7 @@ export type BeSaleEntry = { id:string; owner_id:string; owner_name:string; agent
 export type AuditLogRow = { id:number; table_name:string; row_id:string; action:"INSERT"|"UPDATE"|"DELETE"; changed_by:string|null; before_data:Record<string,unknown>|null; after_data:Record<string,unknown>|null; created_at:string };
 
 export type AtlasLead=Pick<Prospect,'id'|'ref'|'raison_sociale'|'prenom'|'nom'|'mail'|'tel_mobile'|'tel_fixe'|'ville'|'pdl'|'pce'|'car_electricite'|'car_gaz'|'stage'|'next_action'|'next_action_date'|'date_fin_contrat'|'notes'|'updated_at'>;
+export type Dispatch={item_id:string;batch_id:string;owner_id:string;seq:number;payload:Record<string,unknown>;created_at:string;claimed_at:string|null};
 export type TerrainMailItem={id:string;batch_id:string;owner_id:string;prospect_id:string;recipient:string;
   state:"ready"|"sending"|"sent"|"failed"|"uncertain";created_at:string;attempt_at:string|null;sent_at:string|null};
 export type VisitItem={id:string;raison_sociale:string|null;mail:string|null;next_action:string|null;next_action_date:string|null;visits:number;open:boolean;outcome:string};
@@ -167,10 +168,10 @@ export interface Database {
       partner_dossiers:Table<Dossier>;
       partner_quotes:Table<Quote>;
       partner_messages:Table<{id:string;dossier_id:string;quote_id:string|null;author_id:string;kind:string;body:string;created_at:string}>;
-      crm_notifications:Table<{acd_request_id:string|null;acd_attempts:number;push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
+      crm_notifications:Table<{delivery_enabled:boolean;acd_request_id:string|null;acd_attempts:number;push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
       affaire_adv_checks:Table<{affaire_id:string;verification_calls:boolean;checked_by:string|null;updated_at:string}>;
       acd_request_meters:Table<{id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number}>;
-      acd_requests:Table<{id:string;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
+      acd_requests:Table<{id:string;submission_key:string|null;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
       prospect_contacts:Table<{id:string;prospect_id:string;nom:string;prenom:string;telephone:string|null;email:string|null;fonction:string|null;is_primary:boolean;created_at:string;updated_at:string}>;
       prospect_notes:Table<ProspectNoteRow>;
       terrain_opportunities:Table<{prospect_id:string;owner_id:string;created_at:string},never,never>;
@@ -196,6 +197,7 @@ export interface Database {
       atlas_mail_events:Table<{id:string;account_id:string;event:string;at_time:string}>;
       email_accounts:Table<EmailAccount,EmailAccountInsert>;
       email_account_members:Table<EmailAccountMember,EmailAccountMemberInsert>;
+      terrain_mail_dispatch:Table<Dispatch>;
       terrain_mail_items:Table<TerrainMailItem>;
       email_templates:Table<EmailTemplate,EmailTemplateInsert>;
       email_template_overrides:Table<{profile_id:string;template_id:string;subject:string;body:string}>;
@@ -206,6 +208,12 @@ export interface Database {
     };
     Views:{terrain_origins:{Row:{author_id:string;prospect_id:string};Relationships:[]}};
     Functions:{
+      atlas_follow_up:{Args:{p_terrain:boolean;p_view:string;p_page:number};Returns:{planning:number;reminders:number;renewals:number;total:number;page:number;items:{
+        id:string;owner:string;name:string;stage:string;next_action:string|null;next_action_date:string|null;meters:{number:string|null;energy:string|null;end:string;since:string}[]|null
+      }[]}};
+      atlas_claim_wakeup:{Args:{p_ticket:string};Returns:boolean};
+      atlas_next_dispatch:{Args:Record<string,never>;Returns:Dispatch[]};
+      atlas_request_acd:{Args:{p_id:string;p_key:string;p_data:Record<string,unknown>};Returns:string};
       harvey_pilot_crm:{
         Args:{action:"enabled"|"info"|"ask"|"result";ticket?:string;data?:string};
         Returns:{enabled?:boolean;key?:string;mode?:"continuous";accepted?:boolean;reply?:string|null}|null;

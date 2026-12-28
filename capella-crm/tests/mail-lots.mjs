@@ -64,6 +64,7 @@ export async function testMailLots({compile,modules,box,me,rows,smtpData,rcpt,db
  box.id=randomUUID();
  compile("ovh-origin");
  const {terrainRecipients}=compile("terrain-mail");
+ compile("terrain-delivery");
  const {POST}=compile("../app/api/terrain/envoi/route");
  const targets=await terrainRecipients(me,"batch_id",batch);
  assert.equal(targets.length,27);
@@ -103,5 +104,59 @@ export async function testMailLots({compile,modules,box,me,rows,smtpData,rcpt,db
  const again={...first,id:extra.id,previous:true};
  assert.equal((await (await send(again)).json()).state,"uncertain");
  assert.equal((await send(again)).status,409);
+ // Explicitly confirmed second batch. The browser disappears after 8.
+ modules["@/lib/gmail-message-tools"].sendGmailMessageAdvanced=actual;
+ me.is_active=true;
+ const queue=[];
+ fixtures.profiles=[me];
+ let allowance=8;
+ const oldFrom=fake.from,oldRpc=fake.rpc;
+ fake.from=name=>{
+  if(name!=="terrain_mail_dispatch")return oldFrom(name);
+  const filters=[];
+  return {
+   insert(jobs){
+    if(jobs.some(j=>queue.some(q=>q.item_id===j.item_id)))return {error:{code:'23505'}};
+    queue.push(...structuredClone(jobs));return {};
+   },
+   delete(){return this},eq(k,v){filters.push(r=>r[k]===v);return this},
+   then(resolve){for(let i=queue.length-1;i>=0;i--)if(filters.every(f=>f(queue[i])))queue.splice(i,1);resolve({});}
+  };
+ };
+ fake.rpc=(name,data)=>name!=='atlas_next_dispatch'?oldRpc(name,data):
+   {data:allowance-->0&&queue.length?[queue[0]]:[]};
+ const fresh=randomUUID();
+ const second=inputs.map((input,i)=>{
+  const p={...prospects[i],id:randomUUID(),mail:"lot"+i+"@demo.example"};
+  prospects.push(p);
+  const item={...entries[i],id:randomUUID(),batch_id:fresh,prospect_id:p.id,recipient:p.mail,state:"ready"};
+  entries.push(item);
+  return {...input,id:item.id,preview:{...input.preview,body:input.preview.body.replace(entries[i].recipient,p.mail)}};
+ });
+ const {confirmBatch,drainTerrain}=modules['@/lib/terrain-delivery'];
+ assert.equal((await confirmBatch(me,fresh,[second[0],second[0]])).status,400);
+ assert.equal((await confirmBatch(me,fresh,second)).status,202);
+ assert.equal((await confirmBatch(me,fresh,second)).status,409);
+ assert.equal(queue.length,27);
+ const mark=smtpData.length;
+ assert.equal(await drainTerrain(Date.now()+30000),8);
+ assert.equal(queue.length,19);
+ allowance=30;
+ const resumed=compile('terrain-delivery');
+ assert.equal(await resumed.drainTerrain(Date.now()+30000),19);
+ assert.equal(await resumed.drainTerrain(Date.now()+30000),0);
+ assert.equal(smtpData.length-mark,27);
+ assert.equal(new Set(rcpt.slice(-27)).size,27);
+ assert.equal(schedules.length,54);
+ assert.equal(queue.length,0);
+ assert.equal((await confirmBatch(me,fresh,second)).status,409);
+ const restricted={...entries.at(-1),state:'ready',id:randomUUID()};
+ entries.push(restricted);
+ assert.equal((await confirmBatch(me,fresh,[{...second.at(-1),id:restricted.id,previous:true}])).status,202);
+ me.permissions=[];
+ await resumed.drainTerrain(Date.now()+30000);
+ assert.equal(smtpData.length-mark,27);
+ assert.equal(queue.length,0);
+ console.log('PASS lot confirmé de 27, interruption à 8, reprise des 19 autres, révocation, aucun doublon');
  console.log("PASS Terrain · Excel, fiches, balises, 27 mails SMTP individuels, historique, relances et anti-doublon");
 }

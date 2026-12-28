@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Send, Trash2, X } from "lucide-react";
 
 type Meter = { energy_type:"electricite"|"gaz"; identifier:string; contract_expiry:string; address:string; postal_code:string; city:string };
@@ -12,6 +12,7 @@ export function AcdRequestForm({prospect,hiddenTrigger=false,openImmediately=fal
   const savedMeters:Meter[]=prospect.meters.map(m=>({energy_type:m.type_energie,identifier:m.numero,contract_expiry:m.date_echeance??"",address:m.adresse??"",postal_code:m.code_postal??"",city:m.ville??""}));
   const defaults:Meter[]=savedMeters.length?savedMeters:[...(prospect.pdl?[{...emptyMeter("electricite"),identifier:prospect.pdl}]:[]),...(prospect.pce?[{...emptyMeter("gaz"),identifier:prospect.pce}]:[])];
   const [open,setOpen]=useState(openImmediately); const [saving,setSaving]=useState(false); const [error,setError]=useState<string|null>(null);
+  const submission=useRef<string|null>(null);
   const [siret,setSiret]=useState(()=>(prospect.siret||'').replace(/\s/g,''));
   const recordedSiren=(prospect.siren||'').replace(/\s/g,'');
   const siren=/^\d{9}$/.test(recordedSiren)?recordedSiren:siret.slice(0,9);
@@ -23,7 +24,7 @@ export function AcdRequestForm({prospect,hiddenTrigger=false,openImmediately=fal
   async function submit(event:React.FormEvent<HTMLFormElement>){
     event.preventDefault();setSaving(true);setError(null);const form=new FormData(event.currentTarget);
     try{
-    const response=await fetch(`/api/acd/${prospect.id}/demander`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({raison_sociale:form.get("raison_sociale"),siren,siret,company_address:form.get("company_address"),company_postal_code:form.get("company_postal_code"),company_city:form.get("company_city"),signatory_first_name:form.get("signatory_first_name"),signatory_last_name:form.get("signatory_last_name"),signatory_email:form.get("signatory_email"),signatory_phone:form.get("signatory_phone"),signatory_capacity:form.get("signatory_capacity"),signatory_role:form.get("signatory_role"),notes:form.get("notes"),meters})});
+    const response=await fetch(`/api/acd/${prospect.id}/demander`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({submission_key:submission.current??=crypto.randomUUID(),raison_sociale:form.get("raison_sociale"),siren,siret,company_address:form.get("company_address"),company_postal_code:form.get("company_postal_code"),company_city:form.get("company_city"),signatory_first_name:form.get("signatory_first_name"),signatory_last_name:form.get("signatory_last_name"),signatory_email:form.get("signatory_email"),signatory_phone:form.get("signatory_phone"),signatory_capacity:form.get("signatory_capacity"),signatory_role:form.get("signatory_role"),notes:form.get("notes"),meters})});
     const data=await response.json().catch(()=>({})) as {error?:string};
     if(!response.ok){setError(data.error||"Envoi impossible.");setSaving(false);return;}
     window.location.href=window.location.pathname==='/prospection/terrain'?'/prospection/terrain?vue=fiche&retour=opportunites&acd=transmise&id='+prospect.id:`/prospection/${prospect.id}?acd=transmise`;
@@ -43,7 +44,7 @@ export function AcdRequestForm({prospect,hiddenTrigger=false,openImmediately=fal
         </section>
         <label className="block text-xs font-semibold text-navy-600">Note pour l&apos;administrateur<textarea name="notes" rows={3} className="mt-1.5 w-full rounded-xl border border-navy-200 px-3 py-2 text-sm"/></label>
         {error?<div className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>:null}
-        <div className="flex justify-end gap-2 border-t border-navy-100 pt-4"><button type="button" onClick={()=>setOpen(false)} className="rounded-xl border border-navy-200 px-4 py-2.5 text-sm font-semibold text-navy-700">Annuler</button><button disabled={saving||mismatch} className="rounded-xl bg-star-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-star-600 disabled:opacity-60">{saving?"Envoi…":"Envoyer la demande"}</button></div>
+        <div className="flex justify-end gap-2 border-t border-navy-100 pt-4"><button type="button" onClick={()=>setOpen(false)} className="rounded-xl border border-navy-200 px-4 py-2.5 text-sm font-semibold text-navy-700">Annuler</button><button disabled={saving||mismatch} className="rounded-xl bg-star-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-star-600 disabled:opacity-60">{saving?"Transmission…":"Transmettre la demande à l’ADV"}</button></div>
       </form>
     </div></div>:null}
   </>;

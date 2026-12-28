@@ -24,6 +24,6 @@ export async function TerrainMailPage({id,profile,today}:{id:string;profile:Prof
   </header>
   {!sender&&<div className="rounded-xl bg-amber-50 p-4 text-amber-900">Connectez votre boîte OVH pour envoyer ces messages. <Link className="font-semibold underline" href="/email?vue=comptes">Mon compte e-mail →</Link></div>}
   {templates.error&&<p role="alert">Modèles indisponibles. Actualisez la page.</p>}
-  <TerrainMail rows={rows} templates={templates.data||[]} sender={sender} today={today}/>
+  <TerrainMail batch={id} rows={rows} templates={templates.data||[]} sender={sender} today={today}/>
  </main>;
 }

@@ -1,3 +1,5 @@
+import {Suspense} from 'react';
+import {FollowUp} from '@/components/atlas/follow-up';
 import {OpportunityForm} from '@/components/partner-forms';
 import {FieldOpportunities} from '@/components/atlas/field-opportunities';
 import {FieldBoard} from '@/components/atlas/field-board';
@@ -19,7 +21,8 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  const profile=await requireProfile();
  if(!hasAnyPermission(profile,['administration','terrain']))notFound();
  const {status,vue,id,q,retour,page}=await searchParams;
- const origin=['opportunites','acd','cotations','contrats','portefeuille','commissions','retours','visites'].find(v=>v===retour);
+ if(vue==='suivi')return <FollowUp terrain status={status} page={page}/>;
+ const origin=['suivi','opportunites','acd','cotations','contrats','portefeuille','commissions','retours','visites'].find(v=>v===retour);
  const db=await createClient();
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
  if(vue==='opportunite')return <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
@@ -66,7 +69,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  if(!result?.data||result.error)throw new Error('Lecture des visites impossible.');
  const stats=result.data,filtered=stats.items;
  if(isHome){
-  return <FieldHome counts={{active:stats.active,due:stats.due,late:stats.late}} visits={filtered.map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/>;
+  return <><Suspense fallback={null}><FollowUp summary terrain/></Suspense><FieldHome counts={{active:stats.active,due:stats.due,late:stats.late}} visits={filtered.map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/></>;
  }
  const url=(n:number,filter=status||'')=>'/prospection/terrain?'+new URLSearchParams({vue:'visites',status:filter,q:q||'',page:String(n)});
  const periodLabels:Record<string,string>={_due:'Aujourd’hui et en retard',_late:'En retard',_future:'À venir'};

@@ -128,6 +128,19 @@ assert.equal((await db.query("select has_function_privilege('authenticated','pub
 await asUser(admin);
 assert.equal((await db.query("select id from terrain_mail_items")).rows.length,0);
 await db.exec("reset role;select set_config('request.jwt.claim.sub','',false)");
+await db.exec('set role service_role');
+await db.query(`insert into public.terrain_mail_dispatch(item_id,owner_id,batch_id,seq,payload)
+ select id,owner_id,batch_id,row_number() over(order by id),'{}' from terrain_mail_items where batch_id=$1`,[lot.batch]);
+for(let n=1;n<=27;n++){
+ const row=(await db.query("select item_id,seq from atlas_next_dispatch()")).rows[0];
+ assert.equal(row.seq,n);
+ assert.equal((await db.query("select item_id from atlas_next_dispatch()")).rows.length,0);
+ await db.query("delete from terrain_mail_dispatch where item_id=$1",[row.item_id]);
+ if(n===8)await db.exec("reset role;set role service_role;");
+}
+assert.equal((await db.query("select * from atlas_next_dispatch()")).rows.length,0);
+await db.exec("reset role");
+console.log('PASS 27 réservations de lot persistantes, reprise après 8 et exclusion concurrente');
 const claim=async id=>(await db.query("update terrain_mail_items set state='sending' where state in ('ready','failed') and id=$1 returning id",[id])).rows.length;
 const deliver=async (row,version=row.version)=>(await db.query("select public.terrain_mail_sent($1,$2,$3,current_date+2,'Relancer · 09:10') as ok",[row.id,commercial,version])).rows[0].ok;
 assert.equal(await claim(imported[0].id),1);
@@ -596,4 +609,92 @@ assert.equal((await pipeline('adv')).appointments.length,0);
 await db.exec('reset role');
 assert.equal((await db.query("select count(*)::int as n from pg_proc where pronamespace='public'::regnamespace and prosecdef and has_function_privilege('anon',oid,'execute')")).rows[0].n,0);
 console.log('PASS Terrain isolé, ACD obligatoire, transfert et révocation, Qualité + ADV sans privilèges de gestion.');
+// Replay in an isolated transaction. Even the notification trigger must roll back.
+await db.exec('begin');
+await asUser(commercial);
+assert.equal((await db.query("select public.harvey_pilot_crm('enabled')->>'enabled' as ok")).rows[0].ok,'false');
+assert.equal((await db.query("select has_function_privilege('authenticated','public.harvey_pilot_agent(text,uuid,text)','execute') as ok")).rows[0].ok,false);
+assert.equal((await db.query("select has_function_privilege('anon','public.harvey_pilot_crm(text,uuid,text)','execute') as ok")).rows[0].ok,false);
+const newLead=(await db.query("insert into public.prospects(raison_sociale,assigned_to,created_by,stage) values ('Commande',$1,$1,'Rappels') returning id",[commercial])).rows[0].id;
+const key=crypto.randomUUID();
+const requestAcd=async (data=payload,token=key)=>(await db.query("select public.atlas_request_acd($1,$2,$3) as id",
+ [newLead,token,JSON.stringify({...data,siren:'123456789'})])).rows[0].id;
+const attemptFail=async (fn)=>{
+ await db.exec('savepoint failure');
+ await assert.rejects(fn);
+ await db.exec('rollback to failure');
+};
+const follow=async(view,terrain=false)=>(await db.query("select public.atlas_follow_up($1,$2,1) as value",[terrain,view])).rows[0].value;
+assert.ok((await follow('rappels')).items.some(x=>x.id===newLead));
+assert.ok(!(await follow('rappels',true)).items.some(x=>x.id===newLead));
+await asUser(a);await attemptFail(()=>follow('rappels'));
+await asUser(commercial);
+await asUser(a);await attemptFail(()=>requestAcd());
+await asUser(commercial);
+await attemptFail(()=>requestAcd({...payload,siret:'99999999900011'}));
+await attemptFail(()=>requestAcd({...payload,meters:[payload.meters[0],payload.meters[0]]}));
+await db.exec("reset role");
+for(const table of ['acd_requests','crm_notifications','acd_request_meters','prospect_compteurs','prospects','entreprises']){
+ const linked=(await db.query("select entreprise_id from public.prospects where id=$1",[newLead])).rows[0].entreprise_id;
+ if(table==='entreprises'&&!linked)continue;
+ await db.exec(`create or replace function public.fail_write() returns trigger language plpgsql as $test$begin raise exception 'test fault';end$test$;
+ create trigger inject_fault before insert or update on public.${table} for each row execute function public.fail_write();`);
+ await asUser(commercial);await attemptFail(()=>requestAcd());await db.exec("reset role");
+ await db.exec(`drop trigger inject_fault on public.${table}`);
+ for(const name of ['acd_requests','prospect_compteurs'])assert.equal((await db.query('select 1 from '+name+' where prospect_id=$1',[newLead])).rows.length,0);
+ assert.equal((await db.query("select stage from prospects where id=$1",[newLead])).rows[0].stage,'Rappels');
+}
+await asUser(commercial);
+const created=await requestAcd();
+assert.equal(await requestAcd(),created);
+await db.query("update prospect_compteurs set date_echeance=current_date+interval '7 months' where prospect_id=$1",[newLead]);
+assert.equal((await follow('echeances')).items.find(x=>x.id===newLead).meters.length,2);
+await db.query("update prospect_compteurs set date_echeance=current_date+interval '9 months' where prospect_id=$1 and type_energie='gaz'",[newLead]);
+assert.equal((await follow('echeances')).items.find(x=>x.id===newLead).meters.length,1);
+await db.query("update prospect_compteurs set date_echeance=current_date+interval '12 months' where prospect_id=$1",[newLead]);
+assert.ok(!(await follow('echeances')).items.some(x=>x.id===newLead));
+console.log('PASS relances, séparation Terrain et alerte à huit mois sur deux compteurs puis renouvellement');
+
+await asUser(admin);
+assert.equal((await db.query('select 1 from crm_notifications where acd_request_id=$1',[created])).rows.length,1);
+assert.equal((await db.query('select 1 from prospect_compteurs where prospect_id=$1',[newLead])).rows.length,2);
+await db.query("update acd_requests set status='envoyee' where id=$1",[created]);
+await asUser(commercial);
+await attemptFail(()=>requestAcd(payload,crypto.randomUUID()));
+await db.exec('rollback;reset role;');
+console.log('PASS installation Harvey, refus et annulation des écritures ACD, multisite, répétition et statut envoyé');
+await db.exec("insert into private.atlas_wakeups(ticket,expires) values ('00000000-0000-4000-8000-000000000001',now()+interval '1 minute'),('00000000-0000-4000-8000-000000000002',now()-interval '1 second')");
+await asUser(admin);
+const consume=async i=>(await db.query("select public.atlas_claim_wakeup($1) as ok",['00000000-0000-4000-8000-00000000000'+i])).rows[0].ok;
+await rejects(()=>consume(1),'wake reserved to service');
+await rejects(()=>db.query("select * from public.terrain_mail_dispatch"),'mail queue hidden');
+await db.exec('reset role;set role service_role');
+assert.equal(await consume(1),true);
+assert.equal(await consume(1),false);
+assert.equal(await consume(2),false);
+await db.exec('reset role');
+console.log('PASS tickets à usage unique et file privée');
+// Real scheduler predicate with a recording transport. No outgoing HTTP.
+await db.exec(`begin;reset role;
+ create schema net;
+ create table net.calls(payload jsonb);
+ create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer)
+ returns bigint language sql as $test$insert into net.calls values(body);select 1::bigint$test$;
+ update crm_notifications set delivery_enabled=false;
+ select private.atlas_tick();`);
+assert.equal((await db.query('select * from net.calls')).rows.length,0);
+const sampleRequest=requestMail[0];
+await db.query("update crm_notifications set email_status='pending',created_at=now()-interval '1 hour' where id=$1",[sampleRequest.id]);
+assert.equal((await db.query("update crm_notifications set email_status='sending' where id=$1 returning id",[sampleRequest.id])).rows.length,0);
+await db.exec("select private.atlas_tick()");
+assert.equal((await db.query('select * from net.calls')).rows.length,0);
+// A new alert using a fresh row and default eligibility.
+await db.query(`with original as (delete from crm_notifications where id=$1 returning *)
+ insert into public.crm_notifications(recipient_id,actor_id,acd_request_id,title,body,href,email_to,email_status,created_at)
+ select recipient_id,actor_id,acd_request_id,title,body,href,email_to,'pending',now()-interval '2 minutes' from original`,[sampleRequest.id]);
+await db.exec("select private.atlas_tick()");
+const calls=(await db.query('select payload from net.calls')).rows;
+assert.equal(calls.length,1);assert.deepEqual(Object.keys(calls[0].payload),['ticket']);
+await db.exec("rollback");
+console.log('PASS réveil sans session pour les nouvelles ACD, historique bloqué même pour un ancien client');
 await db.close();

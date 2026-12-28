@@ -1,6 +1,6 @@
 import { hasHarveyAccess } from "@/lib/harvey/access";
 import { CopilotBubble } from "@/components/copilot-bubble";
-import {recoverAcdNotifications} from '@/lib/partners/notifications';
+import {Suspense} from 'react';
 import {AtlasRuntime} from '@/components/atlas/runtime';
 import { hasPermission } from '@/lib/permissions';
 import { redirect } from "next/navigation";
@@ -23,9 +23,12 @@ export default async function AppLayout({
     redirect("/changer-mot-de-passe");
   }
 
-  recoverAcdNotifications(profile);
   const shellProfile = !hasPermission(profile,'administration') && (hasPermission(profile,'crm') || hasPermission(profile,'equipe'))
     ? { ...profile, commission_rate: 0 }
     : profile;
-  return <><AtlasRuntime/><AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame>{await hasHarveyAccess(profile) && <CopilotBubble key={profile.id} />}</>;
+  return <><AtlasRuntime/><AtlasFrame profile={shellProfile} today={new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Paris"}).format(new Date())}>{children}</AtlasFrame><Suspense fallback={null}><Harvey profile={profile}/></Suspense></>;
+}
+
+async function Harvey({profile}:{profile:Awaited<ReturnType<typeof requireProfile>>}){
+ return await hasHarveyAccess(profile)?<CopilotBubble key={profile.id} />:null;
 }

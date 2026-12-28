@@ -51,6 +51,11 @@ export async function changerEtape(_prev: ActionResult | null, formData: FormDat
     return { ok: true, message: "Dossier transmis à l’ADV.", affaireId };
   }
 
+  if (["Rappels","NRP","Demande de facture"].includes(stage)) {
+    const {data}=await supabase.from("prospects").select("next_action,next_action_date").eq("id",id).maybeSingle();
+    if(!data?.next_action?.trim()||!data.next_action_date)return {ok:false,message:"Précisez la prochaine action et sa date sur la fiche avant de modifier ce statut."};
+  }
+  if(stage==="Demande ACD")return {ok:false,message:"Utilisez le formulaire de demande d’ACD pour préciser les compteurs et le signataire."};
   const patch: { stage: string; ko_reason?: string } = { stage };
   if (stage === "KO") patch.ko_reason = koReason;
   const { error } = await supabase.from("prospects").update(patch).eq("id", id);
@@ -69,8 +74,9 @@ export async function enregistrerProchaineAction(_prev: ActionResult | null, for
   const id = String(formData.get("id") ?? "");
   const texte = String(formData.get("next_action") ?? "").trim();
   const date = String(formData.get("next_action_date") ?? "").trim();
+  if(!texte||!date)return {ok:false,message:"Précisez la prochaine action et sa date."};
   const supabase = await createClient();
-  const { error } = await supabase.from("prospects").update({ next_action: texte || null, next_action_date: date || null }).eq("id", id);
+  const { error } = await supabase.from("prospects").update({ next_action: texte, next_action_date: date }).eq("id", id);
   if (error) return { ok: false, message: messageLisible(error.message) };
   revalidatePath("/prospection");
   revalidatePath("/clients");
@@ -104,18 +110,22 @@ const CHAMPS_DECIMAL = ["car_electricite", "car_gaz"] as const;
 function lireFormulaire(formData: FormData): ProspectInsert {
   const patch: Record<string, unknown> = {};
   for (const champ of CHAMPS_FICHE) {
+    if(!formData.has(champ))continue;
     const v = String(formData.get(champ) ?? "").trim();
     patch[champ] = v || null;
   }
   for (const champ of CHAMPS_DATE) {
+    if(!formData.has(champ))continue;
     const v = String(formData.get(champ) ?? "").trim();
     patch[champ] = v || null;
   }
   for (const champ of CHAMPS_NOMBRE) {
+    if(!formData.has(champ))continue;
     const v = String(formData.get(champ) ?? "").trim();
     patch[champ] = v ? Number(v) : null;
   }
   for (const champ of CHAMPS_DECIMAL) {
+    if(!formData.has(champ))continue;
     const v = String(formData.get(champ) ?? "").replace(",", ".").trim();
     patch[champ] = v ? Number(v) : null;
   }
@@ -142,6 +152,15 @@ export async function enregistrerFiche(_prev: ActionResult | null, formData: For
   const patch = lireFormulaire(formData);
   if (patch.stage === "KO" && !String(patch.ko_reason ?? "").trim()) return { ok: false, message: "Le motif du KO est obligatoire." };
   const supabase = await createClient();
+  if(patch.stage&&["Rappels","NRP","Demande de facture"].includes(patch.stage)&&(!patch.next_action||!patch.next_action_date)){
+    const {data}=await supabase.from("prospects").select("stage,next_action,next_action_date").eq("id",id).maybeSingle();
+    if(data?.stage!==patch.stage||data.next_action!==patch.next_action||data.next_action_date!==patch.next_action_date)
+      return {ok:false,message:"Précisez la prochaine action et sa date."};
+  }
+  if(patch.stage==="Demande ACD"){
+    const {data}=await supabase.from("prospects").select("stage").eq("id",id).maybeSingle();
+    if(data?.stage!==patch.stage)return {ok:false,message:"Utilisez le formulaire de demande d’ACD."};
+  }
   const transferer = patch.stage === "Demande de cotation";
   if (transferer) delete patch.stage;
   const { error } = await supabase.from("prospects").update(patch).eq("id", id);
@@ -169,19 +188,12 @@ export async function creerProspect(_prev: ActionResult | null, formData: FormDa
   if (patch.stage === "KO" && !String(patch.ko_reason ?? "").trim()) return { ok: false, message: "Le motif du KO est obligatoire." };
   const supabase = await createClient();
   const proprietaire = hasPermission(profil,'administration') ? String(formData.get("assigned_to") ?? "").trim() || null : profil.id;
-  const transfertImmediat = patch.stage === "Demande de cotation";
-  const donneesCreation = transfertImmediat ? { ...patch, stage: "NRP" } : patch;
-  const { data, error } = await supabase.from("prospects").insert({ ...donneesCreation, assigned_to: proprietaire, created_by: profil.id }).select("id").single();
+  if(["Rappels","NRP","Demande de facture"].includes(patch.stage||"Rappels")&&(!patch.next_action||!patch.next_action_date))
+    return {ok:false,message:"Précisez la prochaine action et sa date."};
+  if(["Demande ACD","Demande de cotation","RDV comparatif","RIB"].includes(patch.stage||""))
+    return {ok:false,message:"Créez la fiche, puis complétez la demande d’ACD pour entrer dans le pipeline."};
+  const { data, error } = await supabase.from("prospects").insert({ ...patch, assigned_to: proprietaire, created_by: profil.id }).select("id").single();
   if (error) return { ok: false, message: messageLisible(error.message) };
-  if (transfertImmediat) {
-    const { data: affaireId, error: transferError } = await supabase.rpc("transfer_prospect_to_quote", { p_prospect_id: data.id });
-    if (transferError) return { ok: false, message: `Prospect créé (${data.id}), mais le transfert vers l’ADV a échoué : ${messageLisible(transferError.message)}` };
-    revalidatePath("/prospection");
-    revalidatePath("/clients");
-    revalidatePath("/conversion");
-    revalidatePath("/adv");
-    redirect(`/conversion/${affaireId}`);
-  }
   revalidatePath("/prospection");
   revalidatePath("/clients");
   redirect(`/prospection/${data.id}`);

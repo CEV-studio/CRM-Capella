@@ -7,8 +7,8 @@ import type {Profile} from "@/lib/domain/database.types";
 
 export const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-export async function terrainRecipients(profile:Profile,key:"id"|"batch_id",value:string){
- const db=await createClient();
+export async function terrainRecipients(profile:Profile,key:"id"|"batch_id",value:string,worker?:Awaited<ReturnType<typeof createClient>>){
+ const db=worker??await createClient();
  const {data:items,error}=await db.from("terrain_mail_items").select("id,prospect_id,recipient,state,attempt_at")
   .eq("owner_id",profile.id).eq(key,value).order("recipient").limit(100);
  if(error)throw new Error("Lecture du lot impossible.");

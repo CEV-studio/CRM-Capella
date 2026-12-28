@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { creerProspect, enregistrerFiche } from "./actions";
 import type { ActionResult } from "@/lib/action-result";
@@ -18,6 +18,8 @@ export function FicheForm({ prospect, sources, commerciaux, estAdmin, champsPers
   champsPerso?: { cle: string; libelle: string }[];
 }) {
   const enCreation = !prospect;
+  const [stage,setStage]=useState(prospect?.stage??"NRP");
+  const needsFollowUp=["Rappels","NRP","Demande de facture"].includes(stage)&&(enCreation||stage!==prospect?.stage);
   const [etat, action, enCours] = useActionState<ActionResult | null, FormData>(enCreation ? creerProspect : enregistrerFiche, null);
   const classeSelect = "h-10 w-full rounded-lg border border-navy-200 bg-white px-3 text-sm focus:border-star-500 focus:outline-none focus:ring-2 focus:ring-star-500/20";
 
@@ -50,16 +52,16 @@ export function FicheForm({ prospect, sources, commerciaux, estAdmin, champsPers
       <Field label="Option tarifaire"><Input name="option_tarifaire" defaultValue={prospect?.option_tarifaire ?? ""} /></Field>
       <Field label="Fournisseur Élec"><select name="fournisseur_electricite" defaultValue={prospect?.fournisseur_electricite ?? ""} className={classeSelect}><option value="">—</option>{FOURNISSEURS.map((f)=><option key={f} value={f}>{f}</option>)}</select></Field>
       <Field label="Fournisseur Gaz"><select name="fournisseur_gaz" defaultValue={prospect?.fournisseur_gaz ?? ""} className={classeSelect}><option value="">—</option>{FOURNISSEURS.map((f)=><option key={f} value={f}>{f}</option>)}</select></Field>
-      <Field label="Date de fin de contrat" hint="Obligatoire pour l'étape « DFF trop éloigné »."><Input name="date_fin_contrat" type="date" defaultValue={prospect?.date_fin_contrat ?? ""} /></Field>
+      <Field label="Date de fin de contrat" hint="Obligatoire pour l'étape « DDF trop éloignée »."><Input name="date_fin_contrat" type="date" defaultValue={prospect?.date_fin_contrat ?? ""} /></Field>
       <label className="flex min-h-10 items-center gap-3 rounded-lg border border-navy-200 bg-navy-50/40 px-3 text-sm font-semibold text-navy-800"><input name="sans_engagement" type="checkbox" defaultChecked={prospect?.sans_engagement ?? false} className="h-4 w-4 accent-orange-500"/><span>Contrat sans engagement</span></label>
     </div></Card>
 
     {champsPerso.length > 0 ? <Card><CardHeader title="Champs personnalisés" hint="Les informations propres à ton activité." /><div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">{champsPerso.map((c)=><Field key={c.cle} label={c.libelle}><Input name={`perso_${c.cle}`} defaultValue={prospect?.champs_perso?.[c.cle] ?? ""} /></Field>)}</div></Card> : null}
 
     <Card><CardHeader title="Suivi commercial" /><div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-3">
-      <Field label="Étape"><select name="stage" defaultValue={prospect?.stage ?? "NRP"} className={classeSelect}>{PROSPECT_STAGES.map((s)=><option key={s.label} value={s.label}>{s.label}</option>)}</select></Field>
-      <Field label="Prochaine action"><Input name="next_action" defaultValue={prospect?.next_action ?? ""} /></Field>
-      <Field label="Date de la prochaine action"><Input name="next_action_date" type="date" defaultValue={prospect?.next_action_date ?? ""} /></Field>
+      <Field label="Étape"><select name="stage" value={stage} onChange={event=>setStage(event.target.value)} className={classeSelect}>{PROSPECT_STAGES.filter(s=>s.label===prospect?.stage||!["Demande ACD","Demande de cotation","RDV comparatif","RIB"].includes(s.label)).map((s)=><option key={s.label} value={s.label}>{s.label}</option>)}</select></Field>
+      <Field label="Prochaine action" hint={needsFollowUp?"Indiquez l’action et sa date pour ce statut.":undefined}><Input required={needsFollowUp} name="next_action" defaultValue={prospect?.next_action ?? ""} /></Field>
+      <Field label="Date de la prochaine action"><Input required={needsFollowUp} name="next_action_date" type="date" defaultValue={prospect?.next_action_date ?? ""} /></Field>
       <Field label="Score" hint="De 0 à 5, ton ressenti sur le potentiel."><Input name="score" type="number" min={0} max={5} defaultValue={prospect?.score ?? ""} /></Field>
       <Field label="Source"><select name="source_id" defaultValue={prospect?.source_id ?? ""} className={classeSelect}><option value="">—</option>{sources.map((s)=><option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
       {estAdmin && enCreation ? <Field label="Attribuer à" hint="Laisse vide pour envoyer le prospect au réservoir."><select name="assigned_to" defaultValue="" className={classeSelect}><option value="">— Réservoir —</option>{commerciaux.map((c)=><option key={c.value} value={c.value}>{c.label}</option>)}</select></Field> : null}
