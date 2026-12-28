@@ -6,7 +6,7 @@ export function areaFor(path:string){
  const key=path.startsWith('/prospection/terrain')?'terrain':path.split('/')[1];
  return sections.includes(key)?key:'atlas';
 }
-export type Signal='serveur'|'interface'|'navigateur'|'promesse'|'mail'|'push'|'LCP'|'INP'|'harvey_response'|'harvey_error';
+export type Signal='serveur'|'interface'|'navigateur'|'promesse'|'mail'|'push'|'LCP'|'INP'|'harvey_response'|'harvey_error'|'harvey_access'|'harvey_library'|'harvey_once'|'harvey_multiple';
 const build=(process.env.VERCEL_GIT_COMMIT_SHA||'local').slice(0,8);
 
 // Only send a fixed event code, area and build. Never forward a request,

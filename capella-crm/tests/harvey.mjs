@@ -253,7 +253,15 @@ const access = compile("lib/harvey/access", {
   }})})},
 });
 let testLesson = false;
+const measures=[];
 const {POST} = compile("app/api/harvey/route", {
+  "next/server":{after:task=>task()},
+  "@/lib/health":{sample:async (path,metric,ms)=>{
+    assert.equal(path,"/harvey");
+    assert.ok(["harvey_access","harvey_library","harvey_once","harvey_multiple"].includes(metric));
+    assert.ok(Number.isFinite(ms));
+    measures.push(metric);
+  }},
   "@/lib/harvey/grounded": grounded, "@/lib/harvey/relay": { askHermes: async packet=>{
     if (!testLesson) return unavailable();
     if (!packet.passages.length) return JSON.stringify({lire:[[1,1]]});
@@ -296,7 +304,16 @@ assert.equal(pilotChecks,3);
 // Une seule synchronisation simultanée. Une expiration suivie d’un échec
 // ne doit jamais republier un document qui aurait été retiré de Notion.
 let refreshes = 0;
-const book = compile("lib/harvey/index", {
+const editions=new Map();
+const instance=()=>compile("lib/harvey/index", {
+  "./grounded":grounded,
+  "next/cache":{unstable_cache:(load,keys,options)=>async()=>{
+    assert.equal(options.revalidate,900);
+    assert.ok(!keys.includes(process.env.HARVEY_NOTION_TOKEN));
+    const key=keys.join('/');
+    if(!editions.has(key))editions.set(key,await load());
+    return editions.get(key);
+  }},
   "server-only":{}, "./preview":preview,
   "./documents.mjs":{activeDocuments:d=>d},
   "./notion.mjs":{readNotion:async()=>{
@@ -304,13 +321,27 @@ const book = compile("lib/harvey/index", {
     return {documents:approved};
   }},
 });
+const book=instance();
 const now = Date.now;
 try {
+  const clock=Math.floor(now()/900000)*900000+1000;
+  Date.now=()=>clock;
   await Promise.all([book.documents(),book.documents()]);
   assert.equal(refreshes,1);
-  Date.now=()=>now()+16*60_000;
+  const stats=await instance().librarySummary();
+  assert.deepEqual(Object.keys(stats),['refreshedAt','cards','passages']);
+  assert.equal(stats.cards,grounded.studyCards(approved).pages.length);
+  assert.equal(stats.refreshedAt,clock);
+  assert.equal(await instance().documents(),approved,'lecture de la même édition sur une autre instance');
+  assert.equal(refreshes,1);
+  process.env.VERCEL_ENV="preview";
+  await assert.rejects(instance().documents(),/Configuration/);
+  process.env.VERCEL_ENV="production";
+  Date.now=()=>clock+16*60_000;
   await assert.rejects(book.documents(),/Synchronisation/);
   assert.equal(await book.documents(),approved);
+  assert.equal(refreshes,3);
+  assert.equal(await instance().documents(),approved);
   assert.equal(refreshes,3);
 } finally { Date.now=now; }
 let pilotRpc;
@@ -487,3 +518,7 @@ const readTwice=async ()=> {
 assert.equal(await readTwice(),1);
 assert.equal(await readTwice(),1);
 console.log("PASS Harvey — droits CRM, séparation de la preview, extraits, modèles et réponses limitées à Notion");
+
+assert.ok(measures.includes('harvey_access')&&measures.includes('harvey_library'));
+assert.ok(measures.includes('harvey_multiple'));
+console.log("PASS Harvey · édition Notion partagée, expiration ferme et mesures anonymes");

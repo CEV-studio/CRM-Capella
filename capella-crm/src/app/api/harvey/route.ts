@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { sample } from "@/lib/health";
 import { requireProfile } from "@/lib/auth";
 import { hasHarveyAccess } from "@/lib/harvey/access";
 import { documents } from "@/lib/harvey/index";
@@ -39,14 +41,24 @@ export async function POST(request: Request) {
     const library = await documents();
     const loaded = performance.now();
     const timings:string[] = [];
+    let relayMs=0;
     const reply = await groundedAnswer(library,input,async packet => {
       if (request.signal.aborted || Date.now()+43_000 > until) return null;
       const sent = performance.now();
       const result = await askHermes(packet);
-      timings.push("relay"+(timings.length+1)+";dur="+Math.round(performance.now()-sent));
+      const elapsed=performance.now()-sent;
+      relayMs+=elapsed;
+      timings.push("relay"+(timings.length+1)+";dur="+Math.round(elapsed));
       return result;
     },profile.id);
-    // Mesures de cette seule requête, accessibles au pilote. Aucun journal de contenu.
+    // Aggregate timings after the response. No prompt, user or passage is recorded.
+    after(async()=>{
+      await Promise.all([
+        sample("/harvey","harvey_library",loaded-authorized),
+        sample("/harvey","harvey_access",authorized-start),
+        ...(timings.length?[sample("/harvey",timings.length===1?"harvey_once":"harvey_multiple",relayMs)]:[]),
+      ]);
+    });
     const response = respond(reply,200,canRemember(input.question));
     response.headers.set("Server-Timing",[
       "access;dur="+Math.round(authorized-start),
