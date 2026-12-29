@@ -20,6 +20,7 @@ const nav={useRouter:()=>({}),usePathname:()=>pathname,useSearchParams:()=>param
 const components=compile('src/components/atlas/ui.tsx',{'next/navigation':nav,'./illustrations.json':require('../src/components/atlas/illustrations.json')});
 const mocks={'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
 mocks['./personal-tasks']=compile('src/components/atlas/personal-tasks.tsx');
+mocks['@/components/notification-bell']=compile('src/components/notification-bell.tsx');
 const {AtlasFrame}=compile('src/components/atlas/frame.tsx',mocks);
 const {AppLauncher}=compile('src/components/app-launcher.tsx',mocks);
 const {PermissionFields}=compile('src/components/permission-fields.tsx',mocks);
@@ -50,7 +51,7 @@ for(const path of ['/adv','/commissions','/qualite','/partenaires','/admin/comme
 assert.equal(canAccessPath(profileOf('terrain'),'/api/taches','DELETE'),false);
 for(const keys of [['adv'],['adv','qualite'],['adv','apporteur'],admin]){
  const menu=render('/adv',keys);
- assert.match(menu,/Cotations/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
+ assert.match(menu,/Demandes de cotation/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
  assert.doesNotMatch(menu,/Accès utilisateurs|Utilisateurs|Réservoir|Ventes à contrôler|Mes affaires/);
 }
 for(const keys of [['terrain'],['crm','terrain'],['terrain','apporteur'],admin]){

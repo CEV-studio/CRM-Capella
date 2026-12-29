@@ -1,0 +1,52 @@
+.page{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-content:start;color:#142545;font-size:14px}
+.heading,.page .cta,.filters,.channels a{display:flex;align-items:center;gap:12px}
+.heading{justify-content:space-between;flex-wrap:wrap}
+.page p,.page small{display:block;color:#546782;margin:5px 0;line-height:1.55;font-size:13px}
+.page a{font-weight:600;color:#194da5;text-decoration:none}
+.page a:hover{text-decoration:underline}
+.page .cta{display:inline-flex;justify-content:center;gap:7px;background:#163b78;color:white;border:0;border-radius:10px;padding:12px 16px;font-weight:600;cursor:pointer}
+.page .cta:hover{background:#2157a4;text-decoration:none}
+.channels{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.panel,.channels a{background:#fff;border:1px solid #dfe6f0;border-radius:17px;box-shadow:0 3px 8px #13275005}
+.channels a{padding:18px 16px;flex-wrap:wrap;color:#2b4669}
+.channels b{font-size:23px;margin-left:auto;font-variant-numeric:tabular-nums}
+.channels a[aria-current]{background:#102e5f;border-color:#102e5f;color:white}
+.channels a:hover{border-color:#5c92ee;text-decoration:none}
+.panel{padding:21px;scroll-margin-top:94px;min-width:0}
+.panel h2{margin:0;font-size:18px;font-weight:650}
+.scroll{overflow:auto;max-height:430px;margin:16px -6px -4px}
+.scroll table{width:100%;border-spacing:0;border-collapse:separate;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+.scroll th,.scroll td{padding:6px;border-bottom:1px solid #e8eef5;text-align:center;background:#fff}
+.scroll th:first-child{position:sticky;left:0;text-align:left;max-width:210px;white-space:normal;overflow-wrap:anywhere;z-index:1}
+.scroll thead th{padding:12px 6px;position:sticky;top:0;background:#f3f6fb;color:#466084;font-size:12px;z-index:2}
+.scroll thead th:first-child{z-index:3}
+.scroll tr[data-selected=true]>*{background:#f0f6ff}
+.scroll td span{color:#8291a7}
+.scroll a{display:inline-block;padding:8px;min-width:36px;border-radius:8px}
+.page [data-step=quote]{background:#fff2d6;color:#89470c}
+.scroll a:hover,.scroll a[aria-current]{background:#1b50a9;color:white;text-decoration:none}
+.filters{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;margin:18px 0}
+.filters select,.filters input{border:1px solid #d8e1ef;border-radius:10px;padding:11px 12px;width:100%;min-width:0;background:white;color:#142545}
+.record{display:grid;grid-template-columns:1.45fr 1fr 1fr 145px;gap:12px;align-items:center;border-top:1px solid #e7edf5;padding:13px 0;overflow-wrap:anywhere}
+.page .record small{font-size:12px;margin:3px 0 0;background:none;padding:0}
+.record b{display:inline-block;font-weight:600;border-radius:8px;padding:6px 9px;background:#eef3fa;font-size:12px}
+.record svg{display:inline}
+.record>a:last-child{justify-self:end}
+@media(max-width:1100px){.channels,.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:740px){
+ .panel{padding:14px}.page{gap:13px}.channels{gap:8px}.channels a{padding:12px;gap:6px;font-size:13px}
+ .channels b{width:100%;font-size:21px}
+ .scroll{max-height:480px;margin:14px 0 0}
+ .scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .scroll table,.scroll tbody{display:block}
+ .scroll tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:12px;border:1px solid #dfe6f0;margin-bottom:12px;overflow:hidden}
+ .scroll tbody th:first-child{grid-column:1/-1;max-width:none;position:static;padding:3px 6px}
+ .scroll td{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 1px;border:0;gap:3px}
+ .scroll td:before{content:attr(data-label);font-size:11px;line-height:14px;color:#42597c;white-space:normal}
+ .scroll td span{padding:8px}
+ .scroll td a{padding:8px 0;width:90%}
+ .scroll tbody tr:last-child{margin-bottom:0}
+ .record{grid-template-columns:1fr 1fr;gap:10px;font-size:13px}.record .cta{padding:10px;font-size:12px}
+ .filters{gap:8px}.filters input,.filters button{grid-column:span 2}
+ .filters select,.filters input{font-size:16px}.heading{gap:6px}
+}

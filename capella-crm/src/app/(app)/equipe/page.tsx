@@ -91,6 +91,7 @@ export default async function EquipePage({searchParams}:{searchParams:Promise<{t
   const statuses=[...new Set([...configuredStatuses,...statusTotals.keys()])];
 
   return <main className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6">
+    {isAdmin&&<Link className="mb-4 block rounded-xl bg-navy-900 p-4 font-bold text-white" href="/pilotage?vue=dossiers">Statistiques et dossiers · Ventes, Terrain et Apporteurs →</Link>}
     <header className="mb-6"><div><p className="text-xs font-bold uppercase tracking-wider">{isAdmin?'Administration':'Espace manager'}</p><h1 className="font-display text-3xl font-bold">{isAdmin?'KPI des équipes':'Mon équipe'}</h1></div></header>
     {isAdmin&&<div className="mb-6 flex flex-wrap items-end gap-3"><form action="/equipe" className="flex items-end gap-2"><label className="grid gap-1 text-sm font-semibold">Équipe<select name="team" defaultValue={selectedTeam?.id??''} className="h-10 min-w-56 rounded-lg border border-navy-200 bg-white px-3"><option value="">Tous les commerciaux</option>{teams?.map(t=><option key={t.id} value={t.id}>{t.name}{!t.is_active?' (désactivée)':''}</option>)}</select></label><button type="submit" className="h-10 rounded-lg bg-navy-900 px-4 text-sm font-semibold text-white disabled:opacity-50">Afficher</button></form><Link href="/admin/equipes" className="pb-2 text-sm font-semibold underline">Gérer les équipes</Link></div>}
     <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

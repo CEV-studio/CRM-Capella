@@ -12,13 +12,14 @@ import { FiltresPeriode } from "../filtres-periode";
 import { chargerApporteurs } from "@/lib/referentiels";
 import type { Affaire, Apporteur, Profile, Prospect } from "@/lib/domain/database.types";
 import { ProspectFichePopup } from "@/components/prospect-fiche-popup";
+import {TeamOverviewPage,type TeamQuery} from '@/components/atlas/team-overview';
 import { AdminHome } from "@/components/admin-home";
 import { loadBelgiumDashboardMetrics } from "@/lib/belgium/server";
 import { financialModel } from "@/lib/belgium/finance";
 
 export const metadata = { title: "Pilotage — Capella CRM" };
 export const dynamic = "force-dynamic";
-type Recherche = { annee?: string; mois?: string; commercial?: string; apporteur?: string };
+type Recherche = TeamQuery & { annee?: string; mois?: string; commercial?: string; apporteur?: string };
 type EvenementSemaine = { id:string; prospect_id:string; profile_id:string; title:string; start_at:string; end_at:string };
 
 function dateParis(value: Date | string) {
@@ -40,6 +41,10 @@ export default async function TableauDeBordPage({ searchParams }: { searchParams
   const estAdmin=hasPermission(profil,'administration');
   if(!estAdmin&&!hasPermission(profil,'crm'))redirect(homePath(profil));
   const filtres = await searchParams;
+  if (filtres.vue==='dossiers') {
+    if (!estAdmin) redirect(homePath(profil));
+    return <TeamOverviewPage query={filtres}/>;
+  }
   const supabase = await createClient();
   if (estAdmin) {
     const [{data: affairesAdmin, error: affairesError}, belgiumMetrics] = await Promise.all([
