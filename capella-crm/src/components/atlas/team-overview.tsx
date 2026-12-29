@@ -64,7 +64,7 @@ export async function TeamOverviewPage({query}:{query:TeamQuery}){
     <thead><tr><th scope="col">Responsable</th>{columns.map(([key,title])=><th key={key} scope="col">{title}</th>)}</tr></thead>
     <tbody>{[total,...data.people].map(person=><tr key={person.id} data-selected={owner===person.id}>
      <th scope="row"><Link prefetch={false} href={details(person.id,'')}>{person.full_name}</Link></th>
-     {columns.map(([key,title,step])=><td key={key}>{person[key]?<Link href={details(person.id,step)} prefetch={false}
+     {columns.map(([key,title,step])=><td key={key} data-label={title}>{person[key]?<Link href={details(person.id,step)} prefetch={false}
        aria-label={person.full_name+' · '+title+' · '+person[key]} aria-current={owner===person.id&&bucket===step?'true':undefined}
        data-step={step}>{fmtNombre(person[key])}</Link>:<span>0</span>}</td>)}
     </tr>)}</tbody>

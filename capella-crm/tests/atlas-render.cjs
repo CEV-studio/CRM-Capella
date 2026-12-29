@@ -400,6 +400,8 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      await page.waitForURL(/canal=terrain.*etape=quote/);
      await page.setViewportSize({width:390,height:840});
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow pilotage');
+     assert.ok(await page.locator('#dossiers').count());
+     assert.ok(await page.locator('tbody th[scope="row"]').first().evaluate(el=>el.clientWidth>=220),'Readable names on mobile');
      await page.getByRole('link',{name:'Traiter en ADV'}).click();
      await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
      await page.setViewportSize({width:1400,height:910});

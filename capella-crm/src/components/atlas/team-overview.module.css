@@ -28,14 +28,24 @@
 .filters{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;margin:18px 0}
 .filters select,.filters input{border:1px solid #d8e1ef;border-radius:10px;padding:11px 12px;width:100%;min-width:0;background:white;color:#142545}
 .record{display:grid;grid-template-columns:1.45fr 1fr 1fr 145px;gap:12px;align-items:center;border-top:1px solid #e7edf5;padding:13px 0;overflow-wrap:anywhere}
-.record small{font-size:12px;margin:3px 0 0}
+.page .record small{font-size:12px;margin:3px 0 0;background:none;padding:0}
 .record b{display:inline-block;font-weight:600;border-radius:8px;padding:6px 9px;background:#eef3fa;font-size:12px}
 .record svg{display:inline}
 .record>a:last-child{justify-self:end}
 @media(max-width:1100px){.channels,.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:740px){
  .panel{padding:14px}.page{gap:13px}.channels{gap:8px}.channels a{padding:12px;gap:6px;font-size:13px}
- .channels b{width:100%;font-size:21px}.scroll th:first-child{max-width:120px}
+ .channels b{width:100%;font-size:21px}
+ .scroll{max-height:480px;margin:14px 0 0}
+ .scroll thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .scroll table,.scroll tbody{display:block}
+ .scroll tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:12px;border:1px solid #dfe6f0;margin-bottom:12px;overflow:hidden}
+ .scroll tbody th:first-child{grid-column:1/-1;max-width:none;position:static;padding:3px 6px}
+ .scroll td{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 1px;border:0;gap:3px}
+ .scroll td:before{content:attr(data-label);font-size:11px;line-height:14px;color:#42597c;white-space:normal}
+ .scroll td span{padding:8px}
+ .scroll td a{padding:8px 0;width:90%}
+ .scroll tbody tr:last-child{margin-bottom:0}
  .record{grid-template-columns:1fr 1fr;gap:10px;font-size:13px}.record .cta{padding:10px;font-size:12px}
  .filters{gap:8px}.filters input,.filters button{grid-column:span 2}
  .filters select,.filters input{font-size:16px}.heading{gap:6px}
