@@ -1,4 +1,5 @@
 "use server";
+import {scheduleNotifications} from '@/lib/partners/notifications';
 import { hasPermission } from '@/lib/permissions';
 
 
@@ -141,13 +142,14 @@ export async function creerAffaire(_prev: ActionResult | null, formData: FormDat
 }
 
 export async function convertirProspect(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireProfile();
+  const requester=await requireProfile();
   const prospectId = String(formData.get("prospect_id") ?? "").trim();
   if (!prospectId) return { ok: false, message: "Prospect introuvable." };
   const supabase = await createClient();
   const { data: affaireId, error } = await supabase.rpc("transfer_prospect_to_quote", { p_prospect_id: prospectId });
   if (error) return { ok: false, message: error.message };
 
+  scheduleNotifications(requester,'quote');
   revalidatePath("/conversion");
   revalidatePath("/prospection");
   revalidatePath("/clients");

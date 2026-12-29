@@ -92,6 +92,18 @@ for(const perm of ['terrain','crm','apporteur']){
  assert.equal(outgoing.at(-1).to,alert.email_to);
  assert.match(outgoing.at(-1).body,/https:\/\/crm\.capellaenergy\.fr\/admin\/acd\?fiche=request/);
 }
+queued=true;
+selected={...alert,acd_request_id:null,quote_affaire_id:'deal'};
+ready=false;
+const quoteStart=outgoing.length;
+const quoteWake=()=>acdMailer.deliverNotifications({...actor,permissions:['terrain']},new Date().toISOString(),'quote');
+await Promise.all([quoteWake(),quoteWake()]);
+assert.equal(outgoing.length,quoteStart+1);
+assert.ok(outgoing.at(-1).body.includes('https://crm.capellaenergy.fr/adv/deal'));
+assert.equal(claims.at(-1).acd_attempts,1);
+queued=true;selected={...selected,recipient_id:'other'};
+await quoteWake();assert.ok(queued);
+selected=alert;
 queued=true;ready=false;
 await wake();assert.ok(queued,'no mail before meters are saved');
 ready=true;selected={...alert,email_to:'other@example.invalid'};

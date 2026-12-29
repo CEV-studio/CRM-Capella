@@ -16,6 +16,9 @@ const emptyCounts={toutes:0,retard:0,zeroDouze:0,douzeDixHuit:0,plusTard:0};
 const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'12345678901234',acd_status:'archivee',prospect_id:second,created_at:now,updated_at:now,details:{},meters:[],documents:[]};
 const tables={profiles:[profile],terrain_origins:[{prospect_id:id,author_id:id}],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
+rpcs.atlas_team_overview={totals:{all:1,crm:0,terrain:1,apporteur:0},people:[
+ {id,full_name:profile.full_name,total:1,leads:0,acds:0,quotes:1,shared:0,contracts:0,signed:0,lost:0}
+],count:1,rows:[{id:second,deal:second,person:profile.full_name,company:'Beta démo',ref:'CE2',stage:'Demande de cotation',channel:'terrain',changed:now,bucket:'quote'}]};
 rpcs.atlas_pipeline={requests:tables.acd_requests,affaires:ledger.affaires,leads:[lead],files:[],appointments:[],sleeping:[]};
 rpcs.atlas_follow_up={planning:1,reminders:1,renewals:1,total:1,page:1,items:[{...lead,name:'Atelier test',owner:'Camille',meters:[{number:'12345678901234',energy:'gaz',end:'2027-01-31'}]}]};
 rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
@@ -43,6 +46,7 @@ const api=createServer(async (req,res)=>{
    }
  }
  if(k==='affaires'&&v.get('id')==='eq.'+id)data=[deal];
+ if(k==='affaires'&&v.get('id')==='eq.'+second)data=[ledger.affaires[1]];
  if(k==='prospects'&&v.get('stage')==='eq.DDF trop éloignée')data=[];
  if(['field_visits','terrain_origins','terrain_opportunities'].includes(k)&&!['administration','terrain'].some(v=>profile.permissions.includes(v)))data=[];
  if(Array.isArray(data)){
@@ -174,6 +178,8 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/partenaires/portefeuille",
   "/partenaires/suivi-acd",
   "/pilotage",
+  "/pilotage?vue=dossiers",
+  "/pilotage?vue=dossiers&canal=terrain",
   "/prospection/[id]/modifier",
   "/prospection/[id]",
   "/prospection/nouveau",
@@ -376,10 +382,27 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      assert.ok(path.startsWith(role==='terrain'?url+'?vue=fiche&retour=suivi':url+'/'+id));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow '+role);
     }else if(role==='adv'){
+     await page.goto(base+'/adv');
+     await page.getByRole('button',{name:/Demandes de cotation · 1 à traiter/}).click();
+     await page.getByRole('heading',{name:'Demandes de cotation'}).waitFor();
+     await page.getByRole('button',{name:'Traiter la demande',exact:true}).click();
+     await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
+     await page.getByRole('button',{name:'Déposer le comparatif PDF'}).waitFor();
      await page.goto(base+'/admin/acd?vue=detail');
      await page.getByText(/L’envoi au client et la signature/).first().waitFor();
      assert.equal(await page.locator('a[href="/admin/commerciaux"]').count(),0);
     }else{
+     await page.goto(base+'/pilotage');
+     await page.getByRole('link',{name:/Statistiques et dossiers des équipes/}).click();
+     await page.getByRole('heading',{name:'Stats et dossiers'}).waitFor();
+     await page.getByRole('link',{name:'Terrain 1'}).click();
+     await page.getByRole('link',{name:/Compte Démo · À coter/}).click();
+     await page.waitForURL(/canal=terrain.*etape=quote/);
+     await page.setViewportSize({width:390,height:840});
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow pilotage');
+     await page.getByRole('link',{name:'Traiter en ADV'}).click();
+     await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
+     await page.setViewportSize({width:1400,height:910});
      await page.goto(base+'/admin/supervision');
      await page.getByRole('heading',{name:'Suivi des notifications'}).waitFor();
      await page.goto(base+'/notifications');

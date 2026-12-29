@@ -10,5 +10,5 @@ export function NotificationBell(){
   refresh();const timer=setInterval(refresh,60000);window.addEventListener('focus',refresh);window.addEventListener('crm-notifications-changed',refresh);
   return()=>{live=false;clearInterval(timer);window.removeEventListener('focus',refresh);window.removeEventListener('crm-notifications-changed',refresh);};
  },[]);
- return <Link href="/notifications" className="crm-top-control inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm" aria-label={count === 0 ? "Notifications" : `Notifications, ${count} non lue${count > 1 ? "s" : ""}`}><Bell size={17} aria-hidden />{count>0?<span className="rounded-full bg-star-100 px-1.5 text-xs font-semibold text-star-800" aria-hidden>{count > 99 ? "99+" : count}</span>:null}</Link>;
+ return <Link href="/notifications" prefetch={false} title="Notifications" className="relative inline-flex h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-navy-900" aria-label={count === 0 ? "Notifications" : `Notifications, ${count} non lue${count > 1 ? "s" : ""}`}><Bell size={18} aria-hidden />{count>0?<span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white" aria-hidden>{count > 99 ? "99+" : count}</span>:null}</Link>;
 }

@@ -19,17 +19,17 @@ type AdminHomeProps = {
 };
 
 const categories = [
-  { title: "Suivi commercial", description: "Commerciaux, clients et suivi des dossiers.", icon: Users, href: "/mes-clients", links: [
-    ["/admin/commerciaux", "Commerciaux"], ["/mes-clients", "Clients"], ["/journee", "Suivi de la journée"],
+  { title: "Suivi commercial", description: "Commerciaux, clients et suivi des dossiers.", icon: Users, href: "/pilotage?vue=dossiers", links: [
+    ["/pilotage?vue=dossiers&canal=crm", "Ventes"], ["/pilotage?vue=dossiers&canal=terrain", "Terrain"], ["/pilotage?vue=dossiers&canal=apporteur", "Apporteurs"], ["/journee", "Suivi de la journée"],
   ] },
-  { title: "Apport d’affaire", description: "Opportunités et portefeuille apporteurs.", icon: Building2, href: "/partenaires/opportunites", links: [
+  { title: "Apport d’affaire", description: "Opportunités et portefeuille apporteurs.", icon: Building2, href: "/pilotage?vue=dossiers&canal=apporteur", links: [
     ["/partenaires/opportunites", "Opportunités"], ["/partenaires/cotations", "Cotations"], ["/partenaires/portefeuille", "Portefeuille clients"],
   ] },
   { title: "Prospection", description: "Leads, relances et demandes entrantes.", icon: Search, href: "/prospection", links: [
     ["/prospection", "Espace prospection"], ["/conversion", "Demandes de cotation"],
   ] },
   { title: "ADV", description: "Validation et traitement administratif.", icon: FileCheck2, href: "/adv", links: [
-    ["/adv", "Dossiers ADV"], ["/admin/acd", "Demandes d’ACD"],
+    ["/adv?vue=cotations", "Demandes de cotation"], ["/adv", "Dossiers ADV"], ["/admin/acd", "Demandes d’ACD"],
   ] },
   { title: "Comptabilité / KPI", description: "Chiffres par compte et facturation.", icon: Calculator, href: "/commissions", links: [
     ["/commissions", "Commissions et comptes"], ["/admin/export", "Exports"], ["/belgique?tab=billing", "Facturation"],
@@ -91,6 +91,7 @@ export function AdminHome(props: AdminHomeProps) {
         <div>
           <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-star-300"><BarChart3 size={15} /> Pilotage · {props.annee}</div>
           <h1 data-page-title tabIndex={-1} className="mt-3 font-display text-4xl font-bold leading-[1.05] tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-star-400 sm:text-5xl">Bonjour {props.prenom}<span className="text-star-400">.</span></h1>
+          <Link className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-bold text-navy-900" href="/pilotage?vue=dossiers">Statistiques et dossiers des équipes <ArrowUpRight size={16}/></Link>
           <p className="mt-2 text-sm text-navy-300">Toute l’activité de Capella · année {props.annee}</p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-white/20 px-3 py-2 text-xs font-medium text-navy-200"><CheckCircle2 size={15} /> Vue administrateur complète</span>

@@ -8,12 +8,12 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { getGmailAccountForProfile } from '@/lib/gmail-account';
 import { sendGmailMessage } from '@/lib/gmail';
 const mailbox='jeremy@capellaenergy.fr';
-type Delivery='standard'|'acd'|'recovery';
+type Delivery='standard'|'acd'|'quote'|'recovery';
 const production=()=>!process.env.VERCEL_ENV||process.env.VERCEL_ENV==='production';
 
 // Only validated server commands call this. Sales and Terrain can wake up their
 // own ACD alerts, never choose recipients or start a general mail retry.
-export function scheduleNotifications(profile:Profile,scope:'standard'|'acd'='standard'){
+export function scheduleNotifications(profile:Profile,scope:'standard'|'acd'|'quote'='standard'){
  const since=new Date(Date.now()-3600000).toISOString();
  after(async()=>{
   if(!production())return;
@@ -26,7 +26,7 @@ export function scheduleNotifications(profile:Profile,scope:'standard'|'acd'='st
  return {queued:true};
 }
 
-// Scheduled independently of the user's browser. Only fresh ACD records
+// Scheduled independently of the user's browser. Only eligible ACD and quote alerts
 // are eligible for recovery, never a partner message or uncertain submission.
 export async function recoverAcdNotifications(){
  if(process.env.VERCEL_ENV!=='production')return;
@@ -40,7 +40,7 @@ export async function recoverAcdNotifications(){
 export async function deliverNotifications(profile:Profile,since?:string,scope:Delivery='standard'){
  const empty={failed:0,sent:0};
  if(!production()||!profile.is_active||(!since&&scope!=='recovery'))return empty;
- if(scope==='acd'){
+ if(scope==='acd'||scope==='quote'){
   if(!since||!hasAnyPermission(profile,['crm','terrain','administration']))return empty;
  }else if(scope==='recovery'){
   if(profile.email!==mailbox||!hasPermission(profile,'administration'))return empty;
@@ -49,14 +49,15 @@ export async function deliverNotifications(profile:Profile,since?:string,scope:D
  try{
   const db=createAdminClient();
   const states=since?['pending']:['pending','failed'];
-  let query=db.from('crm_notifications').select('id,recipient_id,email_to,title,body,acd_request_id,acd_attempts')
+  let query=db.from('crm_notifications').select('id,recipient_id,email_to,title,body,acd_request_id,quote_affaire_id,acd_attempts')
    .eq('delivery_enabled',true).in('email_status',states).order('created_at',{ascending:scope==='standard'}).limit(20);
   if(since)query=query.gte('created_at',since);
   if(since||!hasPermission(profile,'administration'))query=query.eq('actor_id',profile.id);
-  if(scope!=='standard')query=query.not('acd_request_id','is',null).eq('email_to',mailbox);
+  if(scope!=='standard')query=query.eq('email_to',mailbox);
+  if(scope==='acd'||scope==='quote')query=query.not(scope==='acd'?'acd_request_id':'quote_affaire_id','is',null);
   if(scope==='recovery'){
    const cutoff=new Date(Date.now()-5*60000).toISOString();
-   query=query.eq('recipient_id',profile.id).lt('created_at',new Date(Date.now()-60000).toISOString()).lt('acd_attempts',3)
+   query=query.or('acd_request_id.not.is.null,quote_affaire_id.not.is.null').eq('recipient_id',profile.id).lt('created_at',new Date(Date.now()-60000).toISOString()).lt('acd_attempts',3)
     .or('email_attempt_at.is.null,email_attempt_at.lt.'+cutoff);
   }
   const {data:rows,error}=await query;
@@ -78,16 +79,20 @@ export async function deliverNotifications(profile:Profile,since?:string,scope:D
   for(const row of rows){
    if(Date.now()>deadline)break;
    const acd=row.acd_request_id;
-   if(scope!=='standard'&&!acd)continue;
+   const quote=row.quote_affaire_id;
+   const directQuote=quote&&row.email_to===mailbox;
+   if(scope==='acd'&&!acd||scope==='quote'&&!quote||scope==='recovery'&&!acd&&!quote)continue;
+   if(quote&&(scope!=='standard'||directQuote)&&(!directQuote||row.recipient_id!==sender.id)){failed++;continue;}
    if(acd){
     if(row.recipient_id!==sender.id||row.email_to!==mailbox){failed++;continue;}
     if(!ready.has(acd))continue;
    }
    let claim=db.from('crm_notifications').update({
     email_status:'sending',email_attempt_at:new Date().toISOString(),
-    ...(acd?{acd_attempts:row.acd_attempts+1}:{})
+    ...(acd||directQuote?{acd_attempts:row.acd_attempts+1}:{})
    }).eq('id',row.id).eq('delivery_enabled',true).in('email_status',states);
    if(acd)claim=claim.eq('acd_attempts',row.acd_attempts).eq('acd_request_id',acd).eq('recipient_id',sender.id).eq('email_to',mailbox);
+   if(quote)claim=claim.eq('quote_affaire_id',quote).eq('recipient_id',row.recipient_id).eq('email_to',row.email_to).eq('acd_attempts',row.acd_attempts);
    const {data:claimed,error:claimError}=await claim.select('id').maybeSingle();
    if(claimError)throw claimError;
    if(!claimed)continue;
@@ -98,7 +103,9 @@ export async function deliverNotifications(profile:Profile,since?:string,scope:D
       account=current;
     }
     if(!account)throw new Error('Boîte mail à connecter.');
-    const body=acd
+    const body=quote
+     ?row.body+'\n\nTraiter la demande de cotation dans Atlas\nhttps://crm.capellaenergy.fr/adv/'+encodeURIComponent(quote)
+     :acd
      ?row.body+'\n\nOuvrir la demande dans le CRM\nhttps://crm.capellaenergy.fr/admin/acd?fiche='+encodeURIComponent(acd)
      :row.body+'\n\nRetrouvez ce dossier dans votre CRM Capella Energy.';
     await sendGmailMessage({to:row.email_to,subject:'Capella Energy — '+row.title,body},account);

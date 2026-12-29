@@ -1,4 +1,5 @@
 "use server";
+import {scheduleNotifications} from '@/lib/partners/notifications';
 import { hasPermission } from '@/lib/permissions';
 
 
@@ -32,7 +33,7 @@ export async function modifierVuesRapides(_prev: ActionResult | null, formData: 
 }
 
 export async function changerEtape(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireProfile();
+  const requester=await requireProfile();
   const id = String(formData.get("id") ?? "");
   const stage = String(formData.get("stage") ?? "");
   const koReason = String(formData.get("ko_reason") ?? "").trim();
@@ -43,6 +44,7 @@ export async function changerEtape(_prev: ActionResult | null, formData: FormDat
   if (stage === "Demande de cotation") {
     const { data: affaireId, error } = await supabase.rpc("transfer_prospect_to_quote", { p_prospect_id: id });
     if (error) return { ok: false, message: messageLisible(error.message) };
+    scheduleNotifications(requester,'quote');
     revalidatePath("/prospection");
     revalidatePath("/clients");
     revalidatePath("/conversion");
@@ -146,7 +148,7 @@ function lireFormulaire(formData: FormData): ProspectInsert {
 }
 
 export async function enregistrerFiche(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
-  await requireProfile();
+  const requester=await requireProfile();
   const id = String(formData.get("id") ?? "");
   if (!id) return { ok: false, message: "Prospect introuvable." };
   const patch = lireFormulaire(formData);
@@ -170,6 +172,7 @@ export async function enregistrerFiche(_prev: ActionResult | null, formData: For
   if (transferer) {
     const { data, error: transferError } = await supabase.rpc("transfer_prospect_to_quote", { p_prospect_id: id });
     if (transferError) return { ok: false, message: messageLisible(transferError.message) };
+    scheduleNotifications(requester,'quote');
     affaireId = data;
   }
 

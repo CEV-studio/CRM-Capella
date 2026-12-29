@@ -17,7 +17,7 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  const wait=(d:Deal)=>d.request==='envoyee'||d.step===2&&!!d.pdf;
  const all=rows.map(d=>({...d,date:facts[d.id]?.due||d.date})).sort((a,b)=>
    Number(wait(a))-Number(wait(b))||Number(b.request==='a_traiter')-Number(a.request==='a_traiter')||
-   (a.date||'9999').localeCompare(b.date||'9999'));
+   (a.date||'9999').localeCompare(b.date||'9999')||(b.created||'').localeCompare(a.created||''));
  const late=(d:Deal)=>!wait(d)&&!!d.date&&d.date<today;
  const filters=inbox?[()=>true,(d:Deal)=>d.step===1&&!wait(d),(d:Deal)=>d.step===2&&!d.pdf,(d:Deal)=>d.step===3,wait]:
   vue==='cotations'?[()=>true,(d:Deal)=>!d.pdf,(d:Deal)=>!!d.pdf,late]:
@@ -31,34 +31,35 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  const acd=d?.request&&d.lead&&d.request!=='annulee'?'/api/acd/'+d.lead+'/telecharger?demande='+d.id:null;
  const title=({acd:'Demandes ACD',cotations:'Cotations',contrats:'Contrats',historique:'Historique'} as Record<string,string>)[vue]||'File de traitement';
  const badge=(r:Deal)=><span className={'pill '+(r.request?'purple':r.pdf?'mint':'blue')}>{r.stage}</span>;
- const subtasks=inbox?['Toute la file','ACD à préparer','PDF à fournir','Contrats','En attente']:['Tous','À traiter','Aujourd’hui','En attente','En retard'];
- const tips=inbox?['Préparation et envoi','Toutes les cotations','Accords clients','Signature ou retour']:['Action ADV','Échéances du jour','Tous les retours','Relance dépassée'];
+ const subtasks=inbox?['Toute la file','ACD à préparer','Cotations à traiter','Contrats','En attente']:['Tous','À traiter','Aujourd’hui','En attente','En retard'];
+ const tips=inbox?['Préparation et envoi','Comparatifs à fournir','Accords clients','Signature ou retour']:['Action ADV','Échéances du jour','Tous les retours','Relance dépassée'];
  const detail=d?facts[d.id]:undefined;
  const tools=<div className="queueFilters"><SearchBox value={q} set={v=>{setQ(v);setTab(0)}} hint="Nom, SIRET, référence…"/><select aria-label="Demandeur" value={owner} onChange={e=>{setOwner(e.target.value);setTab(0)}}><option value="">Demandeur</option>{[...new Set(all.map(d=>d.owner))].map(s=><option key={s}>{s}</option>)}</select><button title="Effacer les filtres" className="square" onClick={reset}><ListFilter size={17}/></button></div>;
  const read=d?meters.filter(m=>m.request_id===(d.acdId||d.id)):[];
  if(vue==='cotations')return <main className="wrap">
-  <div className="queueTitle lineup"><div><h1>Cotations</h1><p>Suivi des demandes fournisseurs et remise des comparatifs · Tous les canaux</p></div><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div></div>
+  <div className="queueTitle lineup"><div><h1>Demandes de cotation</h1><p>Ventes, Terrain et Apporteurs · Ouvrez la demande pour consulter les pièces et déposer le comparatif.</p></div><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div></div>
   {confirmation}{warning&&<p role="status">{warning}</p>}
   <section className="panel pricingBoard">
-   <div className="pricingTools">{tools}<div className="prospectTabs">{['Toutes','PDF à fournir','PDF transmis','En retard'].map((l,i)=><button key={l} className={bucket===i?'selected':''} aria-pressed={bucket===i} onClick={()=>setBucket(i)}>{l} <small>{searched.filter(filters[i]).length}</small></button>)}</div></div>
+   <div className="pricingTools">{tools}<div className="prospectTabs">{['Toutes','À traiter','PDF transmis','En retard'].map((l,i)=><button key={l} className={bucket===i?'selected':''} aria-pressed={bucket===i} onClick={()=>setBucket(i)}>{l} <small>{searched.filter(filters[i]).length}</small></button>)}</div></div>
    <div className="pricingLine pricingLabels"><span>Entreprise et demandeur</span><span>Période du contrat</span><span>Cotation souhaitée</span><span>Comparatif</span></div>
    {list.map(r=>{
     const f=facts[r.id],points=f?.points.length?f.points:meters.filter(m=>m.request_id===r.acdId).map(m=>(m.energy_type==='gaz'?'PCE ':'PDL ')+m.identifier);
     return <article className="pricingLine" key={r.id}>
-     <div><Jump to={r.url} css="textLink">{r.name} <ArrowUpRight size={14}/></Jump><sub>{r.owner} · {r.ref||r.identifier}</sub>
-      <details><summary>Voir la demande</summary><p>{r.person} · {r.identifier}</p><p>{points.join(' · ')}</p><p>{f?.options}</p><p>{f?.comment||r.notes}</p>
+     <div><b>{r.name}</b><sub>{r.owner} · {r.ref||r.identifier}</sub>
+      <Jump to={r.url} css="textLink">{r.pdf?'Ouvrir le dossier':'Traiter la demande'} <ArrowUpRight size={14}/></Jump>
+      <details><summary>Aperçu de la demande</summary><p>{r.person} · {r.identifier}</p><p>{points.join(' · ')}</p><p>{f?.options}</p><p>{f?.comment||r.notes}</p>
        {f?.partner&&<Jump css="textLink" to={'/adv/apporteurs/dossiers/'+f.partner+'?onglet=documents'}>Documents et échanges</Jump>}</details>
      </div>
-     <div><span className="pricingCaption">Contrat</span>{dateFR(f?.start||'')} → {dateFR(f?.end||r.expiry)}<sub>{r.energy||'Énergie à préciser'}{r.mwh?' · '+r.mwh+' MWh':''}</sub></div>
-     <div><span className="pricingCaption">Cotation</span><b>{f?.due?dateFR(f.due):'Non précisée'}</b><sub>{!f?.due&&r.date?'Relance le '+dateFR(r.date):'Demande du '+dateFR(r.created)}</sub><span className={'pill '+(r.pdf?'mint':'gold')}>{r.pdf?'PDF transmis':'PDF à fournir'}</span></div>
-     <ComparisonUpload deal={r.id} company={r.name} owner={r.owner} pdf={r.pdf} onShared={setShared}/>
+     <div><span className="pricingCaption">Contrat</span>{f?.start?dateFR(f.start):'Début à préciser'} → {dateFR(f?.end||r.expiry)}<sub>{r.energy||'Énergie à préciser'}{r.mwh?' · '+r.mwh+' MWh':''}</sub></div>
+     <div><span className="pricingCaption">Cotation</span><b>{f?.due?dateFR(f.due):'Non précisée'}</b><sub>{!f?.due&&r.date?'Relance le '+dateFR(r.date):'Demande du '+dateFR(r.created)}</sub><span className={'pill '+(r.pdf?'mint':'gold')}>{r.pdf?'PDF transmis':'À traiter'}</span></div>
+     <ComparisonUpload key={r.id} deal={r.id} company={r.name} owner={r.owner} pdf={r.pdf} onShared={setShared}/>
     </article>
    })}
    {!list.length&&<Empty>Aucune cotation dans cette sélection. <button className="textLink" onClick={reset}>Réinitialiser</button></Empty>}
   </section>
  </main>;
  return <main className="wrap">
- <div className="queueTitle lineup"><div><h1>{title}</h1><p>{all.length} {all.length===1?'demande':'demandes'} {all.length===1?(archive?'traitée':'ouverte'):archive?'traitées':'ouvertes'} · {all.filter(d=>d.date===today).length} échéances aujourd’hui</p></div><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div></div>
+ <div className="queueTitle lineup"><div><h1>{title}</h1><p>{all.length} {all.length===1?'demande':'demandes'} {all.length===1?(archive?'traitée':'ouverte'):archive?'traitées':'ouvertes'} · {all.filter(d=>d.date===today).length} échéances aujourd’hui</p></div>{inbox?<Jump to="/adv?vue=cotations" css="primary"><Files size={16}/>Demandes de cotation · {all.filter(r=>r.step===2&&!r.pdf).length} à traiter <ArrowRight size={16}/></Jump>:<div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div>}</div>
  {!archive&&<div className="queueMetrics">{[Inbox,Files,Clock3,AlarmClock].map((Icon,n)=><button key={n} className={'panel queueMetric'+(bucket===n+1?' chosen':'')} aria-pressed={bucket===n+1} onClick={()=>{setBucket(bucket===n+1?0:n+1);setPick('');setTab(0)}}>
  <span className={'advIcon '+['blue','purple','gold','red'][n]}><Icon size={20}/></span><div><b>{searched.filter(filters[n+1]).length}</b><span>{subtasks[n+1]}</span><sub>{tips[n]}</sub></div></button>)}</div>}
  {confirmation}
@@ -68,7 +69,7 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  {tools}</div>
  <div className="queueItem labels"><span>Entreprise / Demandeur</span><span>Traitement</span><span>Échéance</span></div>
  <div className="queueScroll">{list.map(r=><button data-adv-row key={r.id} aria-pressed={r===d} className={'queueItem'+(r===d?' active':'')} onClick={()=>{setPick(r.id);setTab(0);if(innerWidth<1000)requestAnimationFrame(()=>document.getElementById('detail')?.scrollIntoView({block:'start'}))}}>
- <span className="row co"><Art name="mark" id={r.id}/><span>{r.name}<sub>{r.owner}</sub></span></span><span>{badge(r)}<sub>{r.step===2?r.pdf?'PDF disponible':'Déposer le comparatif':r.next}</sub></span><span className={'queueDue '+(late(r)?'late':'')}>{r.date===today?'Aujourd’hui':dateFR(r.date).slice(0,5)}<sub>{late(r)?'En retard':''}</sub></span><ChevronRight size={15}/></button>)}{!list.length&&<Empty>{all.length?<><span>Aucun résultat avec ces filtres. </span><button className="textLink" onClick={reset}>Réinitialiser</button></>:<>Aucune demande dans cette rubrique. <Jump css="textLink" to="/adv">Toute la file</Jump></>}</Empty>}</div>
+ <span className="row co"><Art name="mark" id={r.id}/><span>{r.name}<sub>{r.owner}{r.ref?' · '+r.ref:''}</sub></span></span><span>{badge(r)}<sub>{r.step===2?r.pdf?'PDF disponible':'Déposer le comparatif':r.next}</sub></span><span className={'queueDue '+(late(r)?'late':'')}>{r.date===today?'Aujourd’hui':dateFR(r.date).slice(0,5)}<sub>{late(r)?'En retard':''}</sub></span><ChevronRight size={15}/></button>)}{!list.length&&<Empty>{all.length?<><span>Aucun résultat avec ces filtres. </span><button className="textLink" onClick={reset}>Réinitialiser</button></>:<>Aucune demande dans cette rubrique. <Jump css="textLink" to="/adv">Toute la file</Jump></>}</Empty>}</div>
  </section>
  {d&&<article className="panel queueDetail" id="detail">
  <div className="queueTop"><div className="lineup"><div className="row"><Art name="mark" id={d.id}/><div><h2>{d.name}</h2><sub>{[d.ref,d.city].filter(Boolean).join(' · ')}</sub></div></div>{badge(d)}</div><div className="lineup actors"><Jump to={d.url} css="textLink">{d.owner} <ArrowUpRight size={14}/></Jump></div></div>

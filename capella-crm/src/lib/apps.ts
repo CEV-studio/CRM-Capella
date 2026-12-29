@@ -125,7 +125,7 @@ export const CRM_APPS: CrmApp[] = [
   {
     id: "adv",
     label: "ADV",
-    description: "Dossiers et demandes d’ACD à traiter.",
+    description: "Demandes de cotation, comparatifs, ACD et contrats.",
     href: "/adv",
     icon: FileCheck2,
     iconClass: "bg-indigo-50 text-indigo-600",
@@ -133,7 +133,7 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("ADV", "/adv", FileCheck2, [
         { href: "/adv", label: "File de traitement", icon: FileCheck2 },
-        { href: "/adv?vue=cotations", label: "Cotations", icon: BriefcaseBusiness },
+        { href: "/adv?vue=cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
         { href: "/adv?vue=contrats", label: "Contrats", icon: FileCheck2 },
         { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
       ]),
@@ -192,7 +192,7 @@ export const CRM_APPS: CrmApp[] = [
   {
     id: "pilotage",
     label: "Pilotage",
-    description: "KPI : chiffre d’affaires, équipes et performance.",
+    description: "Statistiques et dossiers · Ventes, Terrain et Apporteurs.",
     href: "/pilotage",
     icon: BarChart3,
     iconClass: "bg-teal-50 text-teal-600",
@@ -200,6 +200,7 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("Pilotage", "/pilotage", BarChart3, [
         { href: "/pilotage", label: "Tableau de bord", icon: BarChart3 },
+        { href: "/pilotage?vue=dossiers", label: "Stats et dossiers", icon: Users, needs: p=>hasPermission(p,'administration') },
         { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
       ]),
     ],

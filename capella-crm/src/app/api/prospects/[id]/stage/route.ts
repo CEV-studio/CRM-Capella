@@ -1,3 +1,4 @@
+import {scheduleNotifications} from '@/lib/partners/notifications';
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { requireProfile } from "@/lib/auth";
@@ -7,7 +8,7 @@ import { PROSPECT_STAGES } from "@/lib/domain/stages";
 const ALLOWED = new Set(PROSPECT_STAGES.map((stage) => stage.label));
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  await requireProfile();
+  const requester=await requireProfile();
   const { id } = await params;
   const input = await request.json().catch(() => ({})) as { stage?: string; koReason?: string };
   const stage = String(input.stage || "").trim();
@@ -28,6 +29,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if(stage==="Demande de cotation"){
     const { error: transferError } = await supabase.rpc("transfer_prospect_to_quote", { p_prospect_id: id });
     if(transferError) return NextResponse.json({ error: transferError.message }, { status: 400 });
+    scheduleNotifications(requester,'quote');
     revalidatePath("/prospection");
     revalidatePath("/clients");
     revalidatePath("/conversion");
