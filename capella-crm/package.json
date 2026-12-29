@@ -15,7 +15,7 @@
     "test:journee": "node tests/journee-rappel-ranking.mjs",
     "test:revue": "node tests/revue-42d9137c.mjs",
     "test:partners": "node tests/partner-workflow.mjs",
-    "test:belgium": "node tests/belgium-workflow.mjs && node tests/belgium-dashboard.mjs && node tests/belgium-finance.mjs && node tests/belgium-clients-ledger.mjs && node tests/belgium-centre-accounts.mjs && node tests/belgium-accounting-reads.mjs",
+    "test:belgium": "node tests/belgium-monitoring.mjs && node tests/belgium-workflow.mjs && node tests/belgium-dashboard.mjs && node tests/belgium-finance.mjs && node tests/belgium-clients-ledger.mjs && node tests/belgium-centre-accounts.mjs && node tests/belgium-accounting-reads.mjs",
     "test:belgium:finance": "node tests/belgium-finance.mjs",
     "test:adv": "node tests/adv-access.mjs && node tests/partner-workflow.mjs",
     "test:permissions": "node tests/atlas-modules.mjs && node tests/permissions-migration.mjs && node tests/adv-access.mjs && node tests/partner-workflow.mjs"

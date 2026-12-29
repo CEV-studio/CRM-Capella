@@ -27,7 +27,10 @@ export function QualityDesk({sales,reviews,count,score,view,currentMonth}:{curre
  const scope=sales.filter(s=>filter(s)&&(!status||status===s.stage));
  const monthly=scope.filter(s=>s.month===(month||currentMonth));
  const period=month?monthly:scope;
- const list=period.filter(s=>!s.done);
+ const gaps=new Map(sites.map(site=>[site,coverage(monthly.filter(s=>s.centre===site)).missing]));
+ const prioritize=(s:Sale)=>s.month!==(month||currentMonth)?2:gaps.get(s.centre)?0:1;
+ const goal=coverage(monthly);
+ const list=period.filter(s=>!s.done).sort((a,b)=>prioritize(a)-prioritize(b)||b.month.localeCompare(a.month));
  const reset=()=>{setCentre('');setAgent('');setQ('');setStatus('');setMonth('')};
  const open=reviews.filter(r=>r.score<90);
  const evaluation=(r:Review)=><Jump key={r.id} to={'/qualite/'+r.id} css="beMonth"><span>{r.agent}<sub>{r.name} · {dateFR(r.date)}</sub></span><span className={'pill '+(r.score>=90?'mint':r.score>=75?'gold':'red')}>{pct(r.score)}</span></Jump>;
@@ -38,12 +41,16 @@ export function QualityDesk({sales,reviews,count,score,view,currentMonth}:{curre
  </select>}<SearchBox value={q} set={setQ} hint="Client, agent, EAN…"/>{view==='file'&&<Choice current={status} set={setStatus} title="Tous les statuts" values={['Salle d’attente','Effectif']}/>}<Choice current={centre} set={s=>{setCentre(s);setAgent('')}} title="Tous les centres" values={sites}/><Choice current={agent} set={setAgent} title="Tous les agents" values={[...new Set([...sales,...reviews].filter(s=>!centre||centre===s.centre).map(s=>s.agent))]}/><Reset reset={reset}/></div>;
  if(view!=='file')return <main className="wrap"><Heading title={view==='reviews'?'Évaluations':'Accompagnement'} sub={view==='reviews'?'Historique des contrôles':'Évaluations sous 90 % à revoir avec les agents.'}><Jump to="/qualite?vue=detail" css="secondary">Analyse détaillée</Jump></Heading>{controls}<Panel title="Contrôles">{(view==='reviews'?reviews:open).filter(filter).map(evaluation)}</Panel></main>;
  return <main className="wrap"><Heading title="Contrôle qualité" sub="Ventes en salle d’attente et ventes effectives sans contrôle préalable.">{list.length>0&&<Jump to={url(list[0])} css="primary"><Headset size={17}/>Contrôler la prochaine vente</Jump>}</Heading>
- <Stats items={[[ 'À contrôler',pending.length,<ClipboardList size={20}/>,reset],['Ventes évaluées · historique',count,<CircleCheck size={20}/>,'/qualite?vue=reviews'],['Score moyen par vente',pct(score),<ChartColumnBig size={20}/>,'/qualite/agents'],['Suivis ouverts',open.length,<MessageSquare size={20}/>,'/qualite?vue=coaching']]}/>
+ <Stats items={[[ 'À contrôler',pending.length,<ClipboardList key="ClipboardList" size={20}/>,reset],['Ventes évaluées · historique',count,<CircleCheck key="CircleCheck" size={20}/>,'/qualite?vue=reviews'],['Score moyen par vente',pct(score),<ChartColumnBig key="ChartColumnBig" size={20}/>,'/qualite/agents'],['Suivis ouverts',open.length,<MessageSquare key="MessageSquare" size={20}/>,'/qualite?vue=coaching']]}/>
  {controls}
  <div className="qualityGoals" aria-live="polite">
   <Goal title={'Inscriptions · '+monthName(month||currentMonth)} rows={monthly}/>
   <Goal title="Tous les mois" rows={scope}/>
  </div>
+ {goal.missing>0&&<div className="panel bePanel"><div className="lineup">
+  <span>Priorité du mois · {goal.hint} en {monthName(month||currentMonth)}</span>
+  {!month&&<button type="button" className="textLink" onClick={()=>setMonth(currentMonth)}>Voir le mois</button>}
+ </div></div>}
  <div className="oWork"><Panel title={'File de contrôle · '+list.length}>{list.map(s=><Jump key={s.id} css="oTask" to={url(s)}><i className="oAvatar">{initials(s.name)}</i><span>{s.name}<sub>{s.ref} · {s.energy==='Elec'?'Électricité':'Gaz'}</sub></span><span>{s.agent}<sub>{s.centre}</sub></span><span className={'pill '+(s.stage==='Effectif'?'mint':'gold')}>{s.stage}</span><ChevronRight size={15}/></Jump>)}{!list.length&&<Empty>Aucune vente à contrôler dans cette sélection.</Empty>}</Panel>
  <div className="oStack"><section className="panel"><div className="oInfo"><h3>Taux de contrôle par centre</h3>
  {sites.filter(site=>period.some(s=>s.centre===site)).map(site=>{

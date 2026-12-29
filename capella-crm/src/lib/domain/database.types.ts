@@ -249,6 +249,7 @@ export interface Database {
       adv_acd_status:{Args:{p_id:string;p_status:string};Returns:undefined};
       adv_acd_download:{Args:{p_id:string};Returns:undefined};
       be_centre_agents:{Args:Record<never,never>;Returns:{agent_id:string;display_name:string}[]};
+      atlas_be_submit:{Args:{p_client:Record<string,string>;p_items:{submission_id:string;product_id:string;energy:string}[];p_agent_id:string|null};Returns:string[]};
       be_encode_sale_for_agent:{Args:{p_data:unknown;p_agent_id:string};Returns:string};
       be_archive_agent:{Args:{p_agent_id:string};Returns:undefined};
       be_archive_centre:{Args:{p_name:string};Returns:undefined};

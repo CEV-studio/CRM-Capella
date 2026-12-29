@@ -1,4 +1,4 @@
-import {Production} from '@/components/atlas/production';
+import {Monitoring} from './monitoring';
 import { hasPermission, hasAnyPermission } from '@/lib/permissions';
 import Link from 'next/link';
 import { BelgiumClients } from './clients';
@@ -12,7 +12,8 @@ export const dynamic='force-dynamic';
 export const metadata={title:'Belgique · Production — Capella CRM'};
 export default async function BelgiumPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const params=await searchParams;
- const {profile,contracts,tracking,last_report,history}=await loadBelgiumProduction({historyClient:params.client});
+ const data=await loadBelgiumProduction({historyClient:params.client});
+ const {profile,contracts,tracking,last_report,history}=data;
  if(['billing','cycles','imports'].includes(params.tab||'')){
   redirect('/belgique');
  }
@@ -29,8 +30,8 @@ export default async function BelgiumPage({searchParams}:{searchParams:Promise<R
   redirect('/belgique?'+new URLSearchParams(Object.entries(legacy).filter((p):p is [string,string]=>typeof p[1]==='string'&&p[0]!=='contract')));
  }
  const tab=hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')||params.tab==='clients'?'clients':hasPermission(profile,'administration')&&params.tab==='agents'?'agents':'dashboard';
- if(!Object.keys(params).length&&hasPermission(profile,'administration')||tab==='dashboard'&&!Object.keys(params).length){
-  return <Production rows={contracts.map(c=>({centre:c.centre,stage:c.status_class,month:c.registered_date?.slice(0,7)||''}))}/>;
+ if(params.tab==='encodages'||params.tab==='rapprochements'||params.tab==='production'||!Object.keys(params).length){
+  return <Monitoring data={data} today={today} mode={params.tab==='encodages'||params.tab==='rapprochements'?params.tab:'production'}/>;
  }
  const url=(extra:Record<string,string>)=>'/belgique?'+new URLSearchParams({...Object.fromEntries(Object.entries(params).filter((p):p is [string,string]=>typeof p[1]==='string')),...extra});
  return <main className="mx-auto max-w-[1500px] space-y-6 px-6 py-8"><header className="flex flex-wrap items-end justify-between gap-4 border-b border-navy-200 pb-5"><div><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-navy-500">{hasPermission(profile,'belgique_encodage')?'Espace agent':'Espace Belgique'}</div><h1 className="font-display text-2xl font-bold text-navy-900">{hasPermission(profile,'belgique_encodage')?'Mes ventes':'Production'}</h1></div></header>

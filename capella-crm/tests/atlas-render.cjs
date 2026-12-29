@@ -57,10 +57,15 @@ rpcs.atlas_follow_up={planning:1,reminders:1,renewals:1,total:1,page:1,items:[{.
 rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
 rpcs.atlas_visits_page={items:[{...lead,open:true,outcome:'Contacté',visits:1}],statuses:['Contacté'],page:1,pages:1,total:1,active:1,fresh:0,due:1,late:1,matches:1};
 let calls=[];
+const submitted=[];
 const api=createServer(async (req,res)=>{
  let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
  let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
  if(k==='atlas_quote_followup'&&v.has('affaire_id')&&v.get('affaire_id').startsWith('eq.'))data=data.filter(t=>'eq.'+t.affaire_id===v.get('affaire_id'));
+ if(k==='atlas_be_submit'){
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);
+  submitted.push(JSON.parse(Buffer.concat(chunks).toString()));
+ }
  if(k==='atlas_team_overview'){
   const chunks=[];for await(const chunk of req)chunks.push(chunk);
   data=teamFixture(JSON.parse(Buffer.concat(chunks).toString()));
@@ -121,6 +126,9 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  };
  try{
  for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
+ if(process.env.ATLAS_B2C==='1'){
+  await require('./belgium-atlas.cjs')({base,cookie,profile,tables,rpcs,id,second,submitted});return;
+ }
  // OAuth stops at the Microsoft redirect. Never send test credentials to Microsoft.
  {
    const route=(path,method="GET")=>fetch(base+path,{method,redirect:"manual",headers:{cookie:cookie.name+"="+cookie.value}});
