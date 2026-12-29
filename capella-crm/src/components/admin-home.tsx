@@ -22,8 +22,8 @@ const categories = [
   { title: "Suivi commercial", description: "Commerciaux, clients et suivi des dossiers.", icon: Users, href: "/pilotage?vue=dossiers", links: [
     ["/pilotage?vue=dossiers&canal=crm", "Ventes"], ["/pilotage?vue=dossiers&canal=terrain", "Terrain"], ["/pilotage?vue=dossiers&canal=apporteur", "Apporteurs"], ["/journee", "Suivi de la journée"],
   ] },
-  { title: "Apport d’affaire", description: "Opportunités et portefeuille apporteurs.", icon: Building2, href: "/pilotage?vue=dossiers&canal=apporteur", links: [
-    ["/partenaires/opportunites", "Opportunités"], ["/partenaires/cotations", "Cotations"], ["/partenaires/portefeuille", "Portefeuille clients"],
+  { title: "Suivi des apporteurs", description: "Comptes, dossiers et signatures par apporteur.", icon: Building2, href: "/pilotage?vue=apporteurs", links: [
+    ["/pilotage?vue=apporteurs", "Tous les apporteurs"], ["/pilotage?vue=apporteurs&etape=active", "Dossiers en cours"], ["/pilotage?vue=apporteurs&etape=signed", "Signés"],
   ] },
   { title: "Prospection", description: "Leads, relances et demandes entrantes.", icon: Search, href: "/prospection", links: [
     ["/prospection", "Espace prospection"], ["/conversion", "Demandes de cotation"],
