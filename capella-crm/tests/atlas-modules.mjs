@@ -233,13 +233,21 @@ console.log('PASS Terrain - contacts and legacy partner draft, signatory and inv
  console.log('PASS ACD · SIRET obligatoire, demande précise et PDF');
 }
 {
- const {AdvDesk}=compile('src/components/atlas/adv-desk.tsx',{...mocks,'./comparison-upload':{ComparisonUpload:()=>React.createElement('button',null,'Déposer le comparatif PDF')},'@/components/acd-request-status':{AcdRequestStatus:()=>null}});
+ const {AdvDesk}=compile('src/components/atlas/adv-desk.tsx',{...mocks, '@/lib/domain/supplier-quote':compile('src/lib/domain/supplier-quote.ts'),'./supplier-tracking':{SupplierTracking:()=>null},'./comparison-upload':{ComparisonUpload:()=>React.createElement('button',null,'Déposer le comparatif PDF')},'@/components/acd-request-status':{AcdRequestStatus:()=>null}});
  const rows=[{id:'ac1',lead:'prospect',name:'Entreprise test',stage:'ACD demandée',step:1,request:'a_traiter',identifier:'12345678901234',owner:'Lou',url:'/admin/acd?fiche=ac1'}];
  const html=renderToStaticMarkup(React.createElement(AdvDesk,{rows,meters:[],vue:'acd',query:'',today:'2026-12-01'}));
  assert.match(html,/<button[^>]*data-adv-row[^>]*aria-pressed="true"/);
  assert.match(html,/12345678901234/);
  assert.doesNotMatch(html,/\bad(Item|Desk|Top|Info|Scroll)\b/);
- console.log('PASS ADV · demande sélectionnée et contenu de la file');
+ const quotes=['NewCo','SentCo','LegacyCo','DoneCo'].map(name=>({id:name,name,step:2,stage:'Demande de cotation',request:'',url:'/adv/'+name,owner:'Lou',pdf:name==='DoneCo'?{id:'doc'}:null}));
+ const facts={SentCo:{tracking:{state:'waiting'}},LegacyCo:{tracking:{state:'review'}},DoneCo:{tracking:{state:'waiting'}}};
+ for(const vue of ['cotations','']){
+  const output=renderToStaticMarkup(React.createElement(AdvDesk,{rows:quotes,meters:[],facts,vue,query:'',today:'2026-12-01'}));
+  assert.match(output,/NewCo/);
+  assert.doesNotMatch(output,/SentCo|LegacyCo|DoneCo/);
+  if(vue==='cotations')for(const title of ['Nouvelles demandes','En attente du comparatif','À vérifier','PDF transmis'])assert.ok(output.includes(title+' <small>1</small>'),title);
+ }
+ console.log('PASS ADV · demandes nouvelles, en attente, à vérifier et déjà transmises isolées');
 }
 
 {

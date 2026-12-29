@@ -176,6 +176,7 @@ export interface Database {
       partner_quotes:Table<Quote>;
       partner_messages:Table<{id:string;dossier_id:string;quote_id:string|null;author_id:string;kind:string;body:string;created_at:string}>;
       crm_notifications:Table<{quote_affaire_id:string|null;delivery_enabled:boolean;acd_request_id:string|null;acd_attempts:number;push_claimed_at:string|null;id:string;recipient_id:string;actor_id:string|null;dossier_id:string|null;title:string;body:string;href:string;read_at:string|null;email_to:string;email_status:string;email_error:string|null;email_attempt_at:string|null;created_at:string}>;
+      atlas_quote_followup:Table<{affaire_id:string;state:'new'|'waiting'|'review';revision:number;changed_at:string;changed_by:string|null},never,never>;
       affaire_adv_checks:Table<{affaire_id:string;verification_calls:boolean;checked_by:string|null;updated_at:string}>;
       acd_request_meters:Table<{id:string;request_id:string;energy_type:string;identifier:string;contract_expiry:string;address:string;postal_code:string;city:string;position:number}>;
       acd_requests:Table<{id:string;submission_key:string|null;prospect_id:string;requested_by:string;status:string;raison_sociale:string;siren:string;siret:string;company_address:string;company_postal_code:string;company_city:string;signatory_first_name:string;signatory_last_name:string;signatory_email:string;signatory_phone:string;signatory_capacity:string;signatory_role:string;notes:string|null;submitted_at:string;processed_by:string|null;processed_at:string|null;created_at:string;updated_at:string}>;
@@ -244,6 +245,7 @@ export interface Database {
       atlas_terrain_total:{Args:Record<never,never>;Returns:number};
       adv_directory:{Args:Record<never,never>;Returns:{id:string;full_name:string;commission_rate:number}[]};
       adv_save:{Args:{p_id:string;p_stage:string;p_commission:number;p_signature:string|null;p_relance:string|null;p_verification:boolean|null};Returns:undefined};
+      atlas_track_quote:{Args:{p_deal:string;p_state:'new'|'waiting';p_revision:number};Returns:number};
       adv_acd_status:{Args:{p_id:string;p_status:string};Returns:undefined};
       adv_acd_download:{Args:{p_id:string};Returns:undefined};
       be_centre_agents:{Args:Record<never,never>;Returns:{agent_id:string;display_name:string}[]};

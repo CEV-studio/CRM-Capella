@@ -17,7 +17,7 @@ const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'1234567890123
 const tables={profiles:[profile],terrain_origins:[{prospect_id:id,author_id:id}],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
 rpcs.atlas_team_overview={totals:{all:1,crm:0,terrain:1,apporteur:0},people:[
- {id,full_name:profile.full_name,total:1,leads:0,acds:0,quotes:1,shared:0,contracts:0,signed:0,lost:0}
+ {id,full_name:profile.full_name,total:1,leads:0,acds:0,quotes:1,waiting:0,review:0,shared:0,contracts:0,signed:0,lost:0}
 ],count:1,rows:[{id:second,deal:second,person:profile.full_name,company:'Beta démo',ref:'CE2',stage:'Demande de cotation',channel:'terrain',changed:now,bucket:'quote'}]};
 rpcs.atlas_pipeline={requests:tables.acd_requests,affaires:ledger.affaires,leads:[lead],files:[],appointments:[],sleeping:[]};
 rpcs.atlas_follow_up={planning:1,reminders:1,renewals:1,total:1,page:1,items:[{...lead,name:'Atelier test',owner:'Camille',meters:[{number:'12345678901234',energy:'gaz',end:'2027-01-31'}]}]};
@@ -27,6 +27,14 @@ let calls=[];
 const api=createServer(async (req,res)=>{
  let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
  let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
+ if(k==='atlas_quote_followup'&&v.has('affaire_id')&&v.get('affaire_id').startsWith('eq.'))data=data.filter(t=>'eq.'+t.affaire_id===v.get('affaire_id'));
+ if(k==='atlas_track_quote'){
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);
+  const fields=JSON.parse(Buffer.concat(chunks).toString());
+  data=fields.p_revision+1;
+  tables.atlas_quote_followup=[...tables.atlas_quote_followup.filter(t=>t.affaire_id!==fields.p_deal),
+    {affaire_id:fields.p_deal,state:fields.p_state,revision:data,changed_at:now}];
+ }
  if(k==='atlas_personal_tasks'){
    const rows=tables.atlas_personal_tasks??=[];
    const body=[];
@@ -382,12 +390,30 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      assert.ok(path.startsWith(role==='terrain'?url+'?vue=fiche&retour=suivi':url+'/'+id));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow '+role);
     }else if(role==='adv'){
+     const old='31111111-2222-4333-8444-555555555555';
+     tables.atlas_quote_followup=[{affaire_id:old,revision:1,state:'review',changed_at:now}];
+     rpcs.atlas_pipeline.affaires=[...ledger.affaires,{...ledger.affaires[1],id:old,raison_sociale:'Dossier à vérifier'}];
      await page.goto(base+'/adv');
-     await page.getByRole('button',{name:/Demandes de cotation · 1 à traiter/}).click();
+     await page.getByRole('button',{name:/Demandes de cotation · 1 à envoyer/}).click();
      await page.getByRole('heading',{name:'Demandes de cotation'}).waitFor();
+     assert.equal(await page.getByText('Dossier à vérifier',{exact:true}).count(),0);
+     await page.getByRole('button',{name:/À vérifier 1/}).click();
+     await page.getByText('Dossier à vérifier',{exact:true}).waitFor();
+     await page.getByRole('button',{name:/Nouvelles demandes 1/}).click();
      await page.getByRole('button',{name:'Traiter la demande',exact:true}).click();
      await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
      await page.getByRole('button',{name:'Déposer le comparatif PDF'}).waitFor();
+     await page.getByRole('button',{name:'Copier le récapitulatif'}).waitFor();
+     await page.getByRole('button',{name:'Marquer comme envoyée au fournisseur'}).click();
+     await page.getByText(/Aucun mail ne sera envoyé/).waitFor();
+     await page.getByRole('button',{name:'Confirmer',exact:true}).click();
+     await page.getByRole('heading',{name:'En attente du comparatif'}).waitFor();
+     await page.goto(base+'/adv?vue=cotations');
+     await page.getByRole('button',{name:/Nouvelles demandes 0/}).waitFor();
+     await page.getByRole('button',{name:/En attente du comparatif 1/}).click();
+     await page.getByRole('button',{name:'Déposer le comparatif PDF'}).waitFor();
+     tables.atlas_quote_followup=[];
+     rpcs.atlas_pipeline.affaires=ledger.affaires;
      await page.goto(base+'/admin/acd?vue=detail');
      await page.getByText(/L’envoi au client et la signature/).first().waitFor();
      assert.equal(await page.locator('a[href="/admin/commerciaux"]').count(),0);
@@ -396,7 +422,7 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      await page.getByRole('link',{name:/Statistiques et dossiers des équipes/}).click();
      await page.getByRole('heading',{name:'Stats et dossiers'}).waitFor();
      await page.getByRole('link',{name:'Terrain 1'}).click();
-     await page.getByRole('link',{name:/Compte Démo · À coter/}).click();
+     await page.getByRole('link',{name:/Compte Démo · À envoyer/}).click();
      await page.waitForURL(/canal=terrain.*etape=quote/);
      await page.setViewportSize({width:390,height:840});
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow pilotage');

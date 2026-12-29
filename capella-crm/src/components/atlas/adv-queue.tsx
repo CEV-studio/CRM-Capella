@@ -32,10 +32,12 @@ export async function AdvQueue({vue='',query=''}:{vue?:string;query?:string}){
   const facts:Record<string,QuoteFacts>={};
   for(let n=0;n<ids.length;n+=80){
    const batch=ids.slice(n,n+80);
-   const [deals,quotes]=await Promise.all([
+   const [deals,quotes,followup]=await Promise.all([
     db.from('affaires').select('id,date_debut,date_echeance,pdl_elec,pce_gaz').in('id',batch).is('deleted_at',null),
-    db.from('partner_quotes').select('affaire_id,dossier_id,start_date,end_date,quote_date,meters,is_regie,offer_market,offer_other,comment').in('affaire_id',batch)
+    db.from('partner_quotes').select('affaire_id,dossier_id,start_date,end_date,quote_date,meters,is_regie,offer_market,offer_other,comment').in('affaire_id',batch),
+    db.from('atlas_quote_followup').select('affaire_id,state,revision,changed_at').in('affaire_id',batch)
    ]);
+   if(followup.error)throw new Error('Suivi des cotations indisponible.');
    if(deals.error||quotes.error)errors.push('Certaines informations de cotation sont indisponibles.');
    for(const a of deals.data||[])facts[a.id]={start:a.date_debut,end:a.date_echeance,
     points:[a.pdl_elec&&'PDL '+a.pdl_elec,a.pce_gaz&&'PCE '+a.pce_gaz].filter((s):s is string=>!!s)};
@@ -44,12 +46,16 @@ export async function AdvQueue({vue='',query=''}:{vue?:string;query?:string}){
     points:(q.meters||[]).map(m=>(m.energy_type==='gaz'?'PCE ':'PDL ')+m.identifier),
     options:[q.is_regie?'Régie':'',q.offer_market?'Marché':'',q.offer_other?'Autre':''].filter(Boolean).join(' · '),comment:q.comment
    };
+   for(const t of followup.data||[]){
+    facts[t.affaire_id]??={start:null,end:null,points:[]};
+    facts[t.affaire_id].tracking=t;
+   }
   }
   return facts;
  }
  const [meters,facts]=await Promise.all([
   readMeters().catch(()=>{errors.push('Compteurs indisponibles.');return []}),
-  quotationFacts().catch(()=>{errors.push('Détail des cotations indisponible.');return {}}),
+  quotationFacts(),
   Promise.allSettled([pieces('prospect_id',visible.map(d=>d.lead)),pieces('affaire_id',visible.filter(d=>!d.request).map(d=>d.id))])
    .then(results=>{if(results.some(r=>r.status==='rejected'))errors.push('Certaines pièces sont indisponibles. Consultez le dossier complet.')})
  ]);
