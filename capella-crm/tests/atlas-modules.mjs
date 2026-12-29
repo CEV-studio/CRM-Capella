@@ -19,6 +19,7 @@ let pathname='/',params=new URLSearchParams(),profile;
 const nav={useRouter:()=>({}),usePathname:()=>pathname,useSearchParams:()=>params};
 const components=compile('src/components/atlas/ui.tsx',{'next/navigation':nav,'./illustrations.json':require('../src/components/atlas/illustrations.json')});
 const mocks={'@/lib/domain/supplier-quote':compile('src/lib/domain/supplier-quote.ts'),'./quotation-board.module.css':{},'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
+mocks['./quote-navigation']=compile('src/components/atlas/quote-navigation.ts',mocks);
 mocks['./personal-tasks']=compile('src/components/atlas/personal-tasks.tsx');
 mocks['@/components/notification-bell']=compile('src/components/notification-bell.tsx');
 const {AtlasFrame}=compile('src/components/atlas/frame.tsx',mocks);
@@ -102,7 +103,7 @@ const expected={
  crm:['/api/taches','/email','/api/ovh','/popup/email','/agenda','/conversion','/journee','/mes-clients','/prospection','/echeances','/suivi-acd','/pilotage','/outils','/api/outils','/api/prospects','/api/calendar','/popup/prospect','/popup/comparatif','/popup/resiliation','/pieces','/api/acd/'+id+'/demander'],
  terrain:['/api/taches','/api/terrain/opportunites','/api/terrain/envoi','/email','/api/ovh','/popup/email','/prospection/terrain','/api/prospects','/pieces','/api/acd/'+id+'/demander'],
  apporteur:['/partenaires','/api/partenaires','/pieces'],
- adv:['/adv','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
+ adv:['/adv','/api/adv/cotations','/admin/acd','/api/acd/demandes','/api/acd/'+id,'/pieces','/api/partenaires/commandes'],
  comptabilite:['/commissions','/comptabilite','/api/belgique/document','/api/belgique/import','/api/belgique/export'],
  qualite:['/qualite','/api/qualite'],
  equipe:['/equipe'],email:['/email','/api/ovh','/api/gmail','/api/outlook','/popup/email'],

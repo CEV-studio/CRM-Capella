@@ -2,6 +2,7 @@
 import {useEffect,useState,type ReactNode} from 'react';
 import {usePathname,useRouter,useSearchParams} from 'next/navigation';
 import {Sun,PhoneCall,Kanban,Files,CalendarDays,AlarmClock,Clock3,Mail,ChartNoAxesCombined,Menu,ChevronRight,ChevronDown,ChevronsUpDown,Search,Bell,Plus,PanelsTopLeft,LayoutGrid,CircleHelp,Wallet,Database,ClipboardCheck,Headset,Users,MessageSquare,FileCheck2,ChartColumnBig,ReceiptText,RefreshCw,FileDown,FileUp,Building2,Layers3,SlidersHorizontal,BriefcaseBusiness,MapPin,FilePlus2,FileSignature,Inbox,History,Folders,LogOut,Settings,ArrowRight,House,FolderOpen,type LucideIcon} from 'lucide-react';
+import {switchQuoteTab} from './quote-navigation';
 import {quoteView} from '@/lib/domain/supplier-quote';
 import {CRM_APPS,canSeeApp,appDestination} from '@/lib/apps';
 import {canAccessPath,hasPermission,hasAnyPermission,permissionLabels} from '@/lib/permissions';
@@ -48,7 +49,7 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
  const terrainTab=zone==='terrain'?(params.get('retour')||({opportunite:'opportunites',fiche:'visites',affaire:'cotations',nouvelle:'visites'} as Record<string,string>)[params.get('vue')||'']):null;
  const quotePage=isAdv?quoteView(params.get('vue')):undefined;
  const active=nav.find(([href])=>quotePage?.step==='review'&&href==='/adv?vue=cotations'||quotePage?.step==='shared'&&href==='/adv?vue=attente-cotation')||nav.find(([href])=>href==='/belgique?tab=clients'&&path==='/belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration'))||nav.find(([href])=>terrainTab&&href===field+'?vue='+terrainTab)||[...nav].reverse().find(matches)||nav.find(([href])=>href==='/suivi-acd'&&['/conversion','/mes-clients'].includes(path))||nav.find(([href])=>path.startsWith(href+'/'));
- const navButtons=(items:Item[])=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} aria-current={item===active?'page':undefined} className={item===active||href==='/admin/reservoir'&&path===href&&label==='Réservoir'?'active':''} onClick={()=>{setPopup('');router.push(href)}}><Icon size={18}/>{label}</button>})}</nav>;
+ const navButtons=(items:Item[])=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} aria-current={item===active?'page':undefined} className={item===active||href==='/admin/reservoir'&&path===href&&label==='Réservoir'?'active':''} onClick={()=>{setPopup('');if(!quotePage||!switchQuoteTab(href))router.push(href)}}><Icon size={18}/>{label}</button>})}</nav>;
  const menu=<>{groups.map(([group,items])=>items.some(allowed)&&<div key={group} style={{display:'contents'}}><h6>{group}</h6>{navButtons(items)}</div>)}</>;
  const search=()=>{const el=document.querySelector<HTMLInputElement>('main input[type=search]');if(el){el.focus();el.select()}else setPopup('search')};
  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[]);
@@ -61,7 +62,7 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
   <link rel="stylesheet" href="/atlas/original.css?v=20261221adv" precedence="atlas"/><link rel="stylesheet" href="/atlas/adjust.css?v=20261228tasks" precedence="atlas"/>
   <aside>{logo}{menu}<div className="bottom"><nav><button onClick={()=>setPopup('apps')}><LayoutGrid size={18}/>Applications</button><button onClick={()=>setPopup('help')}><CircleHelp size={18}/>Guide Atlas</button></nav>{profileButton}</div></aside>
   <header className="row between"><button className="square mobile" aria-label="Navigation" onClick={()=>setPopup('menu')}><Menu size={18}/></button><span className="minibrand">{logo}</span>
-   <div className="crumb row">{isBe?'🇧🇪':<PanelsTopLeft size={18}/>}{title}<ChevronRight size={15}/><b>{active?.[1]||'Capella Energy'}</b></div>
+   <div className="crumb row">{isBe?'🇧🇪':<PanelsTopLeft size={18}/>}{title}<ChevronRight size={15}/><b>{quotePage?.title||active?.[1]||'Capella Energy'}</b></div>
    <div className="row tools">{isSales||isPartner||isAdv?<><button className={isPartner?'square':'find'} aria-label="Rechercher" onClick={search}><Search size={18}/>{!isPartner&&<><span>Rechercher</span><kbd>Ctrl K</kbd></>}</button>
    {showTasks&&<PersonalTasks key={profile.id} owner={profile.id}/>}
    {hasAnyPermission(profile,['administration','adv','apporteur'])?<NotificationBell key={profile.id}/>:<Jump to="/notifications" css="square" label="Notifications"><Bell size={18}/></Jump>}
