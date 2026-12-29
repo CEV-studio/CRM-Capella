@@ -434,6 +434,16 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      await page.getByRole('button',{name:'Transmettre le PDF'}).waitFor();
      await page.getByRole('button',{name:'Annuler',exact:true}).click();
      await page.setViewportSize({width:1400,height:910});
+     // The upload action is tested with isolated storage in atlas-modules.
+     // Verify that its persisted PDF takes precedence when we read the queue again.
+     const samplePdf={id:old,affaire_id:second,file_name:'comparatif.pdf',created_at:now};
+     rpcs.atlas_pipeline.files=[samplePdf];
+     await page.reload();
+     await page.getByText('Aucun comparatif en attente.').waitFor();
+     await tabs.getByRole('link',{name:/PDF transmis 1/}).click();
+     await page.getByText('Ouvrir le PDF',{exact:true}).waitFor();
+     assert.equal(await upload.count(),0);
+     rpcs.atlas_pipeline.files=[];
      tables.atlas_quote_followup=[];
      rpcs.atlas_pipeline.affaires=ledger.affaires;
      await page.goto(base+'/admin/acd?vue=detail');
