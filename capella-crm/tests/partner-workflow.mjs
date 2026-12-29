@@ -307,13 +307,39 @@ assert.equal((await db.query('select read_at from public.crm_notifications where
 const latestQuote=(await db.query("select * from partner_quotes where dossier_id=$1 and id<>$2 limit 1",[did,qid])).rows[0];
 async function publishTestOffer(deal,reader,scope){
  await asUser(adv);
+ async function verifyRejection(operation,reason){
+  await db.exec('savepoint followup_test');
+  await assert.rejects(operation,reason);
+  await db.exec('rollback to followup_test;release followup_test');
+ }
+ const follow=(state,version)=>db.query('select public.atlas_track_quote($1,$2,$3) rev',[deal,state,version]);
+ const eventCount=async()=>Number((await db.query('select count(*) n from crm_notifications where quote_affaire_id=$1',[deal])).rows[0].n);
+ const initial=await eventCount();
+ assert.equal((await follow('waiting',0)).rows[0].rev,1);
+ await verifyRejection(()=>follow('new',0),/suivi a changé/);
+ await verifyRejection(()=>follow('review',1),/invalide/);
+ assert.equal((await follow('new',1)).rows[0].rev,2);
+ assert.equal((await follow('waiting',2)).rows[0].rev,3);
+ assert.equal(await eventCount(),initial,'no new notification when marking sent');
+ await asUser(admin);
+ const lookup=async bucket=>(await db.query("select public.atlas_team_overview('',null,$1) info",[bucket])).rows[0].info.rows;
+ assert.ok((await lookup('waiting')).some(r=>r.id===deal));
+ assert.ok(!(await lookup('quote')).some(r=>r.id===deal));
+ await asUser(adv);
  const doc=crypto.randomUUID(),path='affaires/'+deal+'/'+doc+'-comparatif.pdf';
  const packet=(await db.query("select atlas_pipeline('adv') p")).rows[0].p;
  assert.equal(packet.affaires.filter(a=>a.id===deal).length,1);
  await db.query("insert into storage.objects(bucket_id,name,owner_id) values ('pieces-jointes',$1,$2)",[path,adv]);
  await db.query("insert into public.pieces_jointes(id,type,affaire_id,bucket_path,file_name,mime,taille,uploaded_by) values ($1,'Offre',$2,$3,'prix.pdf','application/pdf',240,$4)",[doc,deal,path,adv]);
+ await verifyRejection(()=>follow('new',3),/déjà transmis/);
+ await asUser(admin);
+ assert.ok((await lookup('shared')).some(r=>r.id===deal));
+ assert.ok(!(await lookup('waiting')).some(r=>r.id===deal));
  const read=async()=> (await db.query("select id from pieces_jointes where id=$1 and affaire_id=$2",[doc,deal])).rows.length;
  await asUser(reader);
+ await verifyRejection(()=>follow('new',3),/Accès refusé/);
+ assert.equal((await db.query("select * from public.atlas_quote_followup where affaire_id=$1",[deal])).rows.length,0);
+ await verifyRejection(()=>db.query("update public.atlas_quote_followup set state='new' where affaire_id=$1",[deal]));
  assert.equal(await read(),1);
  assert.equal((await db.query("select name from storage.objects where name=$1",[path])).rows.length,1);
  if(scope)assert.ok((await db.query("select atlas_pipeline($1) p",[scope])).rows[0].p.files.some(f=>f.id===doc));

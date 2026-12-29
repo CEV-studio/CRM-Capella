@@ -42,6 +42,7 @@
  .scroll tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:12px;border:1px solid #dfe6f0;margin-bottom:12px;overflow:hidden}
  .scroll tbody th:first-child{grid-column:1/-1;max-width:none;position:static;padding:3px 6px}
  .scroll td{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 1px;border:0;gap:3px}
+ .scroll td:nth-last-child(-n+2){grid-column:span 2}
  .scroll td:before{content:attr(data-label);font-size:11px;line-height:14px;color:#42597c;white-space:normal}
  .scroll td span{padding:8px}
  .scroll td a{padding:8px 0;width:90%}

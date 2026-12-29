@@ -12,11 +12,11 @@ const channels=[
 ] as const;
 const columns=[
  ['total','Dossiers',''],['leads','Prospects','lead'],['acds','ACD','acds'],
- ['quotes','À coter','quote'],['shared','PDF transmis','shared'],['contracts','Accords','contract'],
+ ['quotes','À envoyer','quote'],['waiting','Attente PDF','waiting'],['review','À vérifier','review'],['shared','PDF transmis','shared'],['contracts','Accords','contract'],
  ['signed','Signés','signed'],['lost','KO','ko']
 ] as const;
 const labels:Record<TeamBucket,string>={
- lead:'Prospection',acd:'ACD en attente',ready:'ACD signée',quote:'Cotation demandée',shared:'Comparatif transmis',
+ lead:'Prospection',acd:'ACD en attente',ready:'ACD signée',quote:'Nouvelle demande',waiting:'En attente du comparatif',review:'Envoi à vérifier',shared:'Comparatif transmis',
  contract:'Accord client',signed:'Signé',ko:'KO'
 };
 function status(row:TeamOverview['rows'][number]){
@@ -48,7 +48,7 @@ export async function TeamOverviewPage({query}:{query:TeamQuery}){
  const total=data.people.reduce((sum,p)=>{
   for(const [key] of columns)sum[key]+=p[key];
   return sum;
- },{id:'',full_name:'Toute l’équipe',total:0,leads:0,acds:0,quotes:0,shared:0,contracts:0,signed:0,lost:0});
+ },{id:'',full_name:'Toute l’équipe',total:0,leads:0,acds:0,quotes:0,waiting:0,review:0,shared:0,contracts:0,signed:0,lost:0});
  return <main className={'wrap '+styles.page} data-crm-main>
   <div className={styles.heading}><div><h1>Stats et dossiers</h1>
    <p>Suivi commercial · Tous les dossiers attribués, hors réservoir</p></div>
@@ -88,7 +88,7 @@ export async function TeamOverviewPage({query}:{query:TeamQuery}){
      <div><Link prefetch={false} href={url}>{r.company} <ArrowUpRight size={14}/></Link><small>{r.ref} · {fmtDateHeure(r.changed)}</small></div>
      <div>{r.person}<small>{channels.find(([id])=>id===r.channel)?.[1]}</small></div>
      <div><b data-step={r.bucket}>{status(r)}</b>{r.due&&!['signed','ko'].includes(r.bucket)&&<small>Relance le {r.due.split('-').reverse().join('/')}</small>}</div>
-     {r.bucket==='quote'?<Link className={styles.cta} prefetch={false} href={'/adv/'+r.deal}>Traiter en ADV</Link>:
+     {['quote','review','waiting'].includes(r.bucket)?<Link className={styles.cta} prefetch={false} href={'/adv/'+r.deal}>{r.bucket==='waiting'?'Déposer le PDF':r.bucket==='review'?'Vérifier en ADV':'Traiter en ADV'}</Link>:
       <Link prefetch={false} href={url}>Voir le dossier →</Link>}
     </article>
    })}
