@@ -1,6 +1,6 @@
 import {Art,Jump} from './atlas/ui';
-import { ArrowUpRight } from "lucide-react";
-import { CRM_APPS, canSeeApp, appDestination } from "@/lib/apps";
+import { ArrowUpRight, Folders } from "lucide-react";
+import { CRM_APPS, canSeeApp, appDestination, teamDossiers } from "@/lib/apps";
 import type { Profile } from "@/lib/domain/database.types";
 
 const operationIds = new Set(["terrain","ventes", "apporteurs", "adv", "belgique", "qualite"]);
@@ -17,6 +17,7 @@ export function AppLauncher({ profile }: { profile: Profile }) {
     <section className="vista"><Art name="landscape"/><div><div className="eyebrow row">Capella Energy</div>
       <h1 data-page-title tabIndex={-1}>{prenom?'Bonjour, '+prenom:'Bienvenue'}</h1>
       <p>{apps.length?'Choisissez votre espace de travail.':'Contactez un administrateur pour obtenir vos accès.'}</p>
+      {teamDossiers.needs(profile)&&<Jump to={teamDossiers.href} css="primary prospectCTA"><Folders size={17}/>{teamDossiers.label}<ArrowUpRight size={16}/></Jump>}
     </div></section>
     {groups.filter(g=>g.apps.length).map(g=><section key={g.id} aria-labelledby={g.id} className="atlasLaunch">
       <h2 id={g.id}>{g.label}</h2>
