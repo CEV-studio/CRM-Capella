@@ -46,6 +46,8 @@ export function canSeeApp(profile: Profile, app: CrmApp): boolean {
 
 const section = (titre: string, href: string, icon: LucideIcon, items: NavItem[]): NavSection => ({ titre, href, icon, items });
 
+export const teamDossiers={href:'/pilotage?vue=dossiers',label:'Dossiers de l’équipe',needs:(p:Profile)=>hasPermission(p,'administration')};
+
 export function appDestination(profile:Profile, id:string, href:string) {
   if(id==='ventes')return '/suivi-acd';
   if(id==='belgique'&&hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration'))return '/belgique/encoder';
@@ -201,7 +203,7 @@ export const CRM_APPS: CrmApp[] = [
     nav: [
       section("Pilotage", "/pilotage", BarChart3, [
         { href: "/pilotage", label: "Tableau de bord", icon: BarChart3 },
-        { href: "/pilotage?vue=dossiers", label: "Stats et dossiers", icon: Users, needs: p=>hasPermission(p,'administration') },
+        { ...teamDossiers, icon: Users },
         { href: "/equipe", label: "KPI des équipes", icon: BarChart3 },
       ]),
     ],

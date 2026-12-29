@@ -42,6 +42,12 @@ assert.deepEqual(allowedApps(['qualite','adv']),['adv','qualite']);
 assert.deepEqual(allowedApps(['terrain','crm']),['terrain','ventes']);
 assert.deepEqual(allowedApps(['apporteur','adv']),['adv','apporteurs']);
 const admin=['administration'];
+for(const path of ['/','/journee','/prospection/terrain','/partenaires','/adv','/pilotage','/admin/commerciaux']){
+ assert.match(render(path,admin),/Dossiers de l’équipe/,'Admin shortcut '+path);
+ for(const role of [['crm'],['terrain'],['apporteur'],['adv'],['crm','equipe'],['adv','terrain','qualite']]){
+  assert.doesNotMatch(render(path,role),/Dossiers de l’équipe/,'Private shortcut '+path);
+ }
+}
 for(const keys of [['crm'],['terrain'],['crm','terrain'],admin]){
   const path=keys.includes('terrain')?'/prospection/terrain':'/journee';
   assert.equal((render(path,keys).match(/aria-label="Mes tâches"/g)||[]).length,1);
