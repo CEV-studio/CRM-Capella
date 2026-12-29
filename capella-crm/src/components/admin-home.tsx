@@ -29,7 +29,7 @@ const categories = [
     ["/prospection", "Espace prospection"], ["/conversion", "Demandes de cotation"],
   ] },
   { title: "ADV", description: "Validation et traitement administratif.", icon: FileCheck2, href: "/adv", links: [
-    ["/adv?vue=cotations", "Demandes de cotation"], ["/adv", "Dossiers ADV"], ["/admin/acd", "Demandes d’ACD"],
+    ["/adv?vue=cotations", "Demandes de cotation"], ["/adv?vue=attente-cotation", "Attente de cotation"], ["/adv", "Dossiers ADV"], ["/admin/acd", "Demandes d’ACD"],
   ] },
   { title: "Comptabilité / KPI", description: "Chiffres par compte et facturation.", icon: Calculator, href: "/commissions", links: [
     ["/commissions", "Commissions et comptes"], ["/admin/export", "Exports"], ["/belgique?tab=billing", "Facturation"],

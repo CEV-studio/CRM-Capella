@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Target, Building2, FileCheck2, Landmark, ShieldCheck, Calculator, BarChart3, Settings, Mail,
-  MapPin, Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown,
+  MapPin, Search, BriefcaseBusiness, Users, CircleDollarSign, FileDown, Clock3,
 } from "lucide-react";
 import { canAccessPath, hasPermission, hasAnyPermission } from "./permissions";
 import type { Profile } from "./domain/database.types";
@@ -134,6 +134,7 @@ export const CRM_APPS: CrmApp[] = [
       section("ADV", "/adv", FileCheck2, [
         { href: "/adv", label: "File de traitement", icon: FileCheck2 },
         { href: "/adv?vue=cotations", label: "Demandes de cotation", icon: BriefcaseBusiness },
+        { href: "/adv?vue=attente-cotation", label: "Attente de cotation", icon: Clock3 },
         { href: "/adv?vue=contrats", label: "Contrats", icon: FileCheck2 },
         { href: "/admin/acd", label: "Demandes d’ACD", icon: BriefcaseBusiness },
       ]),

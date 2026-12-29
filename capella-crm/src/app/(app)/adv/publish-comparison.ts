@@ -18,6 +18,16 @@ export async function publishComparison(deal:string,upload:string,name:string){
  const {data:record,error}=await db.from('affaires').select('id,stage').eq('id',deal).is('deleted_at',null).maybeSingle();
  if(error||!record||!['Demande de cotation','Comparatif','RDV'].includes(record.stage))
   return {error:'Cette cotation n’est plus ouverte. Actualisez la file.'};
+ // A stale request screen cannot publish the first PDF. Existing comparatives
+ // remain replaceable even if they predate supplier tracking.
+ const {data:followup,error:trackingError}=await db.from('atlas_quote_followup')
+  .select('state').eq('affaire_id',deal).maybeSingle();
+ if(trackingError)return {error:'Suivi fournisseur indisponible. Actualisez le dossier.'};
+ if(followup?.state!=='waiting'){
+  const {data:previous,error:readError}=await db.from('pieces_jointes').select('id')
+   .eq('affaire_id',deal).eq('type','Offre').limit(1).maybeSingle();
+  if(readError||!previous)return {error:'Confirmez la demande fournisseur avant de déposer le PDF dans « Attente de cotation ».'};
+ }
  const path='affaires/'+deal+'/'+upload+'-comparatif.pdf';
  const {data:file,error:storageError}=await db.storage.from(BUCKET_PIECES).download(path);
  if(storageError||!file)return {error:'Le PDF déposé est indisponible.'};
@@ -34,7 +44,7 @@ export async function publishComparison(deal:string,upload:string,name:string){
    .eq('affaire_id',deal).eq('bucket_path',path).eq('type','Offre').maybeSingle();
   if(!saved)return {error:'Publication non confirmée. Actualisez le dossier avant de réessayer.'};
  }
- for(const route of ['/adv','/adv/'+deal,'/suivi-acd','/mes-clients','/conversion/'+deal,'/prospection/terrain'])revalidatePath(route);
+ for(const route of ['/adv','/adv/'+deal,'/pilotage','/suivi-acd','/mes-clients','/conversion/'+deal,'/prospection/terrain'])revalidatePath(route);
  revalidatePath('/partenaires','layout');
  return {id:upload};
 }

@@ -1,6 +1,6 @@
 import {SupplierTracking} from '@/components/atlas/supplier-tracking';
 import {QuoteRecap} from '@/components/atlas/quote-recap';
-import {quoteLabels,quoteStep} from '@/lib/domain/supplier-quote';
+import {quoteLabels,quoteStep,quoteHref,quoteTabs} from '@/lib/domain/supplier-quote';
 import {ComparisonUpload} from '@/components/atlas/comparison-upload';
 import {requireAdv} from '@/lib/auth';
 import Link from 'next/link';
@@ -83,18 +83,19 @@ export async function AdvRecord({id,scope}:{id:string;scope:'prospect'|'affaire'
   add('Commentaire de la demande',request?.comment);
   add('ACD',acd?.status==='terminee'?'Signature confirmée dans Atlas':'À vérifier');
   add('Factures jointes',docs.filter(p=>p.type==='Facture').length);
-  fields.stage='Étape commerciale';
+  delete fields.stage;
  }
 
- return <main className="mx-auto max-w-6xl space-y-6 px-6 py-8"><Link href={pricing?'/adv?vue=cotations':'/adv'} className="text-sm underline">← {pricing?'Demandes de cotation':'Dossiers ADV'}</Link><h1 className="text-2xl font-bold">{String(row.raison_sociale??row.ref??'Dossier')}</h1>{pricing&&
+ return <main className="mx-auto max-w-6xl space-y-6 px-6 py-8"><Link href={pricing?quoteHref(status):'/adv'} className="text-sm underline">← {pricing?quoteTabs.find(tab=>tab.step===status)?.title:'Dossiers ADV'}</Link><h1 className="text-2xl font-bold">{String(row.raison_sociale??row.ref??'Dossier')}</h1>{pricing&&
   <section className="space-y-3 rounded-xl border border-sky-capella-100 bg-white p-5">
-   <h2 className="font-semibold">{followup.error?'Suivi indisponible':status==='new'?'Demande de cotation à traiter':quoteLabels[status]}</h2>
+   <h2 className="font-semibold">{followup.error||!pieces?'Suivi indisponible':quoteLabels[status]}</h2>
    <p>{[row.ref,owner,typeof row.created_at==='string'&&new Date(row.created_at).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'})].filter(Boolean).join(' · ')}</p>
    {(lead.error||quote.error||!pieces||!meters)&&<p role="alert">Certaines informations ne sont pas disponibles. Vérifiez la fiche avant la demande.</p>}
+   {status==='waiting'&&followup.data&&<p>Envoi confirmé le {new Date(followup.data.changed_at).toLocaleString('fr-FR',{timeZone:'Europe/Paris',dateStyle:'short',timeStyle:'short'})}.</p>}
+   {pieces&&!followup.error&&(status==='waiting'||status==='shared')&&<ComparisonUpload key={id} deal={id} company={String(row.raison_sociale||row.ref)} owner={owner} pdf={currentPdf}/>}
    <QuoteRecap entries={recap}/>
    <div className="flex flex-wrap gap-3">{docs.filter(p=>p.type!=='Offre').map(p=><a target="_blank" rel="noopener" className="text-sm underline" key={p.id} href={'/pieces/'+p.id}>{p.type} · {p.file_name}</a>)}</div>
+   {status==='new'&&pieces&&!followup.error&&<p>Faites la demande sur la plateforme fournisseur, puis confirmez-la ci-dessous.</p>}
    {!currentPdf&&!followup.error&&pieces&&<SupplierTracking key={id+'-'+followup.data?.revision} id={id} tracking={followup.data}/>}
-   <p className="text-sm">Après traitement auprès du fournisseur, déposez le comparatif généré dans le CRM externe.</p>
-   <ComparisonUpload key={id} deal={id} company={String(row.raison_sociale||row.ref)} owner={owner} pdf={currentPdf}/>
   </section>}<dl className="grid gap-4 rounded-xl bg-white p-5 sm:grid-cols-2">{Object.entries(fields).filter(([key])=>row[key]!==null&&row[key]!==undefined&&row[key]!=='').map(([key,label])=><div key={key}><dt className="text-xs text-grey-brand">{label}</dt><dd className="whitespace-pre-wrap text-sm">{String(row[key])}</dd></div>)}</dl>{dossier&&!dossier.terrain_at?<Link className="block underline" href={`/adv/apporteurs/dossiers/${dossier.id}`}>Dossier apporteur</Link>:null}{scope==='affaire'&&prospectId?<Link className="block underline" href={`/adv/${prospectId}?vue=contact`}>Informations et compteurs du client</Link>:null}{(meters??[]).length?<section className="rounded-xl bg-white p-5"><h2 className="font-bold">Compteurs</h2>{(meters??[]).map(m=><p key={m.id} className="mt-2 text-sm">{m.type_energie} · {m.numero}{m.siret?' · SIRET '+m.siret:''} · {m.adresse} {m.code_postal} {m.ville} · {m.date_echeance}</p>)}</section>:null}{(contacts??[]).length?<section className="rounded-xl bg-white p-5"><h2 className="font-bold">Contacts</h2>{(contacts??[]).map(c=><p key={c.id} className="mt-2 text-sm">{c.prenom} {c.nom} · {c.fonction} · {c.email} · {c.telephone}</p>)}</section>:null}{(contracts??[]).length?<section className="rounded-xl bg-white p-5"><h2 className="font-bold">Contrats d’énergie</h2>{(contracts??[]).map(c=><p key={c.id} className="mt-2 text-sm">{c.fournisseur} · {c.reference_contrat} · {c.date_debut} → {c.date_fin} · {c.prix} {c.unite_prix} · {c.consommation_mwh} MWh · {c.notes}</p>)}</section>:null}<PiecesJointes scope={scope} parentId={id} pieces={docs.filter(p=>scope==='prospect'?p.prospect_id===id:p.affaire_id===id)} heritees={docs.filter(p=>scope==='affaire'&&p.affaire_id!==id)}/></main>;
 }

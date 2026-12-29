@@ -18,7 +18,7 @@ const apps=compile('src/lib/apps.ts',{'./permissions':permissions});
 let pathname='/',params=new URLSearchParams(),profile;
 const nav={useRouter:()=>({}),usePathname:()=>pathname,useSearchParams:()=>params};
 const components=compile('src/components/atlas/ui.tsx',{'next/navigation':nav,'./illustrations.json':require('../src/components/atlas/illustrations.json')});
-const mocks={'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
+const mocks={'@/lib/domain/supplier-quote':compile('src/lib/domain/supplier-quote.ts'),'./quotation-board.module.css':{},'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
 mocks['./personal-tasks']=compile('src/components/atlas/personal-tasks.tsx');
 mocks['@/components/notification-bell']=compile('src/components/notification-bell.tsx');
 const {AtlasFrame}=compile('src/components/atlas/frame.tsx',mocks);
@@ -51,7 +51,7 @@ for(const path of ['/adv','/commissions','/qualite','/partenaires','/admin/comme
 assert.equal(canAccessPath(profileOf('terrain'),'/api/taches','DELETE'),false);
 for(const keys of [['adv'],['adv','qualite'],['adv','apporteur'],admin]){
  const menu=render('/adv',keys);
- assert.match(menu,/Demandes de cotation/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
+ assert.match(menu,/Demandes de cotation/);assert.match(menu,/Attente de cotation/);assert.doesNotMatch(menu,/Cotations apporteurs|Portefeuille|Messagerie/);assert.match(menu,/Commissions/);
  assert.doesNotMatch(menu,/Accès utilisateurs|Utilisateurs|Réservoir|Ventes à contrôler|Mes affaires/);
 }
 for(const keys of [['terrain'],['crm','terrain'],['terrain','apporteur'],admin]){
@@ -245,16 +245,22 @@ console.log('PASS Terrain - contacts and legacy partner draft, signatory and inv
   const output=renderToStaticMarkup(React.createElement(AdvDesk,{rows:quotes,meters:[],facts,vue,query:'',today:'2026-12-01'}));
   assert.match(output,/NewCo/);
   assert.doesNotMatch(output,/SentCo|LegacyCo|DoneCo/);
-  if(vue==='cotations')for(const title of ['Nouvelles demandes','En attente du comparatif','À vérifier','PDF transmis'])assert.ok(output.includes(title+' <small>1</small>'),title);
+  assert.doesNotMatch(output,/Déposer le comparatif PDF/);
+  if(vue==='cotations')for(const title of ['Demandes de cotation','Attente de cotation','À vérifier','PDF transmis'])assert.ok(output.includes(title+' <small>1</small>'),title);
+ }
+ for(const [vue,expected] of [['attente-cotation','SentCo'],['cotations-verifier','LegacyCo'],['cotations-transmises','DoneCo']]){
+  const output=renderToStaticMarkup(React.createElement(AdvDesk,{rows:quotes,meters:[],facts,vue,query:'',today:'2026-12-01'}));
+  for(const record of quotes)assert.equal(output.includes(record.name),expected===record.name,vue);
+  assert.equal(output.includes('Déposer le comparatif PDF'),expected!=='LegacyCo');
  }
  console.log('PASS ADV · demandes nouvelles, en attente, à vérifier et déjà transmises isolées');
 }
 
 {
  const deal=crypto.randomUUID(),upload=crypto.randomUUID();
- let stage='Demande de cotation',role='qualite',saved=null,raw='pas un PDF';
- const fake={from(table){return {select(){return this},eq(){return this},is(){return this},
-   maybeSingle(){return {data:table==='affaires'?{id:deal,stage}:saved}},
+ let stage='Demande de cotation',role='qualite',saved=null,raw='pas un PDF',tracking=null;
+ const fake={from(table){return {select(){return this},eq(){return this},is(){return this},limit(){return this},
+   maybeSingle(){return {data:table==='affaires'?{id:deal,stage}:table==='atlas_quote_followup'?tracking:saved}},
    insert(piece){if(saved)return {error:{code:'23505'}};saved=piece;return {}}
  }},storage:{from(){return {download:async path=>{
    assert.equal(path,'affaires/'+deal+'/'+upload+'-comparatif.pdf');
@@ -267,11 +273,19 @@ console.log('PASS Terrain - contacts and legacy partner draft, signatory and inv
  });
  const share=()=>publishComparison(deal,upload,'Tarifs.pdf');
  assert.match((await share()).error,/réservé/);
- role='adv';assert.match((await share()).error,/PDF complet/);
+ role='adv';
+ for(const item of [null,{state:'new'},{state:'review'}]){
+  tracking=item;
+  assert.match((await share()).error,/Attente de cotation/);
+  assert.equal(saved,null);
+ }
+ tracking={state:'waiting'};
+ assert.match((await share()).error,/PDF complet/);
  raw='%PDF-1.6\n%%EOF';stage='Signé';assert.match((await share()).error,/ouverte/);
  assert.equal(saved,null);
  stage='RDV';assert.equal((await share()).id,upload);
  assert.equal(saved.type,'Offre');assert.equal(saved.affaire_id,deal);assert.equal(saved.prospect_id,null);
+ tracking=null; // An existing PDF may predate the workflow.
  assert.equal((await share()).id,upload);
  console.log('PASS comparatif ADV · droits, PDF, affaire ouverte et reprise');
 }
