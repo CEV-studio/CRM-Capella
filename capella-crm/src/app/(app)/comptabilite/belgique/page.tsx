@@ -29,7 +29,7 @@ export default async function BelgiumPage({searchParams}:{searchParams:Promise<{
  const scoped=contracts.filter(c=>!params.centre||c.centre===params.centre);
  if(tab==='dashboard'&&!params.view&&!params.centre&&!params.period){
   const m=financialModel(scoped,statements,tracking,billing,scope,today);
-  return <Finance summary={{forecast:m.forecastGross,confirmed:m.validatedGross,invoiced:m.invoicedGross,received:m.receivedGross,centre:m.validatedCentre,capella:m.validatedCapella,recover:m.centreToRecover,repay:m.megaToRepay,bonus:m.bonusDue}} periods={m.calendar.map(r=>({period:r.period,due:r.due,gross:r.gross,received:r.received,validated:r.validated,invoiced:r.invoiced}))}/>;
+  return <Finance summary={{forecast:m.forecastGross,confirmed:m.validatedGross,invoiced:m.invoicedGross,received:m.receivedGross,centre:m.validatedCentre,capella:m.validatedCapella,recover:m.centreToRecover,repay:m.megaToRepay,bonus:m.bonusDue}} periods={m.calendar.map(r=>({period:r.period,due:r.due,late:r.late,gross:r.gross,received:r.received,validated:r.validated,invoiced:r.invoiced}))}/>;
  }
  const seenEans=new Map<string,string>();const conflictingEans=new Set<string>();for(const c of contracts){if(!c.ean)continue;const key=c.mega_id+':'+c.ean;if(seenEans.has(key)&&seenEans.get(key)!==c.energy)conflictingEans.add(key);seenEans.set(key,c.energy);}
  const eanConflicts=contracts.filter(c=>conflictingEans.has(c.mega_id+':'+c.ean)).length;

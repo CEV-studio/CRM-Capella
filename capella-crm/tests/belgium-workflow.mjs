@@ -224,6 +224,42 @@ await db.query("insert into be_access(user_id,centre,agent_ref) values($1,'TILIR
 await asUser(newAgent);assert.ok((await db.query('select be_production_read() data')).rows[0].data.contracts.some(c=>c.entry_id===managerEntry));
 console.log('PASS: centre encoding scoped to agent, with later agent account attribution.');
 
+// Multi-product submission is atomic, scoped and attributable, even on a retry.
+{
+ const item=(energy)=>({submission_id:crypto.randomUUID(),product_id:energyProduct,energy});
+ const bundle=[item('Elec'),item('Gaz')];
+ const client={...managerSale,first_name:'Camille',comment:'Contrôle de la vente'};
+ const submit=(agent,items=bundle)=>db.query('select atlas_be_submit($1::jsonb,$2::jsonb,$3) ids',[JSON.stringify(client),JSON.stringify(items),agent]);
+ await asUser(outsider);await assert.rejects(()=>submit(centreAgent));
+ await asUser(admin);await assert.rejects(()=>submit(centreAgent));
+ await asUser(centreUser);await assert.rejects(()=>submit(otherAgent));
+ await assert.rejects(()=>submit(null));
+ await assert.rejects(()=>submit(centreAgent,[bundle[0],item('Elec')]));
+ await assert.rejects(()=>submit(centreAgent,[bundle[0],item('bad')]));
+ await asUser(newAgent);await assert.rejects(()=>submit(centreAgent));
+ assert.equal((await submit(null,[item('Gaz')])).rows[0].ids.length,1);
+ await asUser(centreUser);
+ assert.equal((await submit(centreAgent,[item('Elec'),item('Gaz')])).rows[0].ids.length,2);
+ await db.exec("reset role");
+ await db.query("update profiles set permissions=array['administration','belgique_centre'],is_active=true,must_change_password=false where id=$1",[admin]);
+ await asUser(admin);
+ const ids=(await submit(centreAgent)).rows[0].ids;
+ assert.equal(ids.length,2);
+ await assert.rejects(()=>submit(centreAgent),e=>e.code==='23505');
+ const actual=(await db.query('select * from be_sale_entries where id=any($1::uuid[])',[ids])).rows;
+ assert.equal(actual.length,2);
+ assert.ok(actual.every(s=>s.owner_id===newAgent&&s.encoded_by===admin&&s.centre==='TILIRA'&&s.agent_ref==='nouvelagent'&&!s.mega_id&&s.status==='Signé'));
+ assert.equal((await db.query("select count(*)::int n from be_client_comments where mega_id=any($1::text[])",[ids.map(i=>'CRM:'+i)])).rows[0].n,2);
+ await db.query('update be_sales_agents set is_active=false where id=$1',[otherAgent]);
+ await assert.rejects(()=>submit(otherAgent,[item('Elec')]));
+ await db.query('update be_sales_agents set is_active=true where id=$1',[otherAgent]);
+ await db.exec("reset role");
+ await db.query("update profiles set permissions=array['administration'] where id=$1",[admin]);
+ await asUser(admin);
+ await assert.rejects(()=>submit(centreAgent,[item('Gaz')]));
+ console.log('PASS B2C: encodage atomique, rejouabilité, attribution, révocation, cloisonnement.');
+}
+
 // Archival cuts access without deleting sales or the historical attribution.
 await asUser(admin);
 await db.query("insert into be_centres(name) values ('TILIRA')");

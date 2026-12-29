@@ -1,0 +1,76 @@
+.root{display:flex;flex-direction:column;gap:18px;min-width:0;color:#182947;--accent:#265bd8;--edge:#e0e7f1;--muted:#60718c}
+.root button,.root a,.root select{cursor:pointer}
+.root button:focus-visible,.root a:focus-visible,.root select:focus-visible,.search:focus-within{outline:3px solid #85b4ff;outline-offset:2px}
+.root .row,.tools,.alert,.tabs,.link,.search,.footer,.root .alert>*{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.root .row{justify-content:space-between}
+.root h1,.root h2,.root p{margin:0}
+.root h1{font-size:clamp(23px,2vw,32px);font-weight:800;letter-spacing:-.04em;line-height:1.28;margin:3px 0}
+.root h2{font-size:16px;letter-spacing:-.02em;font-weight:800}
+.root h2 span{color:var(--accent);font-size:13px;border-radius:8px;background:#edf3ff;padding:3px 7px;margin-left:4px}
+.root [data-heading] p,.note,.root small,.root .help,.root .empty,.footer{color:var(--muted);font-size:12px;font-weight:550}
+.root .eyebrow{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:850;color:var(--accent)}
+.root [data-heading]{margin-top:16px}
+.root [data-heading] .tools a{display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;line-height:1.2}
+.root .metric{align-items:flex-start}
+.root .metric small,.root td small{background:transparent;padding:0}
+.root .tools select{width:auto;min-width:135px}
+.root .tabs{gap:20px;box-shadow:inset 0 -1px var(--edge);flex-wrap:nowrap;overflow-x:auto}
+.root .tabs a{font-size:13px;font-weight:750;color:var(--muted);padding:4px 1px 12px;border-bottom:3px solid transparent;white-space:nowrap}
+.root .tabs [aria-current],.root .tabs a:hover{color:var(--accent);border-color:var(--accent)}
+.root .tools select,.root .search,.footer button{border:1px solid #d5deeb;background:#fff;border-radius:10px;padding:0 10px;height:38px;max-width:225px;font-size:12px;color:#213452;font-weight:650}
+.root .search{flex-wrap:nowrap;gap:7px;color:var(--muted)}
+.root .search input{padding:0;border:0;outline:0;min-width:0;width:150px;height:30px;background:none;color:#203556;font-size:12px}
+.root .link,.help a{color:var(--accent);font-size:12px;gap:4px;font-weight:750}
+.root .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.root .metric,.root .box{border:1px solid var(--edge);border-radius:16px;background:white;box-shadow:0 3px 9px #1c3e7105;min-width:0}
+.root .metric{text-align:left;display:flex;flex-direction:column;gap:6px;padding:17px 18px;transition:border-color .15s,background .15s}
+.root .metric:hover,.root .metric[aria-pressed=true]{border-color:#9bbaff;background:#f5f9ff}
+.metric span{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:13px;font-weight:750}
+.metric span svg{color:#8190ac}
+.root .metric strong{font-size:29px;font-weight:800;letter-spacing:-.04em;line-height:1.2;color:var(--accent)}
+.root .metric[data-tone="1"] strong{color:#0a8067}
+.root .metric[data-tone="2"] strong{color:#995709}
+.root .metric[data-tone="3"] strong{color:#6246b4}
+.root .alert{gap:9px 18px;padding:11px 15px;border-radius:12px;border:1px solid #f3deae;background:#fffaed;color:#844c0b;font-size:12px;font-weight:700}
+.root .alert>*{gap:4px;color:inherit}
+.root .alert a{margin-left:auto}
+.root .box{overflow:hidden;scroll-margin-top:90px}
+.root .box>.row{padding:16px 19px}
+.root .help{margin:0 19px 14px;max-width:105ch}
+.root .scroll{overflow:auto;max-height:640px}
+.root table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;text-align:left;white-space:nowrap}
+.root th,.root td{padding:12px 16px;border:0;border-top:1px solid #ecf0f6;vertical-align:middle}
+.root th{color:#667993;background:#f7f9fd;font-size:11px;font-weight:750;position:sticky;top:0;z-index:2}
+.root td{font-weight:600;font-variant-numeric:tabular-nums}
+.root td:first-child{width:28%;white-space:normal;min-width:155px}
+.root td:last-child{padding-left:0;color:var(--muted)}
+.root td button,.root td a{color:#19335d;display:block;text-align:left;font-weight:800;max-width:300px;overflow-wrap:anywhere}
+.root td small{display:block;font-size:11px;margin-top:3px}
+.root tr{position:relative;cursor:pointer}
+.root tbody tr:hover{background:#f6f9ff}
+.root tbody tr:hover td:first-child>*{color:var(--accent)}
+.record:after{content:'';position:absolute;inset:0}
+.root progress{height:6px;width:62px;margin-right:10px;vertical-align:middle;accent-color:#3674ed}
+.badge,.source{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:750;color:#506181}
+.badge{background:#f1f4f9;border-radius:8px;padding:4px 8px}
+.badge[data-value="Effectif"]{background:#e2f7ef;color:#066349}
+.badge[data-value="Incomplet"],.badge[data-value="En attente"]{background:#fff3dc;color:#92530d}
+.badge[data-value="Salle d’attente"]{background:#eaf1ff;color:#214faa}
+.source:before{content:'';width:7px;height:7px;border-radius:50%;background:#a2b3c9}
+.source[data-value=matched]:before{background:#15a67c}
+.source[data-value=verify]:before,.source[data-value=pending]:before{background:#eda125}
+.root .empty{padding:26px;text-align:center}
+.empty .link{margin:10px auto 0}
+.footer{justify-content:flex-end;padding:11px 18px;border-top:1px solid var(--edge)}
+.root .footer button{padding:0 7px;height:31px}
+.root .footer button:disabled{opacity:.45;cursor:default}
+.root progress::-webkit-progress-bar{background:#e2ebfb;border-radius:4px}
+.root progress::-webkit-progress-value{background:#3878ed;border-radius:4px}
+.root progress{appearance:none}
+@media(max-width:1060px){.root .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .root [data-heading] .tools a{padding:0 10px;font-size:12px;flex:1 1 auto}.root{gap:13px}.root .tools{width:100%;gap:7px}.root .tools select,.root .tools .search{max-width:100%;flex:1 1 124px;width:100%;min-width:0}
+ .root .metric{padding:12px}.root .metric strong{font-size:24px}.root .metric span{font-size:12px}.root .metric small{font-size:11px}
+ .root .alert a{margin-left:0}.root .tabs{gap:13px}.root .tabs a{font-size:12px}.root .box>.row{padding:14px}
+ .root .scroll{max-height:none}.root th,.root td{padding:10px}.root td:first-child{min-width:130px}
+}
