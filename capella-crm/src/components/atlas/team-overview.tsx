@@ -12,11 +12,11 @@ const channels=[
 ] as const;
 const columns=[
  ['total','Dossiers',''],['leads','Prospects','lead'],['acds','ACD','acds'],
- ['quotes','À envoyer','quote'],['waiting','Attente PDF','waiting'],['review','À vérifier','review'],['shared','PDF transmis','shared'],['contracts','Accords','contract'],
+ ['quotes','À envoyer','quote'],['waiting','En attente','waiting'],['review','À vérifier','review'],['shared','PDF transmis','shared'],['contracts','Accords','contract'],
  ['signed','Signés','signed'],['lost','KO','ko']
 ] as const;
 const labels:Record<TeamBucket,string>={
- lead:'Prospection',acd:'ACD en attente',ready:'ACD signée',quote:'Nouvelle demande',waiting:'En attente du comparatif',review:'Envoi à vérifier',shared:'Comparatif transmis',
+ lead:'Prospection',acd:'ACD en attente',ready:'ACD signée',quote:'Demande de cotation',waiting:'Attente de cotation',review:'Envoi à vérifier',shared:'Comparatif transmis',
  contract:'Accord client',signed:'Signé',ko:'KO'
 };
 function status(row:TeamOverview['rows'][number]){

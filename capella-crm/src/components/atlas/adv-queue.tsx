@@ -1,11 +1,12 @@
+import {quoteView} from '@/lib/domain/supplier-quote';
 import {createClient} from '@/lib/supabase/server';
 import {AdvDesk, type QueueDocument,type QuoteFacts} from './adv-desk';
 import {collect,paris,pipelineData} from './sales-data';
 
-export async function AdvQueue({vue='',query=''}:{vue?:string;query?:string}){
+export async function AdvQueue({vue='',query='',focus=''}:{vue?:string;query?:string;focus?:string}){
  const db=await createClient();
  const rows=await pipelineData(true);
- const step=({acd:1,cotations:2,contrats:3} as Record<string,number>)[vue];
+ const step=quoteView(vue)?2:({acd:1,contrats:3} as Record<string,number>)[vue];
  const visible=rows.filter(d=>vue==='historique'?d.step>=4:d.step<4&&(!step||d.step===step));
  const documents=new Map<string,QueueDocument>();
  const errors:string[]=[];
@@ -59,6 +60,6 @@ export async function AdvQueue({vue='',query=''}:{vue?:string;query?:string}){
   Promise.allSettled([pieces('prospect_id',visible.map(d=>d.lead)),pieces('affaire_id',visible.filter(d=>!d.request).map(d=>d.id))])
    .then(results=>{if(results.some(r=>r.status==='rejected'))errors.push('Certaines pièces sont indisponibles. Consultez le dossier complet.')})
  ]);
- return <AdvDesk key={JSON.stringify([vue,query])} vue={vue} rows={visible} meters={meters} facts={facts}
+ return <AdvDesk key={JSON.stringify([vue,query,focus])} focus={focus} vue={vue} rows={visible} meters={meters} facts={facts}
   documents={[...documents.values()]} warning={errors.join(' ')} today={paris()} query={query}/>;
 }

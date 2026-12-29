@@ -12,7 +12,7 @@ import type { Profile } from "@/lib/domain/database.types";
 export const metadata={title:"ADV — Capella CRM"};
 export const dynamic="force-dynamic";
 
-type Recherche={vue?:string;q?:string;statut?:string;commercial?:string;relances?:string};
+type Recherche={vue?:string;dossier?:string;q?:string;statut?:string;commercial?:string;relances?:string};
 type AffaireAdv={id:string;ref:string|null;raison_sociale:string;commercial_id:string;prospect_id:string|null;stage:string;commission:number|null;date_signature:string|null;date_relance:string|null;ko_reason:string|null};
 
 export default async function AdvPage({searchParams}:{searchParams:Promise<Recherche>}){
@@ -22,7 +22,7 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  const supabase=await createClient();
  if(filtres.vue==='commissions')return <AdvCommissions/>;
  if(!filtres.statut&&!filtres.commercial&&!filtres.relances&&!['detail','commissions'].includes(filtres.vue||'')){
-  return <AdvQueue vue={filtres.vue} query={filtres.q}/>;
+  return <AdvQueue vue={filtres.vue} query={filtres.q} focus={filtres.dossier}/>;
  }
  const [{data:affaires,error},{data:profils}]=await Promise.all([
   supabase.from("affaires").select("id, ref, raison_sociale, commercial_id, prospect_id, stage, commission, date_signature, date_relance, date_entree, ko_reason").is("deleted_at",null).order("date_entree",{ascending:false}),

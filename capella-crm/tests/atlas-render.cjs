@@ -229,6 +229,9 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/comptabilite/belgique?tab=cycles",
   "/comptabilite/belgique?tab=imports",
   "/adv?vue=cotations",
+  "/adv?vue=attente-cotation",
+  "/adv?vue=cotations-verifier",
+  "/adv?vue=cotations-transmises",
   "/adv?vue=contrats",
   "/adv?vue=historique",
   "/adv?vue=commissions",
@@ -283,7 +286,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  }
  for(const [keys,route] of [
    [['comptabilite'],'/commissions'],[['comptabilite'],'/comptabilite/belgique'],
-   [['adv'],'/adv'],[['adv'],'/adv?vue=cotations'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
+   [['adv'],'/adv'],[['adv'],'/adv?vue=cotations'],[['adv'],'/adv?vue=attente-cotation'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
    [['crm','equipe'],'/pilotage'],[['terrain'],'/prospection/terrain?vue=acd'],
    [['terrain'],'/prospection/terrain?vue=opportunites'],[['terrain'],'/prospection/terrain?vue=opportunite'],
    [['terrain','apporteur'],'/prospection/terrain?vue=opportunites'],
@@ -397,21 +400,50 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      await page.getByRole('button',{name:/Demandes de cotation · 1 à envoyer/}).click();
      await page.getByRole('heading',{name:'Demandes de cotation'}).waitFor();
      assert.equal(await page.getByText('Dossier à vérifier',{exact:true}).count(),0);
-     await page.getByRole('button',{name:/À vérifier 1/}).click();
+     const tabs=page.getByRole('navigation',{name:'Suivi des cotations'});
+     const upload=page.getByRole('button',{name:'Déposer le comparatif PDF'});
+     assert.equal(await upload.count(),0);
+     await tabs.getByRole('link',{name:/À vérifier 1/}).click();
      await page.getByText('Dossier à vérifier',{exact:true}).waitFor();
-     await page.getByRole('button',{name:/Nouvelles demandes 1/}).click();
+     assert.equal(await upload.count(),0);
+     await tabs.getByRole('link',{name:/Demandes de cotation 1/}).click();
      await page.getByRole('button',{name:'Traiter la demande',exact:true}).click();
-     await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
-     await page.getByRole('button',{name:'Déposer le comparatif PDF'}).waitFor();
+     await page.getByRole('heading',{name:'Demande de cotation',exact:true}).waitFor();
+     assert.equal(await upload.count(),0);
      await page.getByRole('button',{name:'Copier le récapitulatif'}).waitFor();
-     await page.getByRole('button',{name:'Marquer comme envoyée au fournisseur'}).click();
+     const done=page.getByRole('button',{name:'Demande effectuée'});
+     await done.click();
      await page.getByText(/Aucun mail ne sera envoyé/).waitFor();
+     await page.getByRole('button',{name:'Annuler',exact:true}).first().click();
+     assert.equal(tables.atlas_quote_followup.length,1);
+     await done.click();
      await page.getByRole('button',{name:'Confirmer',exact:true}).click();
-     await page.getByRole('heading',{name:'En attente du comparatif'}).waitFor();
-     await page.goto(base+'/adv?vue=cotations');
-     await page.getByRole('button',{name:/Nouvelles demandes 0/}).waitFor();
-     await page.getByRole('button',{name:/En attente du comparatif 1/}).click();
-     await page.getByRole('button',{name:'Déposer le comparatif PDF'}).waitFor();
+     await page.waitForURL(/vue=attente-cotation&dossier=/);
+     await page.getByRole('heading',{name:'Attente de cotation',exact:true}).waitFor();
+     await upload.waitFor();
+     await page.reload();
+     await upload.waitFor();
+     await tabs.getByRole('link',{name:/Demandes de cotation 0/}).click();
+     await page.getByText('Aucune demande à effectuer.').waitFor();
+     assert.equal(await upload.count(),0);
+     await page.getByRole('button',{name:'Attente de cotation',exact:true}).click();
+     await upload.waitFor();
+     await page.setViewportSize({width:390,height:840});
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow attente');
+     await page.locator('input[aria-label="Comparatif de Beta démo"]').setInputFiles({name:'comparatif.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.6\\n%%EOF')});
+     await page.getByRole('button',{name:'Transmettre le PDF'}).waitFor();
+     await page.getByRole('button',{name:'Annuler',exact:true}).click();
+     await page.setViewportSize({width:1400,height:910});
+     // The upload action is tested with isolated storage in atlas-modules.
+     // Verify that its persisted PDF takes precedence when we read the queue again.
+     const samplePdf={id:old,affaire_id:second,file_name:'comparatif.pdf',created_at:now};
+     rpcs.atlas_pipeline.files=[samplePdf];
+     await page.reload();
+     await page.getByText('Aucun comparatif en attente.').waitFor();
+     await tabs.getByRole('link',{name:/PDF transmis 1/}).click();
+     await page.getByText('Ouvrir le PDF',{exact:true}).waitFor();
+     assert.equal(await upload.count(),0);
+     rpcs.atlas_pipeline.files=[];
      tables.atlas_quote_followup=[];
      rpcs.atlas_pipeline.affaires=ledger.affaires;
      await page.goto(base+'/admin/acd?vue=detail');
@@ -429,7 +461,7 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      assert.ok(await page.locator('#dossiers').count());
      assert.ok(await page.locator('tbody th[scope="row"]').first().evaluate(el=>el.clientWidth>=220),'Readable names on mobile');
      await page.getByRole('link',{name:'Traiter en ADV'}).click();
-     await page.getByRole('heading',{name:'Demande de cotation à traiter'}).waitFor();
+     await page.getByRole('heading',{name:'Demande de cotation',exact:true}).waitFor();
      await page.setViewportSize({width:1400,height:910});
      await page.goto(base+'/admin/supervision');
      await page.getByRole('heading',{name:'Suivi des notifications'}).waitFor();
@@ -442,6 +474,6 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
    }
   }finally{await browser.close();}
  }
- console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 8 parcours avec droits restreints.');
+ console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 9 parcours avec droits restreints.');
  }finally{app.kill();api.close()}
 })().catch(err=>{console.error(err.stack?.slice(0,420));process.exitCode=1});
