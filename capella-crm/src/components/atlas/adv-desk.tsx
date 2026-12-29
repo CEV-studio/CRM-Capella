@@ -1,10 +1,12 @@
 'use client';
-import Link from 'next/link';
+import {useSearchParams} from 'next/navigation';
+import type {readAdvQueue} from './adv-queue';
+import {switchQuoteTab} from './quote-navigation';
 import styles from './quotation-board.module.css';
 import {quoteLabels,quoteStep,quoteView,quoteTabs,quoteHref,type Followup} from '@/lib/domain/supplier-quote';
 import {SupplierTracking} from './supplier-tracking';
-import {useState} from 'react';
-import {ArrowRight,ChevronRight,Clock3,Inbox,AlarmClock,CalendarDays,CalendarClock,Files,Flame,Zap,ArrowUpRight,ListFilter} from 'lucide-react';
+import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {RefreshCw,ArrowRight,ChevronRight,Clock3,Inbox,AlarmClock,CalendarDays,CalendarClock,Files,Flame,Zap,ArrowUpRight,ListFilter} from 'lucide-react';
 import {Art,Jump,SearchBox,Empty,dateFR,norm,stamp} from './ui';
 import {ComparisonUpload} from './comparison-upload';
 import {AcdRequestStatus} from '@/components/acd-request-status';
@@ -12,7 +14,67 @@ import type {Deal} from './sales-data';
 export type QueueDocument={id:string;file_name:string;type:string;prospect_id:string|null;affaire_id:string|null};
 export type QuoteFacts={tracking?:Followup;start:string|null;end:string|null;due?:string;points:string[];options?:string;partner?:string;comment?:string};
 type Meter={request_id:string;energy_type:string;identifier:string;contract_expiry:string|null;city:string|null};
-export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts={},focus=''}:{focus?:string;facts?:Record<string,QuoteFacts>;documents?:QueueDocument[];warning?:string;vue:string;rows:Deal[];meters:Meter[];today:string;query:string}){
+type Snapshot=Awaited<ReturnType<typeof readAdvQueue>>;
+
+export function LiveQuoteDesk({initial,account}:{initial:Snapshot;account:string}){
+ const params=useSearchParams();
+ const vue=quoteView(params.get('vue'))?.view||'cotations';
+ const focus=params.get('dossier')||'';
+ const query=params.get('q')||'';
+ const [update,setUpdate]=useState<{base:Snapshot;data:Snapshot}|null>(null);
+ const [loading,setLoading]=useState(false);
+ const [error,setError]=useState('');
+ const lastRead=useRef(0);
+ const pending=useRef<AbortController|null>(null);
+ // A server-side change (classification or PDF) supersedes every earlier read.
+ const data=update?.base===initial?update.data:initial;
+ useEffect(()=>{
+  lastRead.current=Date.now();
+  return ()=>{pending.current?.abort();pending.current=null};
+ },[initial]);
+
+ // Keep slow refreshes outside the router so tab clicks never wait behind them.
+ const refresh=useCallback(async()=>{
+  if(pending.current)return;
+  const controller=new AbortController();
+  pending.current=controller;
+  lastRead.current=Date.now();
+  setLoading(true);
+  setError('');
+  const timeout=window.setTimeout(()=>controller.abort(),15000);
+  try{
+   const response=await fetch('/api/adv/cotations',{cache:'no-store',signal:controller.signal,headers:{'x-atlas-account':account}});
+   if(response.redirected||response.status===401||response.status===403){window.location.reload();return}
+   if(!response.ok)throw new Error();
+   const next:Snapshot=await response.json();
+   if(!controller.signal.aborted){
+    lastRead.current=Date.now();
+    setUpdate({base:initial,data:next});
+   }
+  }catch{
+   if(pending.current===controller)setError('Actualisation impossible. Les dernières données chargées restent affichées. Réessayez.');
+  }finally{
+   window.clearTimeout(timeout);
+   if(pending.current===controller)pending.current=null;
+   if(!pending.current)setLoading(false);
+  }
+ },[account,initial]);
+
+ useEffect(()=>{
+  const check=()=>{if(Date.now()-lastRead.current>=60_000)void refresh()};
+  check();
+  window.addEventListener('focus',check);
+  return ()=>window.removeEventListener('focus',check);
+ },[vue,refresh]);
+
+ const refreshButton=<button type="button" className="secondary" onClick={refresh} disabled={loading} aria-busy={loading}>
+  <RefreshCw size={15} aria-hidden="true"/>{loading?'Actualisation…':'Actualiser'}
+ </button>;
+ return <AdvDesk {...data} key={JSON.stringify([vue,query,focus])} vue={vue} query={query} focus={focus}
+  warning={[data.warning,error].filter(Boolean).join(' ')} refreshButton={refreshButton}/>;
+}
+
+export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts={},focus='',refreshButton}:{refreshButton?:ReactNode;focus?:string;facts?:Record<string,QuoteFacts>;documents?:QueueDocument[];warning?:string;vue:string;rows:Deal[];meters:Meter[];today:string;query:string}){
  const [q,setQ]=useState(query),[bucket,setBucket]=useState(0),[pick,setPick]=useState(''),[owner,setOwner]=useState(''),[tab,setTab]=useState(0);
  const [shared,setShared]=useState('');
  const confirmation=shared&&<p role="status" className="sharedNotice">Comparatif de {shared} disponible dans le CRM pour le responsable du dossier.</p>;
@@ -46,11 +108,15 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  const tools=<div className="queueFilters"><SearchBox value={q} set={v=>{setQ(v);setTab(0)}} hint="Nom, SIRET, référence…"/><select aria-label="Demandeur" value={owner} onChange={e=>{setOwner(e.target.value);setTab(0)}}><option value="">Demandeur</option>{[...new Set(all.map(d=>d.owner))].map(s=><option key={s}>{s}</option>)}</select><button title="Effacer les filtres" className="square" onClick={reset}><ListFilter size={17}/></button></div>;
  const read=d?meters.filter(m=>m.request_id===(d.acdId||d.id)):[];
  if(board)return <main className="wrap">
-  <div className="queueTitle lineup"><div><h1>{board.title}</h1><p>{board.hint}</p></div><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div></div>
+  <div className="queueTitle lineup"><div><h1>{board.title}</h1><p>{board.hint}</p></div><div className={styles.actions}><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div>{refreshButton}</div></div>
   <nav className={styles.tabs} aria-label="Suivi des cotations">
-   {quoteTabs.map(t=><Link key={t.step} prefetch={false} aria-current={t===board?'page':undefined} href={quoteHref(t.step)}>
+   {quoteTabs.map(t=><a key={t.step} aria-current={t===board?'page':undefined} href={quoteHref(t.step)}
+    onClick={event=>{
+     if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.defaultPrevented)return;
+     if(switchQuoteTab(quoteHref(t.step)))event.preventDefault();
+    }}>
     {t.title} <small>{all.filter(r=>r.step===2&&state(r)===t.step).length}</small>
-   </Link>)}
+   </a>)}
   </nav>
   {focused&&<p role="status" className="sharedNotice">{focused.name} · {pricing(focused)}</p>}
   {confirmation}{warning&&<p role="status">{warning}</p>}

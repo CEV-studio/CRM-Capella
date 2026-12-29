@@ -88,6 +88,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  {
    const route=(path,method="GET")=>fetch(base+path,{method,redirect:"manual",headers:{cookie:cookie.name+"="+cookie.value}});
    const permissions=profile.permissions;
+   const quoteData=actor=>fetch(base+'/api/adv/cotations',{redirect:'manual',headers:{cookie:cookie.name+'='+cookie.value,'x-atlas-account':actor}});
    const tasks=(payload,actor=id,origin=base)=>fetch(base+'/api/taches',{
      method:payload?'POST':'GET',headers:{cookie:cookie.name+'='+cookie.value,origin,
        'x-atlas-account':actor,'content-type':'application/json'},
@@ -95,6 +96,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    });
    const task={id:second,title:'Relance',action:'add',due_on:null};
    profile.permissions=['crm'];
+   assert.equal((await quoteData(id)).status,403);
    assert.equal((await tasks(null,second)).status,403);
    assert.equal((await tasks(task,id,'https://example.test')).status,403);
    assert.equal((await tasks({...task,due_on:'2026-02-31'})).status,400);
@@ -111,6 +113,13 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    assert.equal((await tasks(toggle)).status,409,'stale tab');
    assert.equal((await tasks({id:second,action:'remove',revision:2})).status,200);
    profile.permissions=['adv'];
+   assert.equal((await quoteData(second)).status,403);
+   const snapshot=await quoteData(id);
+   assert.equal(snapshot.status,200);
+   assert.match(snapshot.headers.get('cache-control'),/private, no-store/);
+   const quotes=(await snapshot.json()).rows;
+   assert.ok(quotes.length&&quotes.every(row=>row.step===2));
+   console.log('PASS ADV · actualisation privée limitée aux cotations du profil habilité');
    assert.equal((await tasks()).status,403);
    assert.equal((await tasks(task)).status,403);
    console.log('PASS Mes tâches · session, origine, date, création unique, changement de module et conflits');
@@ -393,6 +402,85 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      assert.ok(path.startsWith(role==='terrain'?url+'?vue=fiche&retour=suivi':url+'/'+id));
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow '+role);
     }else if(role==='adv'){
+     // All four views share one authorized snapshot, even with multiple legacy rows.
+     {
+      const items=Array.from({length:9},(_,i)=>({...ledger.affaires[1],id:'a1111111-2222-4333-8444-55555555555'+i,ref:'TEST'+i,raison_sociale:'Dossier démo '+i,prospect_id:i===3||i===6?null:id}));
+      tables.atlas_quote_followup=items.slice(0,8).map((a,i)=>({affaire_id:a.id,revision:1,state:i===0?'new':i===1?'waiting':'review',changed_at:now}));
+      tables.partner_quotes=[{affaire_id:items[4].id,dossier_id:second,meters:[{identifier:'01234567890123',energy_type:'electricite'}],quote_date:'2026-12-30'}];
+      rpcs.atlas_pipeline.affaires=items;
+      rpcs.atlas_pipeline.files=[{id,affaire_id:items[8].id,file_name:'test.pdf',created_at:now}];
+      const start=calls.length;
+      await page.goto(base+'/adv?vue=cotations-verifier');
+      const nav=page.getByRole('navigation',{name:'Suivi des cotations'});
+      const rows=page.locator('article.pricingLine');
+      const views=['cotations','attente-cotation','cotations-verifier','cotations-transmises'];
+      async function expectTab(index,n=index===2?6:1){
+       const href='/adv?vue='+views[index];
+       await nav.locator('a[aria-current="page"][href="'+href+'"]').waitFor();
+       assert.equal(page.url(),base+href);
+       assert.equal(await rows.count(),n);
+      }
+      await expectTab(2);
+      assert.ok(!calls.slice(start).some(([k])=>k==='pieces_jointes'));
+      let requests=0;
+      const count=req=>{if(new URL(req.url()).pathname==='/adv')requests++};
+      page.on('request',count);
+      for(const index of [1,2,0,3,2,1,0]){
+       await nav.getByRole('link').nth(index).click();
+       await expectTab(index);
+      }
+      await page.goBack();
+      await expectTab(1);
+      await page.goForward();
+      await expectTab(0);
+      await page.getByRole('button',{name:'Attente de cotation',exact:true}).click();
+      await expectTab(1);
+      await page.setViewportSize({width:390,height:840});
+      await nav.getByRole('link').nth(2).click();
+      await expectTab(2);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile overflow review');
+      assert.equal(requests,0,'Changing quotation tabs must not reload /adv');
+      assert.equal(calls.slice(start).filter(([k])=>k==='atlas_pipeline').length,1);
+      await page.setViewportSize({width:1400,height:910});
+      // Hold the response: the user must still be able to navigate, even offline.
+      let release;
+      const gate=new Promise(resolve=>{release=resolve});
+      const api='**/api/adv/cotations';
+      let reads=0;
+      await page.route(api,async route=>{reads++;await gate;await route.continue()},{times:1});
+      tables.atlas_quote_followup[2].state='new';
+      const refresh=page.getByRole('button',{name:'Actualiser',exact:true});
+      await refresh.click();
+      try{
+       await page.getByRole('button',{name:'Actualisation…',exact:true}).waitFor();
+       await nav.getByRole('link').nth(0).click();
+       await expectTab(0);
+      }finally{release()}
+      await nav.getByRole('link',{name:/À vérifier 5/}).waitFor();
+      await expectTab(0,2);
+      assert.equal(reads,1);
+      assert.equal(requests,0);
+      page.off('request',count);
+      await page.route(api,route=>route.fulfill({status:503,body:''}),{times:1});
+      await refresh.click();
+      await page.getByText(/Actualisation impossible/).waitFor();
+      await nav.getByRole('link').nth(2).click();
+      await expectTab(2,5);
+      await refresh.click();
+      await page.getByText(/Actualisation impossible/).waitFor({state:'hidden'});
+      await refresh.waitFor();
+      await expectTab(2,5);
+      const review=rows.filter({hasText:'TEST3'});
+      await review.getByRole('button',{name:'Déjà envoyée'}).click();
+      await review.getByRole('button',{name:'Confirmer'}).click();
+      await page.waitForURL(base+'/adv?vue=attente-cotation&dossier='+items[3].id);
+      await page.locator('article[data-focused="true"]').filter({hasText:'TEST3'}).waitFor();
+      await nav.getByRole('link',{name:/À vérifier 4/}).waitFor();
+      rpcs.atlas_pipeline.files=[];
+      rpcs.atlas_pipeline.affaires=ledger.affaires;
+      tables.atlas_quote_followup=[];
+      delete tables.partner_quotes;
+     }
      const old='31111111-2222-4333-8444-555555555555';
      tables.atlas_quote_followup=[{affaire_id:old,revision:1,state:'review',changed_at:now}];
      rpcs.atlas_pipeline.affaires=[...ledger.affaires,{...ledger.affaires[1],id:old,raison_sociale:'Dossier à vérifier'}];
