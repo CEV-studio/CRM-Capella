@@ -16,7 +16,26 @@ const emptyCounts={toutes:0,retard:0,zeroDouze:0,douzeDixHuit:0,plusTard:0};
 const owner={id,owner_id:id,company_name:'Partenaire démo',siret:'12345678901234',acd_status:'archivee',prospect_id:second,created_at:now,updated_at:now,details:{},meters:[],documents:[]};
 const tables={profiles:[profile],terrain_origins:[{prospect_id:id,author_id:id}],affaires:ledger.affaires,prospects:[lead],partner_dossiers:[owner],field_visits:[{id,prospect_id:id,author_id:id,outcome:'Contacté',visited_on:'2026-12-15',created_at:now,note:''}],quality_reviews:[{id,activity_name:'Test',agent_name:'Agent test',reviewed_at:now,reviewer_id:id,created_at:now,agent_centre:'Centre',score_percent:85,answers:Object.fromEntries(Array.from({length:18},(_,i)=>[String(i+8),{kind:'score',score:4}])),sale_reference:'Référence',sale_key:'test',identification:{},controller_name:'Demo',condition_context:{},grave_faults:[],max_score:50,score_sum:44,applicable_count:25,status:'Fait'}],reservoir_echeances:[lead],apporteurs:ledger.apporteurs,acd_requests:[{id,prospect_id:id,requested_by:id,status:'terminee',raison_sociale:'Client test',submitted_at:now,signatory_email:'contact@example.test',signatory_phone:'0102030405'}]};
 const rpcs={atlas_france_ledger:ledger,atlas_terrain_total:20,adv_directory:[profile],be_production_read_scoped:{contracts:[],tracking:[],history:[],encoding:{agent_ref:'TEST',centre:'TILIRA'}},crm_deadlines_page:{counts:emptyCounts,rows:[],totalPages:1,total:0,today:'2026-12-16'},crm_prospect_summary:{stages:[],owners:[],upcoming:0},atlas_reservoir_powers:[{puissance:'12 kVA',total:8322}]};
-function teamFixture({p_channel:channel,p_owner:owner,p_bucket:step,p_search:search,p_page:page}){
+const previous='31111111-2222-4333-8444-555555555555';
+function partnerNetwork({p_owner:owner,p_bucket:step,p_search:search,p_page:page}){
+ const names={[id]:'Régie Démo',[second]:'Camille Test',[previous]:'Alex Exemple'};
+ const files=[
+  {id:second,partner:id,deal:second,partner_owner:previous,company:'Centrale Démo',ref:'CE4',stage:'Demande de cotation',bucket:'review'},
+  {id:'partnerA',partner:id,partner_owner:id,company:'Delta Énergies',ref:'CE1',stage:'ACD',bucket:'ready'},
+  {id:'partnerB',partner:id,partner_owner:previous,company:'Atelier historique',ref:'CE3',bucket:'archive'},
+ ].map(r=>({...r,person:names[r.partner_owner],changed:now,channel:'apporteur'}));
+ const people=Object.entries(names).map(([user,full_name])=>{
+  const own=files.filter(r=>r.partner_owner===user);
+  const number=step=>own.filter(r=>r.bucket===step).length;
+  return {id:user,full_name,access_state:user===previous?'archived':'enabled',total:own.length,active:own.length-number('archive'),
+   archives:number('archive'),leads:0,acds:number('ready'),quotes:0,waiting:0,review:number('review'),shared:0,contracts:0,signed:0,lost:0};
+ });
+ const found=files.filter(r=>(!owner||owner===r.partner_owner)&&(!step||step===r.bucket||step==='active'&&r.bucket!=='archive'||step==='acds'&&r.bucket==='ready')&&(!search||(r.company+' '+r.ref+' '+r.person).includes(search)));
+ return {totals:{all:3,apporteur:3,crm:0,terrain:0},people,count:found.length,rows:found.slice((page-1)*25,page*25)};
+}
+function teamFixture(query){
+ const {p_channel:channel,p_owner:owner,p_bucket:step,p_search:search,p_page:page}=query;
+ if(channel==='network')return partnerNetwork(query);
  const names={[id]:profile.full_name,[second]:'Camille Test'};
  const files=[
   {id:second,deal:second,owner:id,company:'Beta démo',ref:'CE2',stage:'Demande de cotation',channel:'terrain',bucket:'quote'},
@@ -215,6 +234,8 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
   "/pilotage",
   "/pilotage?vue=dossiers",
   "/pilotage?vue=dossiers&canal=terrain",
+  "/pilotage?vue=apporteurs",
+  "/pilotage?vue=apporteurs&personne="+previous+"&etape=active",
   "/prospection/[id]/modifier",
   "/prospection/[id]",
   "/prospection/nouveau",
@@ -325,6 +346,9 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    assert.ok(result.status===200&&!result.fail,JSON.stringify(result));
    assert.equal((await test('/admin/commerciaux')).status,307,route);
    assert.equal((await test('/admin/supervision')).status,307,route);
+   const partners=await test('/pilotage?vue=apporteurs&personne='+previous);
+   assert.notEqual(partners.h,'Suivi des apporteurs',route);
+   assert.ok(!calls.some(([k])=>k==='atlas_team_overview'),route);
    const privateView=await test('/pilotage?vue=dossiers');
    assert.notEqual(privateView.h,'Dossiers de l’équipe',route);
    assert.ok(!calls.some(([k])=>k==='atlas_team_overview'),route);
@@ -561,6 +585,40 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
      await page.getByText(/L’envoi au client et la signature/).first().waitFor();
      assert.equal(await page.locator('a[href="/admin/commerciaux"]').count(),0);
     }else{
+     await page.goto(base+'/');
+     await page.getByRole('button',{name:'Suivi des apporteurs',exact:true}).click();
+     const partnerList=page.getByRole('region',{name:'Liste des dossiers'});
+     const partners=page.getByRole('navigation',{name:'Dossiers par apporteur'});
+     await partnerList.getByText('3 dossiers',{exact:true}).waitFor();
+     assert.equal(await partnerList.locator('article').count(),3);
+     await page.getByText('1 sans dossier',{exact:true}).waitFor();
+     await partners.getByRole('link',{name:/Camille Test/}).click();
+     await partnerList.getByText('Aucun dossier dans cette sélection.').waitFor();
+     await partners.getByRole('link',{name:/Régie Démo/}).click();
+     await partnerList.getByText('ACD signée',{exact:true}).waitFor();
+     assert.equal(await partnerList.locator('article').count(),1);
+     await page.getByRole('navigation',{name:'Synthèse de Régie Démo'}).waitFor();
+     await partnerList.getByRole('link',{name:'Vue globale'}).click();
+     await page.getByRole('link',{name:/Alex Exemple · Compte archivé · 1 en cours/}).click();
+     await page.getByRole('navigation',{name:'Synthèse de Alex Exemple'}).waitFor();
+     await partnerList.getByText('1 dossier',{exact:true}).waitFor();
+     await partnerList.getByRole('article').getByText('Envoi à vérifier',{exact:true}).waitFor();
+     assert.equal(await partnerList.locator('article').count(),1);
+     assert.equal(await partnerList.getByRole('link',{name:'Vérifier en ADV'}).getAttribute('href'),'/adv/'+second);
+     await partnerList.getByRole('link',{name:/Archives 1/}).click();
+     await partnerList.getByText('Archive · ACD non demandée').waitFor();
+     await partnerList.getByRole('link',{name:/Atelier historique/}).click();
+     await page.waitForURL(base+'/adv/apporteurs/dossiers/'+id);
+     await page.goBack();
+     await partnerList.getByText('Archive · ACD non demandée').waitFor();
+     await page.setViewportSize({width:390,height:840});
+     await page.locator('#dossiers summary').click();
+     await partners.getByRole('link',{name:/Tous les apporteurs/}).click();
+     await page.waitForURL(u=>!u.searchParams.get('personne')&&u.searchParams.get('vue')==='apporteurs');
+     await partnerList.getByRole('link',{name:'Vue globale'}).click();
+     await partnerList.getByText('3 dossiers',{exact:true}).waitFor();
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'Mobile partner overview');
+     await page.setViewportSize({width:1400,height:910});
      await page.goto(base+'/');
      await page.getByRole('button',{name:'Dossiers de l’équipe',exact:true}).click();
      const listing=page.getByRole('region',{name:'Liste des dossiers'});

@@ -41,7 +41,7 @@ export default async function TableauDeBordPage({ searchParams }: { searchParams
   const estAdmin=hasPermission(profil,'administration');
   if(!estAdmin&&!hasPermission(profil,'crm'))redirect(homePath(profil));
   const filtres = await searchParams;
-  if (filtres.vue==='dossiers') {
+  if (filtres.vue==='dossiers'||filtres.vue==='apporteurs') {
     if (!estAdmin) redirect(homePath(profil));
     return <TeamOverviewPage query={filtres}/>;
   }
