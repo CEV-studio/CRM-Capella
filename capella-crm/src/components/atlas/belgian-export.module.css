@@ -1,0 +1,25 @@
+.trigger,.panel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font:inherit;font-weight:720;font-size:13px;border-radius:10px}
+button.trigger{height:40px;padding:0 15px;border:1px solid #d5deeb;background:white;color:#183459;white-space:nowrap;line-height:1.2}
+.trigger:hover,.panel .options button:hover{border-color:#82aaff;background:#f4f8ff}
+.panel button:disabled,.trigger:disabled{opacity:.55;cursor:default}
+dialog.panel{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:24px;width:min(450px,calc(100vw - 32px));max-height:calc(100dvh - 32px);max-width:100%;overflow:auto;border:1px solid #dee5f1;border-radius:20px;box-shadow:0 24px 85px #071a4033;background:white;color:#162c4c;font-size:14px;line-height:1.5;text-align:left;white-space:normal}
+.panel::backdrop{background:#07183166;backdrop-filter:blur(3px)}
+.panel .top,.panel .actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.panel .top span{color:#305fce;font-size:11px;font-weight:820;letter-spacing:.07em;text-transform:uppercase}
+.panel .top h2{color:#182947;margin:3px 0 0;font-size:21px;font-weight:800;letter-spacing:-.03em}
+.panel .top button{width:34px;height:34px;color:#516789;background:#f1f5fb;border:0}
+.panel p{margin:10px 0 0;font-size:13px;color:#526682;line-height:1.55}
+.panel .options{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0 14px}
+.panel .options button{border:1px solid #d9e2f0;padding:16px 8px;display:flex;align-items:center;gap:8px;color:#28405e;background:#fff;font-size:14px}
+.panel .options button span{font-size:12px;font-weight:550;color:#667993}
+.panel .options [aria-pressed=true]{background:#edf4ff;border-color:#487df6;color:#184dbd}
+.panel .table{display:flex;flex-direction:column;gap:6px;color:#324862;font-size:13px;font-weight:720}
+dialog.panel .table select{flex:0 0 42px;width:100%;max-width:none;padding:0 10px;height:40px;border:1px solid #d9e2ef;border-radius:10px;background:white;color:#203556;font-size:13px}
+.panel .check{display:flex;align-items:center;gap:9px;font-size:13px;color:#354864;margin:15px 0}
+.panel .check input{width:16px;height:16px;flex-shrink:0;accent-color:#255fe0}
+.panel .actions{border-top:1px solid #e6ecf5;padding-top:16px;margin-top:20px;justify-content:flex-end}
+.panel .actions button{height:40px;background:transparent;color:#476080;padding:0 12px;border:0}
+.panel .actions button:last-child{background:#245bd9;color:#fff;padding:0 16px}
+.panel .error{color:#a12746}
+.panel button:focus-visible,.trigger:focus-visible{outline:3px solid #7ba6ff;outline-offset:2px}
+@media(max-width:540px){button.trigger{flex:1 1 auto;padding:0 10px;font-size:12px}dialog.panel{padding:18px}.panel .options button{flex-wrap:wrap;font-size:13px}.panel .actions{gap:4px;flex-wrap:wrap}.panel .actions button:last-child{padding:0 11px}}

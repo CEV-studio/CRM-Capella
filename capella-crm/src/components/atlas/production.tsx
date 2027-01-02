@@ -3,11 +3,12 @@ import {useMemo,useState} from 'react';
 import {useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {ArrowUpRight,ChevronRight,ChevronLeft,Plus,Search,SlidersHorizontal,AlertCircle} from 'lucide-react';
-import {dateFR,norm} from './ui';
-import {agentKey,decision,decisions,productionTotals,type Person,type GroupMember,scopedLines,splitLines,sources,statuses,statusLabel,type SalesLine,type Branch,type Mode} from '@/lib/belgium/monitoring';
+import {dateFR} from './ui';
+import {BelgianExport} from './belgian-export';
+import {agentKey,filterSales,decisions,productionTotals,type Person,type GroupMember,scopedLines,splitLines,sources,statuses,statusLabel,type SalesLine,type Branch,type Mode} from '@/lib/belgium/monitoring';
 import style from './production.module.css';
 
-type Props={rows:SalesLine[];members:Person[];canImport:boolean;lastReport:string|null;mode:Mode;today:string;branches:Branch[]|null;admin:boolean;canEncode:boolean;personal:boolean};
+type Props={exportAccount?:string;rows:SalesLine[];members:Person[];canImport:boolean;lastReport:string|null;mode:Mode;today:string;branches:Branch[]|null;admin:boolean;canEncode:boolean;personal:boolean};
 const names={production:'Production',encodages:'Encodages',rapprochements:'Rapprochements'};
 const pageSize=20;
 const rate=(n:number,total:number)=>total?(100*n/total).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %':'—';
@@ -29,7 +30,7 @@ function Numbers({stats,history,other}:{stats:ReturnType<typeof productionTotals
   <td>{base>0&&<progress aria-label={history?'Part confirmée':'Part effective'} max={base} value={numerator}/>}{rate(numerator,base)}</td><td/>
  </>;
 }
-export function Production({rows,members,canImport,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
+export function Production({exportAccount,rows,members,canImport,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
  const params=useSearchParams();
  const [query,setQuery]=useState('');
  const history=mode==='encodages',match=mode==='rapprochements';
@@ -82,14 +83,7 @@ export function Production({rows,members,canImport,mode,lastReport,today,branche
   ['En attente','À signer',summary.toSign,'Signature du client attendue'],
   ['Incomplet','Incomplètes',summary.incomplete,'À examiner avec le centre']
  ];
- const list=useMemo(()=>{
-  const words=norm(query).split(/\s+/).filter(Boolean);
-  return scope.filter(r=>(!bucket||bucket===r.status||bucket===r.source||
-   history&&(bucket===decision(r)||bucket==='processing'&&r.source==='matched'&&decision(r)==='open')||
-   bucket==='local'&&(r.source==='pending'||r.source==='verify')||
-   bucket==='absent'&&r.agentState==='absent'||bucket==='inactive'&&r.agentState==='inactive')&&
-   (!status||r.status===status)&&(!words.length||words.every(w=>norm([r.client,r.ref,r.agent,r.label,r.centre,r.product,r.id].join(' ')).includes(w))));
- },[scope,bucket,status,query,history]);
+ const list=useMemo(()=>filterSales(scope,mode,{bucket,status,query}),[scope,mode,bucket,status,query]);
  const pages=Math.max(1,Math.ceil(list.length/pageSize));
  const current=Math.min(pages,Math.max(1,Math.floor(Number(params.get('p'))||1)));
  function update(changes:Record<string,string>,jump=false){
@@ -126,6 +120,7 @@ export function Production({rows,members,canImport,mode,lastReport,today,branche
     <p>{lastReport?(personal?'Dernier retour MEGA sur vos ventes le ':'Dernier reporting MEGA du ')+dateFR(lastReport):personal?'Aucun retour MEGA sur vos ventes':'Aucun reporting MEGA disponible'}</p>
    </div>
    <div className={style.tools}>
+    {exportAccount&&<BelgianExport account={exportAccount} view={mode} filters={{period,site,agent,bucket,status,query}} count={list.length}/>}
     {canImport&&(history||match)&&<Link className="secondary" prefetch={false} href="/comptabilite/belgique?tab=imports">Importer le reporting <ArrowUpRight size={16}/></Link>}
     {!personal&&!history&&!match&&<Link className="secondary" prefetch={false} href="/belgique?tab=dashboard">Analyse détaillée <ArrowUpRight size={16}/></Link>}
     {canEncode&&<Link className="primary" prefetch={false} href="/belgique/encoder"><Plus size={16}/>Encoder une vente</Link>}
