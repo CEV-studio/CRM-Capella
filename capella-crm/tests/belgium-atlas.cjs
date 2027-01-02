@@ -11,6 +11,9 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
   {...contract,key:'MEGA:43',mega_id:'43',agent:'inconnu',centre:'Sud',client:'Test Inconnu',status_class:'Incomplet'},
   {...contract,key:'SAISIE:1',client_id:'CRM:1',client:'Cas incertain',energy:'Gaz',entry_id:'1',encoded_at:'2026-12-02T18:00:00Z',status_class:'Signé',reconciliation:'À vérifier'},
   {...contract,key:'MEGA:44',mega_id:'44',client:'Cas lié',entry_id:'2',encoded_at:'2026-11-18T18:00:00Z'},
+  {...contract,key:'MEGA:45',mega_id:'45',client:'Cas annulé',entry_id:'3',status_class:'Annulé',encoded_at:'2026-12-05T18:00:00Z'},
+  {...contract,key:'MEGA:46',mega_id:'46',client:'Cas résilié',entry_id:'4',status_class:'Résilié',encoded_at:'2026-12-06T18:00:00Z'},
+  {...contract,key:'MEGA:47',mega_id:'47',client:'Cas en cours',entry_id:'5',status_class:'En cours',encoded_at:'2026-12-06T18:00:00Z'},
   ...Array.from({length:21},(_,i)=>({...contract,key:'MEGA:'+i,mega_id:String(i),client:'Client '+i,status_class:'En attente'}))];
  tables.be_products=[{id,kind:'energy',label:'MEGA Test',supplier:'MEGA',is_active:true,sort_order:1}];
  tables.be_centres=[{name:'Nord',archived_at:null},{name:'Sud',archived_at:null}];
@@ -67,7 +70,35 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
      assert.doesNotMatch(await list.innerText(),/Test Inconnu/);
     }
     await page.goto(base+'/belgique?tab=encodages');
-    await page.getByLabel('Période',{exact:true}).selectOption('2026-11');
+    const confirmed=page.getByRole('button',{name:/^Confirmées 1/});
+    await confirmed.waitFor();await page.waitForTimeout(280);
+    assert.equal(await page.locator('a[href="/comptabilite/belgique?tab=imports"]').count(),admin?1:0);
+    if(admin){
+     await shot('encodages');
+     await page.setViewportSize({width:390,height:844});await shot('encodages-mobile');
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+     await page.setViewportSize({width:1440,height:940});
+    }
+    const groups=page.getByTestId('b2c-groups');
+    if(centre||admin){
+     const rollup=await groups.locator('tfoot td').allTextContents();
+     assert.deepEqual(rollup.slice(1,7),['5','2','1','1','0','1']);
+     if(admin)assert.equal(await groups.locator('tbody tr').filter({hasText:'Sud'}).locator('td').nth(1).textContent(),'0');
+     await groups.getByRole('button',{name:/^Nord/}).click();
+     await groups.getByText('Total du centre').waitFor();
+     await groups.getByRole('button',{name:admin?/Camille Test/:/agent1/}).click();
+     await groups.waitFor({state:'detached'});
+    }else assert.equal(await groups.count(),0);
+    await confirmed.click();await list.getByRole('heading',{name:/Confirmées/}).waitFor();
+    await list.getByText('Cas lié',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
+    await page.getByRole('button',{name:/^En attente 2/}).click();
+    await list.getByText('Cas en cours',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),2);
+    await page.getByRole('button',{name:/^Annulées 1/}).click();
+    await list.getByText('Cas annulé',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
+    await page.getByRole('button',{name:/^Résiliées 1/}).click();
+    await list.getByText('Cas résilié',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
+    await page.getByRole('button',{name:'Réinitialiser'}).click();
+    await page.getByLabel('Période',{exact:true}).selectOption('2026-11');await page.getByRole('button',{name:/^Lignes encodées 1/}).waitFor();
     await list.getByText('Cas lié',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
     await page.goto(base+'/belgique?tab=rapprochements');
     const verify=page.getByRole('button',{name:/À vérifier.*Correspondance/});

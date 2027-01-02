@@ -137,6 +137,50 @@ assert.ok(agentFocused.contracts.every(c=>c.owner_id===encoder));
 
 // Entries without MEGA identifiers are linked only on unique name, phone, energy, centre and agent.
 const energyProduct=(await db.query("select id from be_products where kind='energy' and supplier='MEGA' limit 1")).rows[0].id;
+{
+ const first='Emile',last='Controle';
+ const form={first_name:first,last_name:last,phone:'0470123456',email:'exemple@example.test',comment:''};
+ const products=['Elec','Gaz'].map(energy=>({energy,product_id:energyProduct,submission_id:crypto.randomUUID()}));
+ // A pre-existing contract with the same name must not validate the new sale,
+ // even when a later daily report refreshes that contract.
+ const old=parseRows([header,['99880','541449020000073188','signedagent','Contrat effectif',last,first,'10/01/26 11:35','Domiciliation complète','Elec']],'report','2026-10-25','2026-10-01');
+ await asUser(admin);
+ await imp(old,'2026-10-25','report','previous-file');
+ await asUser(encoder);
+ const ids=(await db.query('select atlas_be_submit($1::jsonb,$2::jsonb,null) x',[JSON.stringify(form),JSON.stringify(products)])).rows[0].x;
+ const verify=async(actor,expected)=>{
+  await asUser(actor);
+  const items=(await db.query("select be_production_read_scoped(false,null) as data")).rows[0].data.contracts.filter(s=>ids.includes(s.entry_id));
+  assert.equal(items.length,2);
+  assert.deepEqual(ids.map(id=>items.find(c=>c.entry_id===id).status_class),expected);
+  return items;
+ };
+ const before=await verify(encoder,['Signé','Signé']);
+ const awaitingView=(await db.query("select be_production_read_scoped(false,null) as data")).rows[0].data;
+ assert.equal(awaitingView.last_report,'2026-10-26','A local submission is not a supplier report');
+ assert.ok(before.every(row=>row.key.startsWith('SAISIE:')));
+ assert.equal(before.find(r=>r.energy==='Elec').reconciliation,'À vérifier');
+ assert.equal(before.find(r=>r.energy==='Gaz').reconciliation,'En attente MEGA');
+ await asUser(admin);
+ await imp(old.map(r=>({...r,report_date:'2026-10-27'})),'2026-10-27','report','refreshed-old-file');
+ await verify(encoder,['Signé','Signé']);
+ console.log('PASS Deux produits en attente, aucun effectif');
+ const date='2026-10-28';
+ const reportedNow=parseRows([header,['99881','541449020000073142','signedagent','Contrat effectif',last,first,'10/24/26 11:35','Domiciliation complète','Elec'],['99881','541449020000073159','signedagent','Annulé',last,first,'10/24/26 11:35','Domiciliation partielle','Gaz']],'report',date,'2026-10-01');
+ await assert.rejects(()=>imp(reportedNow,date,'report','unauthorized-agent'));
+ await asUser(centreUser);await assert.rejects(()=>imp(reportedNow,date,'report','unauthorized-centre'));
+ console.log('PASS Refus de l’import pour un agent et un centre sans droit supplémentaire');
+ await asUser(admin);
+ await imp(reportedNow,date,'report','ok-2-products');
+ for(const actor of [encoder,centreUser,admin]){
+   const after=await verify(actor,['Effectif','Annulé']);
+   assert.ok(after.every(row=>!row.key.startsWith('SAISIE:')&&row.mega_id==='99881'));
+ }
+ console.log('PASS Reporting MEGA vers 1 vente effective et 1 annulée, sans doublon, profils agent, centre et admin');
+ await asUser(outsider);assert.equal((await db.query('select be_production_read_scoped(false,null) as data')).rows[0].data.contracts.filter(s=>ids.includes(s.entry_id)).length,0);
+ console.log('PASS Autre agent sans visibilité');
+ await asUser(encoder);
+}
 const withoutId={...sale,mega_id:'',ean:'',contract_reference:'',product_id:energyProduct,first_name:'Benoit',last_name:'Unique',phone:'0470123456',submission_id:'10000000-0000-4000-8000-000000000021',comment:''};
 const anonymousId=(await db.query('select be_encode_sale($1::jsonb) id',[JSON.stringify(withoutId)])).rows[0].id;
 await asUser(admin);
