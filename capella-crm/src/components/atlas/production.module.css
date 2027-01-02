@@ -74,3 +74,17 @@
  .root .alert a{margin-left:0}.root .tabs{gap:13px}.root .tabs a{font-size:12px}.root .box>.row{padding:14px}
  .root .scroll{max-height:none}.root th,.root td{padding:10px}.root td:first-child{min-width:130px}
 }
+
+.root .breakdown{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.root .breakdown button{display:inline-flex;align-items:center;gap:9px;color:#425675;font-size:12px;font-weight:650;padding:6px 10px;border:1px solid var(--edge);background:#fff;border-radius:10px}
+.root .breakdown button b{font-size:12px;color:#203556;font-weight:800;font-variant-numeric:tabular-nums}
+.root .breakdown button:hover,.root .breakdown button[aria-pressed=true]{border-color:#9bbaff;color:var(--accent);background:#f5f9ff}
+.root .comparison th,.root .comparison td{padding:12px 10px;text-align:right}
+.root .comparison tr>:first-child{width:auto;text-align:left;padding-left:17px}
+.root .comparison tr>:last-child{width:7px;padding:0}
+.root .comparison button svg{display:inline;vertical-align:middle;color:var(--muted)}
+.root .comparison tfoot tr{background:#f5f8ff;cursor:default}
+.root .comparison tfoot td{font-weight:800;color:#203556}
+.root .comparison progress{width:42px}
+.root .badge[data-value="Annulé"],.root .badge[data-value="Rejeté"]{color:#913450;background:#ffedf3}
+@media(max-width:640px){.root .comparison tr>:first-child{padding-left:12px;min-width:132px}.root .breakdown{gap:5px}.root .breakdown button{font-size:11px;padding:5px 8px}}

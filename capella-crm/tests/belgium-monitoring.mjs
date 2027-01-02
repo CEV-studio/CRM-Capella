@@ -19,7 +19,7 @@ assert.equal(saleLines([{...sample,key:'x'}],null)[0].agentState,'hidden');
 assert.ok(lines.every(row=>!('email' in row||'gross_cents' in row||'phone' in row)));
 const totals=productionTotals(lines);
 assert.equal(totals.total,5);assert.equal(totals.clients,4);assert.equal(totals.unknown,1);
-assert.equal(totals.waiting,1);assert.equal(totals.encoded,4);
+assert.equal(totals.waiting,3);assert.equal(totals.encoded,4);
 assert.equal(scopedLines(lines,'production','2026-12','','').length,5);
 assert.equal(scopedLines(lines,'encodages','2026-11','','')[0].key,'A');
 assert.equal(scopedLines(lines,'encodages','2026-12','','').length,3);
@@ -31,3 +31,25 @@ assert.deepEqual(splitLines(lines,false).map(g=>g.total),[4,1]);
 const bulk=Array.from({length:5000},(_,i)=>({...lines[i%5],key:String(i)}));
 assert.equal(splitLines(scopedLines(bulk,'production','','',''),false)[0].total,4000);
 console.log('PASS B2C: provenance, dates Bruxelles, statistiques, isolation des références et 5 000 produits.');
+
+const cycle=saleLines([
+ {...sample,key:'SAISIE:8',encoded_at:'2026-10-12T10:00Z',entry_id:'8',reconciliation:'En attente MEGA'},
+ ...['Effectif','Annulé','Rejeté','Résilié','En attente','En cours','Incomplet','Salle d’attente'].map((status_class,i)=>({
+  ...sample,key:'MEGA:'+i,entry_id:String(i),encoded_at:'2026-10-12T10:00Z',status_class
+ })),
+ {...sample,key:'MEGA:900',status_class:'Effectif'},
+ {...sample,key:'SAISIE:10',energy:'Telecom',encoded_at:'2026-10-12T10:00Z',entry_id:'10'}
+],roster);
+const entered=scopedLines(cycle,'encodages','2026-10','','');
+assert.equal(entered.length,10);
+const stats=productionTotals(entered);
+assert.equal(stats.mega,9);
+assert.deepEqual(stats.outcomes,{confirmed:1,cancelled:1,rejected:1,terminated:1,open:5,outside:1});
+assert.equal(Object.values(stats.outcomes).reduce((a,b)=>a+b),stats.total);
+assert.equal(productionTotals(cycle).outcomes.confirmed,2);
+assert.equal(productionTotals(cycle).active,2);
+const groups=splitLines(entered,true,[{centre:'Sud',label:'Même nom',agent:'Demo',agentState:'active'}]);
+assert.deepEqual(groups.map(s=>s.total),[10,0]);
+assert.deepEqual(groups[0].outcomes,stats.outcomes);
+assert.equal(groups[1].outcomes.confirmed,0);
+console.log('PASS B2C: décisions du reporting, origines séparées, agents à zéro et totaux réconciliés.');

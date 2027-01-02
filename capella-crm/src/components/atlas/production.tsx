@@ -4,22 +4,32 @@ import {useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {ArrowUpRight,ChevronRight,ChevronLeft,Plus,Search,SlidersHorizontal,AlertCircle} from 'lucide-react';
 import {dateFR,norm} from './ui';
-import {agentKey,productionTotals,scopedLines,splitLines,sources,statuses,statusLabel,type SalesLine,type Branch,type Mode} from '@/lib/belgium/monitoring';
+import {agentKey,decision,decisions,productionTotals,type Person,type GroupMember,scopedLines,splitLines,sources,statuses,statusLabel,type SalesLine,type Branch,type Mode} from '@/lib/belgium/monitoring';
 import style from './production.module.css';
 
-type Props={rows:SalesLine[];lastReport:string|null;mode:Mode;today:string;branches:Branch[]|null;admin:boolean;canEncode:boolean;personal:boolean};
+type Props={rows:SalesLine[];members:Person[];canImport:boolean;lastReport:string|null;mode:Mode;today:string;branches:Branch[]|null;admin:boolean;canEncode:boolean;personal:boolean};
 const names={production:'Production',encodages:'Encodages',rapprochements:'Rapprochements'};
 const pageSize=20;
 const rate=(n:number,total:number)=>total?(100*n/total).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %':'—';
 const monthLabel=(m:string)=>new Date(m+'-01T12:00Z').toLocaleDateString('fr-FR',{month:'long',year:'numeric',timeZone:'Europe/Brussels'});
 const byName=(a:string,b:string)=>a.localeCompare(b,'fr');
 type Metric=[string,string,number,string];
-function flag(line:SalesLine){
+function flag(line:GroupMember){
  if(line.agentState==='absent')return 'Référence inconnue';
  if(line.agentState==='inactive')return 'Agent inactif';
  return '';
 }
-export function Production({rows,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
+function Numbers({stats,history,other}:{stats:ReturnType<typeof productionTotals>;history:boolean;other:boolean}){
+ const {total,outcomes:o,active,mega,n}=stats;
+ const numerator=history?o.confirmed:active,base=history?mega:total;
+ return <>
+  <td><b>{total}</b></td>
+  {history?<><td>{o.open}</td><td>{o.confirmed}</td><td>{o.cancelled}</td><td>{o.rejected}</td><td>{o.terminated}</td>{other&&<td>{o.outside}</td>}</>:
+   <><td>{stats.encoded}</td><td>{active}</td><td>{stats.toSign}</td><td>{stats.incomplete}</td><td>{n('Annulé')}</td><td>{n('Rejeté')}</td><td>{n('Résilié')}</td></>}
+  <td>{base>0&&<progress aria-label={history?'Part confirmée':'Part effective'} max={base} value={numerator}/>}{rate(numerator,base)}</td><td/>
+ </>;
+}
+export function Production({rows,members,canImport,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
  const params=useSearchParams();
  const [query,setQuery]=useState('');
  const history=mode==='encodages',match=mode==='rapprochements';
@@ -32,10 +42,28 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
  const sourceRows=useMemo(()=>scopedLines(rows,mode,'','',''),[rows,mode]);
  const months=useMemo(()=>[...new Set([today.slice(0,7),...sourceRows.map(r=>r[clock].slice(0,7)).filter(Boolean)])].sort().reverse(),[today,sourceRows,clock]);
  const sites=useMemo(()=>[...new Set([...rows.map(r=>r.centre),...branches?.filter(b=>!b.archived).map(b=>b.name)||[]])].sort(byName),[rows,branches]);
- const agents=useMemo(()=>[...new Map(rows.filter(r=>!site||r.centre===site).map(r=>[agentKey(r.centre,r.agent),r])).entries()].sort((a,b)=>byName(a[1].label,b[1].label)),[rows,site]);
+ const agents=useMemo(()=>{
+  const map=new Map<string,GroupMember>();
+  for(const r of rows)if(!site||r.centre===site)map.set(agentKey(r.centre,r.agent),r);
+  for(const a of members)if(!site||a.centre===site)map.set(agentKey(a.centre,a.agent),{...a,agentState:'active'});
+  return [...map.entries()].sort((a,b)=>byName(a[1].label,b[1].label));
+ },[rows,site,members]);
  const scope=useMemo(()=>scopedLines(rows,mode,period,site,agent),[rows,mode,period,site,agent]);
  const summary=useMemo(()=>productionTotals(scope),[scope]);
- const groups=useMemo(()=>splitLines(scope,byAgent),[scope,byAgent]);
+ const groups=useMemo(()=>{
+  if(personal||agent||match)return [];
+  const visible:GroupMember[]=byAgent?agents.map(([,p])=>p).filter(p=>p.agentState==='active'||p.agentState==='hidden'):
+   sites.filter(name=>!branches?.some(b=>b.name===name&&b.archived)).map(centre=>({centre,label:centre,agent:'',agentState:'hidden'}));
+  return splitLines(scope,byAgent,visible);
+ },[scope,byAgent,agents,sites,branches,personal,agent,match]);
+ const outcomes=summary.outcomes;
+ const chips:[string,string,number][]=history?[
+  ['pending','Sans retour',summary.n('pending')],['verify','À vérifier',summary.n('verify')],
+  ['processing','En cours chez MEGA',outcomes.open-summary.n('pending')-summary.n('verify')],
+  ['rejected','Rejetées',outcomes.rejected],['terminated','Résiliées',outcomes.terminated],
+  ['matched','Rapprochées',summary.n('matched')],['outside','Hors MEGA',outcomes.outside]
+ ]:[['Salle d’attente','Salle d’attente',summary.waiting],['Annulé','Annulées',summary.n('Annulé')],
+  ['Rejeté','Rejetées',summary.n('Rejeté')],['Résilié','Résiliées',summary.n('Résilié')]];
  const issues=branches?.filter(b=>!b.archived&&!b.logins&&(!site||site===b.name))||[];
  const sum=summary.n;
  const metrics:Metric[]=match?[
@@ -44,10 +72,10 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
   ['report','MEGA sans saisie',sum('report'),'Import seul, historique inclus'],
   ['matched','Rapprochées',sum('matched'),'Présentes des deux côtés']
  ]:history?[
-  ['','Produits encodés',scope.length,summary.clients+' fiches client'],
-  ['matched','Rapprochés',sum('matched'),'Retrouvés chez MEGA'],
-  ['local','Sans retour certain',sum('pending')+sum('verify'),'En attente ou à vérifier'],
-  ['outside','Hors MEGA',sum('outside'),'Autres produits']
+  ['','Lignes encodées',scope.length,summary.mega+' lignes énergie MEGA'],
+  ['confirmed','Confirmées',outcomes.confirmed,summary.mega?rate(outcomes.confirmed,summary.mega)+' des encodages MEGA':'Aucun contrat effectif'],
+  ['open','En attente',outcomes.open,'Sans décision définitive'],
+  ['cancelled','Annulées',outcomes.cancelled,'D’après le reporting MEGA']
  ]:[
   ['','Inscriptions',scope.length,summary.clients+' fiches client'],
   ['Effectif','Effectives',summary.active,rate(summary.active,scope.length)+' des inscriptions'],
@@ -57,14 +85,16 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
  const list=useMemo(()=>{
   const words=norm(query).split(/\s+/).filter(Boolean);
   return scope.filter(r=>(!bucket||bucket===r.status||bucket===r.source||
+   history&&(bucket===decision(r)||bucket==='processing'&&r.source==='matched'&&decision(r)==='open')||
    bucket==='local'&&(r.source==='pending'||r.source==='verify')||
    bucket==='absent'&&r.agentState==='absent'||bucket==='inactive'&&r.agentState==='inactive')&&
    (!status||r.status===status)&&(!words.length||words.every(w=>norm([r.client,r.ref,r.agent,r.label,r.centre,r.product,r.id].join(' ')).includes(w))));
- },[scope,bucket,status,query]);
+ },[scope,bucket,status,query,history]);
  const pages=Math.max(1,Math.ceil(list.length/pageSize));
  const current=Math.min(pages,Math.max(1,Math.floor(Number(params.get('p'))||1)));
  function update(changes:Record<string,string>,jump=false){
-  const next=new URLSearchParams(params.toString());
+  // A second click can arrive before useSearchParams renders the first one.
+  const next=new URLSearchParams(window.location.search);
   next.set('tab',mode);next.delete('p');
   for(const [k,v] of Object.entries(changes))if(v)next.set(k,v);else next.delete(k);
   window.history.replaceState(null,'','?'+next.toString());
@@ -86,15 +116,18 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
  const sourceFilters=Object.entries(sources).filter(([id])=>!match||id!=='outside').filter(([id])=>!history||id!=='report');
  const sourceLabel=sourceFilters.find(([id])=>id===bucket)?.[1];
  const extra=branches?[['absent','Référence inconnue'],['inactive','Agent inactif']]:[];
- const activeBucket=sourceLabel||extra.find(([id])=>id===bucket)?.[1]||(bucket==='local'?'Sans retour certain':statusLabel(bucket));
+ const outcomeFilters=history?[...Object.entries(decisions).filter(([k])=>k!=='outside'),['processing','En cours chez MEGA']]:[];
+ const decisionTitle=outcomeFilters.find(([id])=>id===bucket)?.[1];
+ const activeBucket=decisionTitle||sourceLabel||extra.find(([id])=>id===bucket)?.[1]||(bucket==='local'?'Sans retour certain':statusLabel(bucket));
  return <main className={'wrap '+style.root}>
   <div className={style.row} data-heading="b2c">
    <div><div className={style.eyebrow}>Belgique · B2C</div>
     <h1>{mode==='production'?personal?'Mes ventes':'Production Belgique':match?'Rapprochements MEGA':'Historique des encodages'}</h1>
-    <p>{lastReport?'Dernier reporting MEGA du '+dateFR(lastReport):'Aucun reporting MEGA disponible'}</p>
+    <p>{lastReport?(personal?'Dernier retour MEGA sur vos ventes le ':'Dernier reporting MEGA du ')+dateFR(lastReport):personal?'Aucun retour MEGA sur vos ventes':'Aucun reporting MEGA disponible'}</p>
    </div>
    <div className={style.tools}>
-    {!personal&&<Link className="secondary" prefetch={false} href="/belgique?tab=dashboard">Analyse détaillée <ArrowUpRight size={16}/></Link>}
+    {canImport&&(history||match)&&<Link className="secondary" prefetch={false} href="/comptabilite/belgique?tab=imports">Importer le reporting <ArrowUpRight size={16}/></Link>}
+    {!personal&&!history&&!match&&<Link className="secondary" prefetch={false} href="/belgique?tab=dashboard">Analyse détaillée <ArrowUpRight size={16}/></Link>}
     {canEncode&&<Link className="primary" prefetch={false} href="/belgique/encoder"><Plus size={16}/>Encoder une vente</Link>}
    </div>
   </div>
@@ -121,27 +154,34 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
     aria-pressed={bucket===key&&!status&&!query} className={style.metric} data-tone={i}>
     <span>{title}<ArrowUpRight size={16}/></span><strong>{n}</strong><small>{hint}</small>
   </button>)}</div>
+  {!match&&<div className={style.breakdown} aria-label="Détail des statuts">
+   {chips.filter(([key,,n])=>key!=='outside'||n>0).map(([key,title,n])=>
+    <button key={key} type="button" onClick={()=>choose(key)} aria-pressed={bucket===key&&!status&&!query}>{title} <b>{n}</b></button>)}
+  </div>}
   {admin&&!branches&&<p role="status">Registre des agents indisponible. Le contrôle des références et des accès est suspendu.</p>}
   {admin&&branches&&(issues.length>0||summary.unknown>0)&&<div className={style.alert}>
    <AlertCircle size={17}/>{summary.unknown>0&&<button onClick={()=>choose('absent')}>{summary.unknown} ligne{summary.unknown>1?'s':''} avec référence agent inconnue <ChevronRight size={14}/></button>}
    {issues.length>0&&<Link prefetch={false} href="/admin/centres">Sans accès de saisie actif · {issues.map(b=>b.name).join(', ')} <ArrowUpRight size={15}/></Link>}
   </div>}
-  {mode==='production'&&!personal&&!agent&&<section className={style.box}>
-   <div className={style.row}><h2>{byAgent?'Production par agent':'Production par centre'}</h2>
+  {!match&&!personal&&!agent&&<section className={style.box} data-testid="b2c-groups">
+   <div className={style.row}><h2>{history?'Encodages':'Production'} par {byAgent?'agent':'centre'}</h2>
     <button className={style.link} onClick={()=>update({centre:'',group:byAgent?'':'agents'})}>{byAgent?'Voir les centres':'Voir tous les agents'} <ChevronRight size={15}/></button></div>
-   <div className={style.scroll}><table><thead><tr><th>{group}</th><th>Produits</th><th>Avec saisie</th><th>Effectifs</th><th>À signer</th><th>Incomplets</th><th>Résiliés</th><th>Part effective</th><th/></tr></thead>
+   <div className={style.scroll}><table className={style.comparison}><thead><tr><th>{group}</th>
+    {history?<><th>Encodées</th><th>En attente</th><th>Confirmées</th><th>Annulées</th><th>Rejetées</th><th>Résiliées</th>{!!outcomes.outside&&<th>Hors MEGA</th>}<th>Part confirmée</th></>:
+     <><th>Produits</th><th>Avec saisie</th><th>Effectifs</th><th>À signer</th><th>Incomplets</th><th>Annulés</th><th>Rejetés</th><th>Résiliés</th><th>Part effective</th></>}<th/></tr></thead>
     <tbody>{groups.map(g=>{
      const title=byAgent?g.first.label:g.key;
      const branch=!byAgent&&branches?.find(b=>b.name===g.key);
      const pick=()=>{setQuery('');update({centre:g.first.centre,personne:byAgent?g.key:'',filtre:'',statut:''},byAgent)};
      return <tr key={g.key} onClick={pick}>
-      <td><button>{title}<small>{byAgent?[site?'':g.first.centre,g.first.agent===title?'':g.first.agent,flag(g.first)].filter(Boolean).join(' · '):branch?branch.archived?'Centre archivé':branch.agents+(branch.agents!==1?' agents · ':' agent · ')+branch.logins+' accès de saisie':''}</small></button></td>
-      <td><b>{g.total}</b></td><td>{g.encoded}</td><td>{g.active}</td><td>{g.toSign}</td><td>{g.incomplete}</td><td>{g.n('Résilié')}</td>
-      <td><progress max={g.total} value={g.active}/>{rate(g.active,g.total)}</td><td><ChevronRight size={16}/></td>
+      <td><button>{title} <ChevronRight size={13}/><small>{byAgent?[site?'':g.first.centre,g.first.agent===title?'':g.first.agent,flag(g.first)].filter(Boolean).join(' · '):branch?branch.archived?'Centre archivé':branch.agents+(branch.agents!==1?' agents · ':' agent · ')+branch.logins+' accès de saisie':''}</small></button></td>
+      <Numbers stats={g} history={history} other={!!outcomes.outside}/>
      </tr>
-    })}</tbody></table></div>
-    {!groups.length&&<p className={style.empty}>Aucune inscription sur cette période.</p>}
+    })}</tbody>
+    <tfoot><tr><td>{site?'Total du centre':'Total général'}</td><Numbers stats={summary} history={history} other={!!outcomes.outside}/></tr></tfoot>
+   </table></div>
   </section>}
+  {history&&<p className={style.note}>Une vente est confirmée quand MEGA la déclare effective. La part confirmée est calculée sur les encodages énergie MEGA de la période. Les lignes en attente incluent celles à vérifier et les retours sans décision définitive.</p>}
   <section id="b2c-list" className={style.box}>
    <div className={style.row}>
     <h2>{activeBucket|| (history?'Produits encodés':match?'Toutes les lignes MEGA':'Toutes les ventes')} <span>{list.length}</span></h2>
@@ -149,7 +189,7 @@ export function Production({rows,mode,lastReport,today,branches,admin,canEncode,
      <label className={style.search}><Search size={16}/><input aria-label="Recherche" placeholder="Client, agent…" type="search" value={query} onChange={e=>{setQuery(e.target.value);if(params.has('p'))update({p:''})}}/></label>
      <select aria-label="Origine et rapprochement" value={statuses.includes(bucket)?'':bucket} onChange={e=>update({filtre:e.target.value,statut:statuses.includes(bucket)?bucket:status})}>
       <option value="">Toutes les origines</option>
-      {[...sourceFilters,...extra,...(history?[['local','Sans retour certain']]:[])].map(([key,title])=><option key={key} value={key}>{title}</option>)}
+      {[...sourceFilters,...outcomeFilters,...extra,...(history?[['local','Sans retour certain']]:[])].map(([key,title])=><option key={key} value={key}>{title}</option>)}
      </select>
      <select aria-label="Statut" value={status||(statuses.includes(bucket)?bucket:'')} onChange={e=>update({statut:e.target.value,filtre:statuses.includes(bucket)?'':bucket})}>
       <option value="">Tous les statuts</option>{statuses.map(s=><option key={s} value={s}>{statusLabel(s)} ({sum(s)})</option>)}

@@ -25,7 +25,8 @@ async function directory(){
   refs.has(agentKey(a.centre,a.agent_ref))&&accounts.get(a.user_id)?.includes('belgique_encodage')));
  const sites=new Map(centres.data.map(c=>[c.name,!!c.archived_at]));
  for(const a of active)if(!sites.has(a.centre))sites.set(a.centre,false);
- return {roster,branches:[...sites].map(([name,archived])=>({name,archived,
+ const members=active.filter(a=>!sites.get(a.centre)).map(a=>({centre:a.centre,agent:a.agent_ref,label:a.display_name}));
+ return {roster,members,branches:[...sites].map(([name,archived])=>({name,archived,
   agents:active.filter(a=>a.centre===name).length,logins:enabled.filter(a=>a.centre===name).length}))};
 }
 
@@ -36,6 +37,7 @@ export async function Monitoring({data,mode,today}:{data:Data;mode:Mode;today:st
  const register=admin?await directory():null;
  const lines=saleLines(contracts,register?.roster??null);
  return <Production key={mode} rows={lines} today={today} mode={mode} lastReport={last_report}
+  members={register?.members??[]} canImport={hasAnyPermission(profile,['administration','comptabilite'])}
   admin={admin} branches={register?.branches??null}
   canEncode={hasAnyPermission(profile,['belgique_encodage','belgique_centre'])}
   personal={!hasAnyPermission(profile,['administration','belgique_lecture','belgique_centre'])}/>;
