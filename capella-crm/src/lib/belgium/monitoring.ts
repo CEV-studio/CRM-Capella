@@ -91,3 +91,21 @@ export function splitLines(lines:SalesLine[],byAgent:boolean,members:GroupMember
  return [...groups].map(([key,{first,rows}])=>({key,first,...productionTotals(rows)}))
   .sort((a,b)=>b.total-a.total||a.key.localeCompare(b.key,'fr'));
 }
+
+export type ListFilter={bucket:string;status:string;query:string};
+const normalizeSearch=(x:string)=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+
+// Use the same predicates for a page on screen and the entire export.
+export function filterSales(scope:SalesLine[],mode:Mode,{bucket,status,query}:ListFilter){
+ const words=normalizeSearch(query).split(/\s+/).filter(Boolean);
+ return scope.filter(r=>{
+  if(status&&status!==r.status)return false;
+  const accepted=!bucket||bucket===r.status||bucket===r.source||
+   mode==='encodages'&&(bucket===decision(r)||bucket==='processing'&&r.source==='matched'&&decision(r)==='open')||
+   bucket==='local'&&(r.source==='pending'||r.source==='verify')||
+   bucket==='absent'&&r.agentState==='absent'||bucket==='inactive'&&r.agentState==='inactive';
+  if(!accepted||!words.length)return accepted;
+  const text=normalizeSearch([r.client,r.ref,r.agent,r.label,r.centre,r.product,r.id].join(' '));
+  return words.every(w=>text.includes(w));
+ });
+}

@@ -34,6 +34,14 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
    const page=await ctx.newPage();page.setDefaultTimeout(7500);
    const failures=[];page.on('pageerror',e=>failures.push(e.message));
    const shot=async label=>{if(process.env.ATLAS_B2C_SHOTS)await page.screenshot({path:process.env.ATLAS_B2C_SHOTS+'/'+label+'.png'})};
+   const opener=page.getByRole('button',{name:'Exporter',exact:true});
+   const dlg=page.getByRole('dialog',{name:'Exporter les données'});
+   const download=async name=>{
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout:14000}),dlg.getByRole('button',{name:'Télécharger '+name}).click()]);
+    assert.equal(await file.failure(),null);await dlg.waitFor({state:'hidden'});
+    assert.ok(file.suggestedFilename().endsWith(name==='Excel'?'.xlsx':'.csv'));
+    return require('node:fs').readFileSync(await file.path());
+   };
    try{
     await page.goto(base+'/belgique/encoder');
     await page.locator('input[name=first_name]').waitFor();await page.waitForTimeout(300);
@@ -54,10 +62,14 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
     assert.deepEqual(call.p_items.map(x=>x.energy),['Elec','Gaz']);assert.notEqual(call.p_items[0].submission_id,call.p_items[1].submission_id);
     await page.goto(base+'/belgique');
     const list=page.locator('#b2c-list');await list.waitFor();await page.waitForTimeout(300);
+    assert.equal(await opener.count(),admin?1:0);
     if(admin){
      await shot('production');
      assert.match(await page.locator('main').last().innerText(),/Sans accès de saisie actif · Sud/);
      await list.getByRole('button',{name:'Page suivante'}).click();await list.getByText('Page 2 sur 2').waitFor();
+     await opener.click();await dlg.waitFor();await shot('export');
+     const book=new (require('exceljs').Workbook)();await book.xlsx.load(await download('Excel'));
+     assert.equal(book.getWorksheet('Ventes').rowCount,contracts.length+1);
      await page.getByRole('button',{name:/^Nord/}).first().click();
      await page.getByRole('button',{name:/Camille Test/}).first().click();
      assert.equal(await page.getByLabel('Centre',{exact:true}).inputValue(),'Nord');
@@ -73,9 +85,14 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
     const confirmed=page.getByRole('button',{name:/^Confirmées 1/});
     await confirmed.waitFor();await page.waitForTimeout(280);
     assert.equal(await page.locator('a[href="/comptabilite/belgique?tab=imports"]').count(),admin?1:0);
+    assert.equal(await opener.count(),admin?1:0);
     if(admin){
      await shot('encodages');
      await page.setViewportSize({width:390,height:844});await shot('encodages-mobile');
+     await opener.click();await dlg.getByRole('button',{name:/^CSV/}).click();await shot('export-mobile');
+     assert.ok(await dlg.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+     assert.ok((await dlg.getByRole('combobox').boundingBox()).height<=48);
+     await dlg.getByRole('button',{name:'Annuler'}).click();
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
      await page.setViewportSize({width:1440,height:940});
     }
@@ -95,6 +112,13 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
     await list.getByText('Cas en cours',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),2);
     await page.getByRole('button',{name:/^Annulées 1/}).click();
     await list.getByText('Cas annulé',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
+    if(admin){
+     await opener.click();await dlg.getByRole('button',{name:/^CSV/}).click();
+     await dlg.getByRole('checkbox').uncheck();
+     const csv=(await download('CSV')).toString('utf8');
+     assert.equal(csv.trim().split('\r\n').length,2);
+     assert.match(csv,/Cas annulé/);assert.doesNotMatch(csv,/E-mail|Téléphone|Cas lié/);
+    }
     await page.getByRole('button',{name:/^Résiliées 1/}).click();
     await list.getByText('Cas résilié',{exact:false}).waitFor();assert.equal(await list.locator('tbody tr').count(),1);
     await page.getByRole('button',{name:'Réinitialiser'}).click();
@@ -116,8 +140,20 @@ module.exports=async function testBelgium({base,cookie,profile,tables,rpcs,id,se
     if(admin){
      await page.goto(base+'/belgique?tab=agents');
      await page.getByText('Références à attribuer').first().waitFor();
+     await opener.click();await dlg.getByRole('button',{name:/^CSV/}).click();
+     assert.equal(await dlg.getByRole('combobox').inputValue(),'agents');
+     assert.equal(await dlg.getByRole('checkbox').count(),0);
+     assert.match((await download('CSV')).toString('utf8'),/Score qualité/);
      await page.locator('a[href*="personne="]').filter({hasText:'Camille Test'}).first().click();
      await list.waitFor();assert.doesNotMatch(await list.innerText(),/Test Inconnu/);
+    }
+    await page.goto(base+'/belgique?tab=clients&centre='+(admin?'Sud':'Nord'));
+    await page.locator('input[name=q]').waitFor();await page.waitForTimeout(300);
+    assert.equal(await opener.count(),admin?1:0);
+    if(admin){
+     await opener.click();await dlg.getByRole('button',{name:/^CSV/}).click();
+     const clients=(await download('CSV')).toString('utf8');
+     assert.match(clients,/Test Inconnu/);assert.doesNotMatch(clients,/Robert Exemple/);
     }
     assert.deepEqual(failures,[]);console.log('PASS B2C Chrome',role);
    }catch(e){console.error(role,page.url(),(await page.locator('body').innerText()).slice(0,480),failures);throw e}

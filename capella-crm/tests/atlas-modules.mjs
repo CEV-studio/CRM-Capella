@@ -121,6 +121,7 @@ const expected={
 };
 function permits(key,path){
  if(key==='administration')return path!=='/api/harvey';
+ if(path==='/api/belgique/clients/export')return false;
  if(common.includes(path))return true;
  if(key==='belgique_lecture'&&path==='/belgique/encoder')return false;
  if(key==='crm'&&path.startsWith('/prospection/terrain'))return false;

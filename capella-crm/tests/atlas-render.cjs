@@ -126,6 +126,8 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  };
  try{
  for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
+ await require('./belgium-exports.cjs')({base,cookie,profile,tables,rpcs,id,second});
+ if(process.env.ATLAS_EXPORTS_ONLY==='1')return;
  if(process.env.ATLAS_B2C==='1'){
   await require('./belgium-atlas.cjs')({base,cookie,profile,tables,rpcs,id,second,submitted});return;
  }
