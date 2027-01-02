@@ -41,7 +41,6 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [kind, setKind] = useState<"rdv" | "rappel">("rappel");
   const [title, setTitle] = useState("");
   const [startLocal, setStartLocal] = useState(() => {
@@ -57,10 +56,15 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  const [localEvents, setLocalEvents] = useState(events);
+  const [edits, setEdits] = useState<{source:CalendarEvent[]; items:CalendarEvent[]} | null>(null);
+  const localEvents = edits?.source === events ? edits.items : events;
+  function setLocalEvents(update:(items:CalendarEvent[])=>CalendarEvent[]) {
+    setEdits(current => ({
+      source: events,
+      items: update(current?.source === events ? current.items : events),
+    }));
+  }
 
-  useEffect(() => setMounted(true), []);
-  useEffect(() => setLocalEvents(events), [events]);
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
@@ -152,6 +156,6 @@ export function CalendarPanel({ prospectId, prospectEmail, prospectLabel, connec
 
   return <>
     {connected ? <button type="button" onClick={() => { setOpen(true); setStatus(null); }} className="crm-action crm-action-secondary"><AlarmClock size={15} aria-hidden />Rappels & RDV{sortedEvents.length ? <span className="rounded-full bg-star-100 px-1.5 text-[11px] text-star-800">{sortedEvents.length}</span> : null}</button> : <a href={`/api/calendar/connect?returnTo=${encodeURIComponent(`/prospection/${prospectId}`)}`} className="crm-action crm-action-secondary"><CalendarDays size={15} aria-hidden />Connecter l’agenda</a>}
-    {mounted && modal ? createPortal(modal, document.body) : null}
+    {modal ? createPortal(modal, document.body) : null}
   </>;
 }

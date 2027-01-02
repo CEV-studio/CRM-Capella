@@ -53,8 +53,55 @@ let d=await deadlines();console.log('First deadline page ready');
 assert.equal(d.total,1259); assert.equal(d.rows.length,50); assert.equal(d.totalPages,26);
 assert.deepEqual(d.counts,{toutes:1259,retard:1,alerte:1257,zeroDouze:1254,douzeDixHuit:3,plusTard:1});
 assert.equal((await deadlines('toutes','',9999)).page,26);assert.equal((await deadlines('toutes','',9999)).rows.length,9);
-const keys=new Set();for(let page=1;page<=26;page++){for(const row of (await deadlines('toutes','',page)).rows) {assert.ok(!keys.has(row.key),'page overlap');keys.add(row.key);}}
+const all=[],keys=new Set();
+for(let page=1;page<=26;page++){
+  for(const row of (await deadlines('toutes','',page)).rows) {
+    assert.ok(!keys.has(row.key),'page overlap');
+    keys.add(row.key);
+    all.push(row);
+  }
+}
 assert.equal(keys.size,1259);
+function alertDate(date){
+  const d=new Date(date+'T12:00Z'),day=d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth()-7,0);
+  d.setUTCDate(Math.min(day,d.getUTCDate()));
+  return d.toISOString().slice(0,10);
+}
+async function verifyTabs(rows,counts,query=''){
+  for(const view of ['actives','avenir','veille']){
+    const expected=rows.filter(r=>view==='veille'?r.prospect.stage==='DDF trop éloignée':
+      view==='avenir'?alertDate(r.date)>d.today:alertDate(r.date)<=d.today);
+    const pages=Math.max(1,Math.ceil(expected.length/50));
+    for(let n=1;n<=pages;n++){
+      const actual=await deadlines(view,query,n===pages?9999:n);
+      assert.equal(actual.scope,view);
+      assert.equal(actual.total,expected.length);
+      assert.equal(actual.totalPages,pages);
+      assert.equal(actual.page,n);
+      assert.deepEqual(actual.counts,counts);
+      assert.deepEqual(actual.rows,expected.slice((n-1)*50,n*50));
+    }
+  }
+}
+await verifyTabs(all,d.counts);
+await db.exec('reset role;begin');
+await db.exec(`insert into public.prospect_stages(label,category,color,sort_order)
+  values('DDF trop éloignée','clos','#FFD9D9',108) on conflict(label) do nothing`);
+await db.query(`insert into public.prospects(raison_sociale,assigned_to,stage,date_fin_contrat)
+  select 'Test limite '||ordinal,$1,'DDF trop éloignée',day
+  from unnest(array[date '2028-02-29',date '2027-10-31',(${today}+interval '8 months')::date,
+    (${today}+interval '8 months')::date+1]) with ordinality as boundary(day,ordinal)`,[a]);
+await asUser(a);
+const boundaries=await deadlines('toutes','Test limite');
+assert.equal(boundaries.total,4);
+await verifyTabs(boundaries.rows,boundaries.counts,'Test limite');
+assert.equal((await deadlines('veille')).total,4);
+await asUser(b);
+assert.equal((await deadlines('veille')).total,0);
+await db.exec('reset role;rollback');
+await asUser(admin);
+console.log('PASS deadline tabs, ordering, month ends, leap year and ownership');
 for(const [period,total] of [['retard',1],['0_12',1254],['12_18',3],['18_plus',1]]) assert.equal((await deadlines(period)).total,total);
 assert.equal((await deadlines('toutes','PDL 99999999999991')).total,1);
 assert.equal((await deadlines('toutes','Meter company')).total,2,'meters replace the general date');
@@ -65,10 +112,54 @@ let stats=await summary();assert.equal(stats.stages.reduce((n,s)=>n+s.total,0),1
 assert.equal((await db.query('select sum(total)::int as n from public.crm_reservoir_counts()')).rows[0].n,1250);
 console.log('PASS pagination > 1000, complete aggregates, boundaries, multiple meters, archived and deleted rows');
 await asUser(a); await assert.rejects(powers,/Accès réservoir refusé/); d=await deadlines();assert.equal(d.total,8);assert.equal((await deadlines('toutes','Other owner')).total,0);
+await verifyTabs(d.rows,d.counts);
 stats=await summary();assert.equal(stats.stages.reduce((n,s)=>n+s.total,0),8);assert.ok(stats.owners.every(o=>o.assigned_to===a));
 await assert.rejects(()=>db.query('select * from public.crm_reservoir_counts()'));
 await asUser(b);assert.equal((await deadlines()).total,1);
 for(const id of [partner,disabled]) {await asUser(id);await assert.rejects(powers);await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());await assert.rejects(()=>db.query('select * from public.crm_reservoir_counts()'));}
 await db.exec('reset role;set role anon');await assert.rejects(powers);await assert.rejects(()=>deadlines());await assert.rejects(()=>summary());
 console.log('PASS commercial isolation, partner and disabled-account denial, anonymous denial');
+// The same timestamp can cover an entire import. Resolve ties by UUID, in
+// both directions, without ever including deleted or out-of-scope records.
+const neighbours=async()=>{
+ const {rows}=await db.query('select id,created_at::text stamp from public.prospects where deleted_at is null order by created_at,id');
+ for(const pos of [0,Math.floor(rows.length/2),rows.length-1]){
+  for(const [op,order,step] of [['>','asc',1],['<','desc',-1]]){
+   const hit=await db.query(`select id from public.prospects where deleted_at is null and created_at ${op}= $1
+    and (created_at ${op} $1 or (created_at=$1 and id ${op} $2))
+    order by created_at ${order},id ${order} limit 1`,[rows[pos].stamp,rows[pos].id]);
+   assert.equal(hit.rows[0]?.id,rows[pos+step]?.id);
+  }
+ }
+ return rows.length;
+};
+await asUser(a);assert.equal(await neighbours(),8);
+await asUser(admin);assert.equal(await neighbours(),1259);
+console.log('PASS navigation, equal dates, boundaries, RLS');
+if(process.env.ATLAS_SQL_BENCH==='1'){
+ await db.exec(`reset role;
+  insert into public.prospects(raison_sociale,created_at)
+  select 'Test '||n,now()-n*interval '1 minute' from generate_series(1,8741) n;
+  analyze public.prospects;`);
+ // This database exists in memory for the duration of this test only.
+ const run=async(optimized)=>{
+  await asUser(admin);
+  const plan=await db.query(`explain (analyze,format json) select ${optimized?'id':'id,raison_sociale,nom,prenom'}
+   from public.prospects where deleted_at is null
+   ${optimized?"and created_at >= '2020-01-01'":''}
+   and (created_at > '2020-01-01' or (created_at = '2020-01-01' and id > '00000000-0000-4000-8000-000000000001'))
+   order by created_at,id limit 1`);
+  const report=plan.rows[0]['QUERY PLAN'][0];
+  if(optimized)assert.match(JSON.stringify(report.Plan),/idx_prospects_live_navigation/);
+  return report['Execution Time'];
+ };
+ await db.exec('reset role;begin;drop index public.idx_prospects_live_navigation');
+ for(const optimized of [false,true]){
+  if(optimized)await db.exec('rollback');
+  await run(optimized);
+  const times=[];
+  for(let i=0;i<5;i++)times.push(await run(optimized));
+  console.log('Navigation 10000 rows',optimized?'after':'before','median ms',times.sort((a,b)=>a-b)[2]);
+ }
+}
 await db.close();

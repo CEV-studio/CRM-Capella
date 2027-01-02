@@ -20,6 +20,8 @@ const nav={useRouter:()=>({}),usePathname:()=>pathname,useSearchParams:()=>param
 const components=compile('src/components/atlas/ui.tsx',{'next/navigation':nav,'./illustrations.json':require('../src/components/atlas/illustrations.json')});
 const mocks={'@/lib/domain/supplier-quote':compile('src/lib/domain/supplier-quote.ts'),'./quotation-board.module.css':{},'next/navigation':nav,'@/lib/permissions':permissions,'@/lib/apps':apps,'./ui':components,'./atlas/ui':components};
 mocks['./quote-navigation']=compile('src/components/atlas/quote-navigation.ts',mocks);
+mocks['./sales-list']=compile('src/components/atlas/sales-list.tsx',mocks);
+mocks['./production-navigation']=compile('src/components/atlas/production-navigation.ts',mocks);
 mocks['./personal-tasks']=compile('src/components/atlas/personal-tasks.tsx');
 mocks['@/components/notification-bell']=compile('src/components/notification-bell.tsx');
 const {AtlasFrame}=compile('src/components/atlas/frame.tsx',mocks);
@@ -122,6 +124,7 @@ const expected={
 function permits(key,path){
  if(key==='administration')return path!=='/api/harvey';
  if(path==='/api/belgique/clients/export')return false;
+ if(path==='/api/prospects/note-rapide')return key==='crm';
  if(common.includes(path))return true;
  if(key==='belgique_lecture'&&path==='/belgique/encoder')return false;
  if(key==='crm'&&path.startsWith('/prospection/terrain'))return false;

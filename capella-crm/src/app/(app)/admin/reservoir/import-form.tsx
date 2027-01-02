@@ -9,7 +9,7 @@ import {
 } from "./actions";
 import type { ActionResult } from "@/lib/action-result";
 import { Button, Card, CardHeader, Field } from "@/components/ui";
-import { COLONNES_IMPORT, ENTETES_IMPORT } from "@/lib/domain/import-template";
+import { COLONNES_IMPORT } from "@/lib/domain/import-template";
 import { cn } from "@/lib/utils";
 
 type Option = { value: string; label: string };

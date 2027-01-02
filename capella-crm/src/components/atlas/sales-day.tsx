@@ -1,11 +1,16 @@
 'use client';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {Phone,ArrowRight,UserRound,CalendarDays,ArrowUpRight,AlarmClock,Clock3,ChevronRight} from 'lucide-react';
-import {Art,Jump,Empty,stamp} from './ui';
+import {Art,Jump,Empty,SearchBox,norm,stamp} from './ui';
+import {SalesList} from './sales-list';
 type Task={key:string;id:string;name:string;person:string;next:string;reason:string;phone:string;late:boolean;meeting:boolean;time:string};
 export function SalesDay({today,name,tasks}:{today:string;name:string;tasks:Task[]}){
- const [tab,setTab]=useState(0);
- const d=tasks[0],rows=tasks.slice(1).filter(t=>!tab||(tab===1?!t.meeting:t.meeting));
+ const [tab,setTab]=useState(0),[q,setQ]=useState('');
+ const index=useMemo(()=>tasks.map(t=>norm([t.name,t.person,t.phone,t.next].join(' '))),[tasks]);
+ const term=norm(q),d=tasks[0];
+ // The priority card is normally separate. A search or a specific tab includes it.
+ const rows=tasks.filter((t,i)=>(term?index[i].includes(term):i>0||tab!==0)
+   &&(!tab||(tab===1?!t.meeting:t.meeting)));
  const link=(x:Task)=>'/prospection/'+x.id;
  const pct=tasks.length?Math.round(tasks.filter(t=>!t.late).length/tasks.length*100):100;
  return <main className="wrap"><div className="title row between"><div><h1>Bonjour, {name}<span className="accent">.</span></h1><p>{stamp(today)}</p></div></div>
@@ -18,9 +23,10 @@ export function SalesDay({today,name,tasks}:{today:string;name:string;tasks:Task
  <b>{tasks.length?pct:'—'}<span>%</span></b><small>{tasks.length} actions</small></div>
  <div className="row between summary"><span>Aujourd’hui</span><strong>{tasks.filter(t=>t.late).length} en retard</strong></div></article>
  <section className="panel queue"><div className="row between"><h3>File d’actions <small>{rows.length}</small></h3><div className="row tabs">{['Tout','Relances','RDV'].map((l,i)=><button key={l} className={tab===i?'chosen':''} onClick={()=>setTab(i)}>{l}</button>)}</div></div>
- {rows.map(t=><div className="lead row" key={t.key}><Jump to={link(t)} css="identity"><Art name="mark" id={t.id}/><span>{t.name}<sub>{t.person}</sub></span></Jump><Jump to={link(t)} css="task blue"><AlarmClock size={16}/>{t.reason}</Jump><span className={'due row '+(t.late?'late':'')}><Clock3 size={15}/>{t.time}</span><Jump to={link(t)} css="square" label="Fiche"><ChevronRight size={18}/></Jump></div>)}
- {!rows.length&&<Empty>Aucune autre action dans cette catégorie.</Empty>}</section>
+ <SearchBox value={q} set={setQ} hint="Entreprise, contact, téléphone, action…"/>
+ <SalesList items={rows} key={tab+'-'+term}>{t=><div className="lead row" key={t.key}><Jump to={link(t)} css="identity"><Art name="mark" id={t.id}/><span>{t.name}<sub>{t.person}</sub></span></Jump><Jump to={link(t)} css="task blue"><AlarmClock size={16}/>{t.reason}</Jump><span className={'due row '+(t.late?'late':'')}><Clock3 size={15}/>{t.time}</span><Jump to={link(t)} css="square" label="Fiche"><ChevronRight size={18}/></Jump></div>}</SalesList>
+ {!rows.length&&<Empty>{term?'Aucune action trouvée.':'Aucune autre action dans cette catégorie.'}</Empty>}</section>
  <div className="stack"><section className="panel schedule"><div className="row between"><h3>Mon agenda</h3><Jump to="/agenda" label="Ouvrir" css="square"><ArrowUpRight size={16}/></Jump></div>
  {tasks.filter(t=>t.meeting).slice(0,4).map(t=><Jump key={t.key} to={link(t)} css="event blue"><time>{t.time}</time><span>{t.name}<sub>{t.reason}</sub></span></Jump>)}<Jump to="/agenda" css="textLink">Tout l’agenda <ArrowRight size={15}/></Jump></section>
- <Jump to="/journee?vue=detail" css="panel assistant"><CalendarDays size={23}/><span>Suivi détaillé<sub>Relances, comparatifs et échéances</sub></span><ArrowUpRight size={18}/></Jump></div></div></main>
+ <Jump to="/journee?vue=detail" css="panel assistant"><CalendarDays size={23}/><span>Suivi détaillé<sub>Relances et comparatifs</sub></span><ArrowUpRight size={18}/></Jump></div></div></main>
 }

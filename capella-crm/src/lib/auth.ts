@@ -3,6 +3,7 @@ import "server-only";
 
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/domain/database.types";
 
@@ -15,23 +16,21 @@ import type { Profile } from "@/lib/domain/database.types";
  * profil ne se font qu'UNE fois, puis sont réutilisées.
  */
 export const requireProfile = cache(async function requireProfile(): Promise<Profile> {
-  const supabase = await createClient();
-
-  // Même vérification cryptographique que dans le proxy, sans appel Auth
-  // distant systématique. La lecture du profil actif ci-dessous reste le
-  // contrôle applicatif qui refuse immédiatement un compte désactivé.
-  const { data: token } = await supabase.auth.getClaims();
+  const [supabase, requestHeaders] = await Promise.all([createClient(), headers()]);
+  const readProfile = (id: string) => supabase.from("profiles").select("*").eq("id", id).single();
+  // L'indication du proxy sert uniquement à anticiper la lecture sous RLS.
+  // Seul le sujet de la session vérifiée détermine le profil utilisé.
+  const hint = requestHeaders.get("x-atlas-profile-hint");
+  const [{ data: token }, early] = await Promise.all([
+    supabase.auth.getClaims(),
+    hint && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(hint) ? readProfile(hint) : null,
+  ]);
   const userId = typeof token?.claims?.sub === "string" ? token.claims.sub : null;
 
   if (!userId) redirect("/connexion");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", userId)
-    .single();
-
-  if (!profile || !profile.is_active) {
+  const { data: profile } = early && hint === userId ? early : await readProfile(userId);
+  if (!profile || profile.id !== userId || !profile.is_active) {
     await supabase.auth.signOut();
     redirect("/connexion?motif=compte-desactive");
   }

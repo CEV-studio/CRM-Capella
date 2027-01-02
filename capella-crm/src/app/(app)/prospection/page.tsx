@@ -1,5 +1,5 @@
 import {Suspense} from 'react';
-import {FollowUp} from '@/components/atlas/follow-up';
+import {FollowUp,followUpSummary} from '@/components/atlas/follow-up';
 import {Prospection} from '@/components/atlas/prospection';
 import {paris} from '@/components/atlas/sales-data';
 import { hasPermission } from '@/lib/permissions';
@@ -27,16 +27,22 @@ type CleTri=keyof typeof TRIS;
 type Recherche={status?:string;q?:string;groupe?:string;lot?:string;etape?:string;categorie?:string;commercial?:string;source?:string;historique?:string;tri?:string;page?:string;vue?:string};
 
 export default async function ProspectionPage({searchParams}:{searchParams:Promise<Recherche>}){
-  const profil=await requireProfile(); const estAdmin=hasPermission(profil,'administration'); const filtres=await searchParams; const supabase=await createClient(); const db=supabase;
-  if(filtres.vue==='suivi')return <FollowUp status={filtres.status} page={filtres.page}/>;
+  const [filtres,supabase]=await Promise.all([searchParams,createClient()]);
   if(Object.keys(filtres).every(k=>['q','groupe','lot'].includes(k))){
    const scope=Math.max(0,Math.min(6,Number(filtres.groupe)||0))|0;
    const page=Math.min(100000,Math.max(1,Number(filtres.lot)||1))|0;
    const query=String(filtres.q||'').slice(0,160);
-   const {data,error}=await supabase.rpc('atlas_roster',{p_group:scope,p_page:page,p_search:query});
+   // Both RPCs scope their own reads to the active session. Keep the profile
+   // check on the critical path, but do not serialize three independent reads.
+   const summary=followUpSummary();
+   const [,{data,error}]=await Promise.all([
+    requireProfile(),supabase.rpc('atlas_roster',{p_group:scope,p_page:page,p_search:query})
+   ]);
    if(error||!data)throw Error('Chargement des prospects impossible.');
-   return <><Suspense fallback={null}><FollowUp summary/></Suspense><Prospection leads={data.items} scope={scope} page={data.page} counts={data.counts} due={data.due} today={paris()} query={query}/></>;
+   return <><Suspense fallback={null}><FollowUp summary={summary}/></Suspense><Prospection leads={data.items} scope={scope} page={data.page} counts={data.counts} due={data.due} today={paris()} query={query}/></>;
   }
+  const profil=await requireProfile(); const estAdmin=hasPermission(profil,'administration'); const db=supabase;
+  if(filtres.vue==='suivi')return <FollowUp status={filtres.status} page={filtres.page}/>;
   const cleTri:CleTri=(filtres.tri??"action") in TRIS?(filtres.tri as CleTri)??"action":"action"; const tri=TRIS[cleTri]; const page=Math.max(1,Number(filtres.page??1)||1);
   let requete=db.from("prospects").select("id, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, siren, stage, next_action, next_action_date, notes, last_action_at, assigned_to, source_id, date_fin_contrat, legacy_sheet",{count:"exact"}).is("deleted_at",null).is("became_client_at",null);
   if(!voitTout(profil) && !peutGerer(profil)) requete=requete.eq("assigned_to",profil.id);

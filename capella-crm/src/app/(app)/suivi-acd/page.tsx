@@ -32,7 +32,7 @@ async function FullView() {
   const profile = await requireProfile();
   const supabase = await createClient();
   // La RLS limite ces lignes aux demandes créées par l’utilisateur ou à ses dossiers attribués.
-  const { data, error } = await (supabase as any)
+  const { data, error } = await supabase
     .from("acd_requests")
     .select("id, prospect_id, raison_sociale, status, submitted_at, processed_at")
     .order("submitted_at", { ascending: false });
@@ -43,9 +43,9 @@ async function FullView() {
   // dès qu'aucune affaire n'existe déjà pour le prospect (le RPC reste idempotent).
   const termineeIds = rows.filter((r) => r.status === "terminee").map((r) => r.prospect_id);
   const { data: affairesLiees } = termineeIds.length
-    ? await (supabase as any).from("affaires").select("prospect_id").in("prospect_id", termineeIds).is("deleted_at", null)
+    ? await supabase.from("affaires").select("prospect_id").in("prospect_id", termineeIds).is("deleted_at", null)
     : { data: [] };
-  const prospectsAvecAffaire = new Set<string>((affairesLiees ?? []).map((a: { prospect_id: string }) => a.prospect_id));
+  const prospectsAvecAffaire = new Set((affairesLiees ?? []).map(a => a.prospect_id));
 
   return <main className="mx-auto w-full max-w-6xl px-6 py-8">
     <header className="mb-6">

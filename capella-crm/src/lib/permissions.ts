@@ -57,6 +57,7 @@ export function canAccessPath(profile:PermissionProfile,path:string,method='GET'
  if(path==='/api/adv/cotations')return method==='GET'&&hasAnyPermission(profile,['adv','administration']);
  if(path==='/api/belgique/clients/export')return (method==='GET'||method==='POST')&&hasPermission(profile,'administration');
  if(path==='/api/taches')return (method==='GET'||method==='POST')&&hasAnyPermission(profile,['crm','terrain','administration']);
+ if(path==='/api/prospects/note-rapide')return method==='POST'&&hasAnyPermission(profile,['crm','administration']);
  if(path==='/api/harvey')return method==='POST' && canUseHarvey(profile);
  if(path==='/api/harvey/veille'||path==='/api/atlas/delivery')return false; // Signature machine uniquement, y compris pour un administrateur.
  if(hasPermission(profile,'administration'))return true;

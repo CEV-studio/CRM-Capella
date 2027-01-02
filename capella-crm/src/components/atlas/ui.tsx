@@ -29,7 +29,7 @@ export function Empty({children}:{children:ReactNode}){return <div className="em
 export function Modal({title,close,children,wide=false}:{title:string;close:()=>void;children:ReactNode;wide?:boolean}){
  const ref=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[]);
- return <dialog ref={ref} className={wide?'wide':''} onCancel={close} onClick={e=>{if(e.target===ref.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}}}>
+ return <dialog ref={ref} className={wide?'wide':''} onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current){const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}}}>
  <div className="row between" style={{marginBottom:20}}><h2>{title}</h2><button className="square" onClick={close} aria-label="Fermer"><X size={18}/></button></div>{children}</dialog>;
 }
 export function Entry({to,name,meta,badge,status}:{to:string;name:string;meta:string;badge?:string;status?:string}){

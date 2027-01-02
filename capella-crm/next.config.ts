@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   async headers(){
     return [
+     // Only public, versioned stylesheets. Never cache CRM pages or API responses here.
+     ...['original','adjust'].map(name=>({
+       source:'/atlas/'+name+'.css',
+       has:[{type:'query' as const,key:'v'}],
+       headers:[{key:'Cache-Control',value:'public, max-age=86400'}],
+     })),
      {source:'/atlas-sw.js',headers:[{key:'Cache-Control',value:'no-cache, no-store, must-revalidate'},{key:'X-Content-Type-Options',value:'nosniff'}]},
      {source:'/:path*',headers:[{key:'Referrer-Policy',value:'strict-origin-when-cross-origin'},{key:'X-Content-Type-Options',value:'nosniff'}]}
     ];

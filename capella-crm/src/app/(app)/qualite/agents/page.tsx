@@ -20,25 +20,38 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  if(!hasAnyPermission(profile,['administration','qualite']))redirect('/?motif=acces-refuse');
  const {q='',centre=''}=await searchParams;
  const db=await createClient();
- const {contracts}=await loadBelgiumProduction();
- const index=qualityIndex(contracts);
- const rows:(QualityScoreRow&{sale_key:string|null})[]=[];
- const rosterRequest=db.from('be_sales_agents').select('id,centre,agent_ref,display_name,is_active').order('centre').order('display_name');
- for(let offset=0;;offset+=1000){
-  const {data,error}=await db.from('quality_reviews')
-   .select('id,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent')
-   .order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
-  if(error)throw new Error(`Scores des agents : ${error.message}`);
-  rows.push(...(data||[]));
-  if(!data||data.length<1000)break;
+ async function loadReviews(){
+  const rows:(QualityScoreRow&{sale_key:string|null})[]=[];
+  for(let offset=0;;offset+=1000){
+   const {data,error}=await db.from('quality_reviews')
+    .select('id,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent')
+    .order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
+   if(error)throw new Error(`Scores des agents : ${error.message}`);
+   rows.push(...(data||[]));
+   if(!data||data.length<1000)break;
+  }
+  return rows;
  }
- const {data:agents,error:rosterError}=await rosterRequest;
+ const rosterRequest=db.from('be_sales_agents').select('id,centre,agent_ref,display_name,is_active').order('centre').order('display_name');
+ const [rows,{contracts},{data:agents,error:rosterError}]=await Promise.all([
+  loadReviews(),loadBelgiumProduction(),rosterRequest
+ ]);
+ const index=qualityIndex(contracts);
+
+
  if(rosterError)throw new Error(`Répertoire des agents : ${rosterError.message}`);
+ const agentsByAlias=new Map<string,NonNullable<typeof agents>[number]>();
+ for(const person of agents??[]){
+  for(const alias of [person.agent_ref,person.display_name]){
+   const key=identity(person.centre,alias);
+   if(!agentsByAlias.has(key))agentsByAlias.set(key,person);
+  }
+ }
  const canonical=rows.map(r=>{
   const sale=index.resolve(r);
   const agent=sale?qualitySaleAgent(sale.agent):r.agent_name;
   const site=sale?.centre||r.agent_centre||'';
-  const person=agents?.find(a=>norm(a.centre)===norm(site)&&[a.agent_ref,a.display_name].some(n=>norm(n)===norm(agent)));
+  const person=agentsByAlias.get(identity(site,agent));
   return {...r,sale_reference:sale?.key||r.sale_reference,agent_name:person?.agent_ref||agent,agent_centre:person?.centre||site};
  });
  const global=aggregateQualityScores(canonical);
@@ -57,10 +70,23 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  ];
  const cardKeys=new Set(baseCards.flatMap(a=>[identity(a.centre,a.ref),identity(a.centre,a.agent)]));
  for(const sale of contracts){const ref=qualitySaleAgent(sale.agent),key=identity(sale.centre,ref);if(cardKeys.has(key))continue;const score=scored.get(key);baseCards.push({key,agent:ref,ref,centre:sale.centre,active:true,sales:score?.sales||0,score:score?.score??null});cardKeys.add(key);}
+ // Count each sale once per distinct alias, including identical references and display names.
+ const totals=new Map<string,number>();
+ const eligibleByAgent=new Map<string,typeof population>();
+ for(const c of contracts){
+  const key=identity(c.centre,qualitySaleAgent(c.agent));
+  totals.set(key,(totals.get(key)??0)+1);
+ }
+ for(const c of population){
+  const key=identity(c.centre,qualitySaleAgent(c.agent));
+  if(!eligibleByAgent.has(key))eligibleByAgent.set(key,[]);
+  eligibleByAgent.get(key)!.push(c);
+ }
  const cards=baseCards.map(a=>{
-   const matches=(c:typeof contracts[number])=>norm(c.centre)===norm(a.centre)&&[a.ref,a.agent].some(alias=>norm(qualitySaleAgent(c.agent))===norm(alias));
-   const coverage=rate(population.filter(matches));
-   return {...a,total:contracts.filter(matches).length,pending:coverage.total-coverage.checked,coverage};
+   const keys=[...new Set([identity(a.centre,a.ref),identity(a.centre,a.agent)])];
+   const coverage=rate(keys.flatMap(key=>eligibleByAgent.get(key)??[]));
+   const total=keys.reduce((sum,key)=>sum+(totals.get(key)??0),0);
+   return {...a,total,pending:coverage.total-coverage.checked,coverage};
   })
   .sort((a,b)=>a.centre.localeCompare(b.centre,'fr')||a.agent.localeCompare(b.agent,'fr'));
  const query=q.trim().toLocaleLowerCase('fr-FR');
@@ -75,7 +101,7 @@ export default async function AgentQualityScores({searchParams}:{searchParams:Pr
  const coverage=rate(eligible);
  return <main className="wrap">
   <Heading title="Suivi des agents" sub={visible.length+' agents · '+(centre||'Tous les centres')}><Jump to="/qualite" css="primary">Ventes à contrôler</Jump></Heading>
-  <Stats items={[[ 'Score global',percent(global.averageSaleScore),<ChartColumn size={20}/>],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,<Users size={20}/>],[coverage.label,coverage.formatted,<ClipboardCheck size={20}/>],['À contrôler',pending.length,<Headset size={20}/>,'/qualite']]}/>
+  <Stats items={[[ 'Score global',percent(global.averageSaleScore),<ChartColumn key="ChartColumn" size={20}/>],[centre?'Score du centre':'Ventes contrôlées',centre?percent(selected.averageSaleScore):selected.saleCount,<Users key="Users" size={20}/>],[coverage.label,coverage.formatted,<ClipboardCheck key="ClipboardCheck" size={20}/>],['À contrôler',pending.length,<Headset key="Headset" size={20}/>,'/qualite']]}/>
   <Panel title="Score moyen par centre" action={<Jump to="/qualite/agents" css="secondary">Tous les centres</Jump>}>
     {centres.map(site=>{
      const scores=aggregateQualityScores(canonical.filter(r=>norm(r.agent_centre)===norm(site)));

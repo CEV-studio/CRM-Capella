@@ -26,15 +26,20 @@ function parisBoundary(day:string,end=false){
 
 export default async function QualityPage({searchParams}:{searchParams:Promise<{vue?:string;status?:string;from?:string;to?:string;activity?:string;agent?:string;centre?:string;sale?:string;controller?:string;page?:string}>}){
  const profile=await requireProfile();if(!hasAnyPermission(profile,['administration','qualite']))redirect('/?motif=acces-refuse');
- const params=await searchParams;const db=await createClient();const rows:QualityListReview[]=[];
- for(let offset=0;;offset+=1000){let query=db.from('quality_reviews').select('id,controller_id,controller_name,reviewed_at,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent,status').order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
-  if(statuses.includes(params.status as QualityStatus))query=query.eq('status',params.status as QualityStatus);
-  if(params.from&&parisBoundary(params.from))query=query.gte('reviewed_at',parisBoundary(params.from)!);if(params.to&&parisBoundary(params.to,true))query=query.lte('reviewed_at',parisBoundary(params.to,true)!);
-  if(params.activity)query=query.ilike('activity_name',`%${params.activity}%`);if(params.agent)query=query.ilike('agent_name',`%${params.agent}%`);if(params.centre)query=query.eq('agent_centre',params.centre);if(params.sale)query=query.ilike('sale_reference',`%${params.sale}%`);
-  if(hasPermission(profile,'administration')&&params.controller)query=query.eq('controller_id',params.controller);
-  const {data,error}=await query;if(error)throw new Error(`Contrôles qualité : ${error.message}`);rows.push(...(data||[]) as QualityListReview[]);if(!data||data.length<1000)break;
+ const params=await searchParams;const db=await createClient();
+
+ async function loadReviews(){
+  const rows:QualityListReview[]=[];
+  for(let offset=0;;offset+=1000){let query=db.from('quality_reviews').select('id,controller_id,controller_name,reviewed_at,activity_name,agent_name,agent_centre,sale_key,sale_reference,score_percent,status').order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
+   if(statuses.includes(params.status as QualityStatus))query=query.eq('status',params.status as QualityStatus);
+   if(params.from&&parisBoundary(params.from))query=query.gte('reviewed_at',parisBoundary(params.from)!);if(params.to&&parisBoundary(params.to,true))query=query.lte('reviewed_at',parisBoundary(params.to,true)!);
+   if(params.activity)query=query.ilike('activity_name',`%${params.activity}%`);if(params.agent)query=query.ilike('agent_name',`%${params.agent}%`);if(params.centre)query=query.eq('agent_centre',params.centre);if(params.sale)query=query.ilike('sale_reference',`%${params.sale}%`);
+   if(hasPermission(profile,'administration')&&params.controller)query=query.eq('controller_id',params.controller);
+   const {data,error}=await query;if(error)throw new Error(`Contrôles qualité : ${error.message}`);rows.push(...(data||[]) as QualityListReview[]);if(!data||data.length<1000)break;
+  }
+  return rows;
  }
- const {contracts}=await loadBelgiumProduction();
+ const [rows,{contracts}]=await Promise.all([loadReviews(),loadBelgiumProduction()]);
  const index=qualityIndex(contracts);
  for(const row of rows){
   const sale=index.resolve(row);

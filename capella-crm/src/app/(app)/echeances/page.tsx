@@ -15,9 +15,9 @@ function companyName(prospect: ProspectRow) {
   return prospect.raison_sociale || [prospect.prenom, prospect.nom].filter(Boolean).join(" ") || "Dossier sans nom";
 }
 
+const dateLabel=new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "long", year: "numeric" });
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "long", year: "numeric" })
-    .format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
+  return dateLabel.format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
 }
 
 function reminder(value:string){
@@ -44,7 +44,9 @@ export default async function EcheancesPage({ searchParams }: { searchParams: Se
   const q = (params.q ?? "").trim().slice(0, 120);
   const requestedPage = Number(params.page ?? 1);
   const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, 2147483647)) : 1;
-  const { data, error } = await supabase.rpc("crm_deadlines_page", { p_period: period, p_query: q, p_page: params.vue==='detail'?page:1 });
+  const detail=params.vue==='detail',view=detail?'detail':params.vue==='avenir'?'avenir':params.vue==='veille'?'veille':'actives';
+  const scope=detail||period!=='toutes'?period:view;
+  const { data, error } = await supabase.rpc("crm_deadlines_page", { p_period: scope, p_query: q, p_page:page });
   if (error || !data) throw new Error(`Impossible de charger les échéances : ${error?.message ?? "réponse vide"}`);
   const {counts,today}=data;
   const filters: Array<{ value: Period; label: string; count: number }> = [
@@ -56,19 +58,25 @@ export default async function EcheancesPage({ searchParams }: { searchParams: Se
   ];
 
 
-  const detail=params.vue==='detail',view=detail?'detail':params.vue==='avenir'?'avenir':params.vue==='veille'?'veille':'actives';
-  const all=[...data.rows];
-  // Le filtre à huit mois doit être appliqué avant la pagination de l’écran.
-  if(!detail)for(let n=2;n<=data.totalPages;n+=4){
-    const pages=await Promise.all(Array.from({length:Math.min(data.totalPages-n+1,4)},(_,i)=>supabase.rpc('crm_deadlines_page',{p_period:period,p_query:q,p_page:n+i})));
-    for(const result of pages){
-      if(result.error||!result.data)throw new Error('Impossible de charger toutes les échéances.');
-      all.push(...result.data.rows);
+  let {rows:visible,total,totalPages,page:currentPage}=data;
+  // An older RPC treats a new scope as "toutes". Preserve complete results
+  // during rollout and for old bookmarks that combine a period with a tab.
+  if(!detail&&data.scope!==view){
+    const matches:DeadlinePage['rows']=[];
+    for(let n=1;n<=data.totalPages;n+=4){
+      const pages=await Promise.all(Array.from({length:Math.min(data.totalPages-n+1,4)},(_,i)=>
+        n+i===data.page?{data,error:null}:supabase.rpc('crm_deadlines_page',{p_period:period,p_query:q,p_page:n+i})));
+      for(const result of pages){
+        if(result.error||!result.data)throw new Error('Impossible de charger toutes les échéances.');
+        matches.push(...result.data.rows.filter(item=>view==='veille'?item.prospect.stage==='DDF trop éloignée':
+          view==='avenir'?reminder(item.date)>today:reminder(item.date)<=today));
+      }
     }
+    total=matches.length;
+    totalPages=Math.max(1,Math.ceil(total/50));
+    currentPage=Math.min(page,totalPages);
+    visible=matches.slice((currentPage-1)*50,currentPage*50);
   }
-  const matches=detail?all:all.filter(item=>view==='veille'?item.prospect.stage==='DDF trop éloignée':view==='avenir'?reminder(item.date)>today:reminder(item.date)<=today);
-  const total=detail?data.total:matches.length,totalPages=detail?data.totalPages:Math.ceil(total/50);
-  const currentPage=detail?data.page:Math.min(page,totalPages||1),visible=detail?matches:matches.slice((currentPage-1)*50,currentPage*50);
   return <main className="wrap">
     <div className="title row between"><div><h1>Échéances</h1><p>Alerte huit mois avant chaque fin de contrat. La date de rappel convenue reste indépendante.</p></div>
       <form className="psearch"><Search size={16}/><input name="q" type="search" defaultValue={q} aria-label="Rechercher" placeholder="Rechercher…"/><input type="hidden" name="vue" value={view}/>{detail&&<input type="hidden" name="periode" value={period}/>}</form></div>

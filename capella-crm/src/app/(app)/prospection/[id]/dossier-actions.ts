@@ -39,7 +39,7 @@ export async function ajouterContact(form: FormData) {
   const prenom = txt(form.get("prenom"));
   if (!nom || !prenom) throw new Error("Nom et prénom sont obligatoires.");
   const isPrimary = form.get("is_primary") === "on";
-  const db = supabase as any;
+  const db = supabase;
   if (isPrimary) await db.from("prospect_contacts").update({ is_primary: false }).eq("prospect_id", prospectId);
   const { error } = await db.from("prospect_contacts").insert({
     prospect_id: prospectId, nom, prenom,
@@ -55,7 +55,7 @@ export async function ajouterContact(form: FormData) {
 export async function supprimerContact(form: FormData) {
   const { prospectId, supabase } = await ctx(form);
   const id = txt(form.get("id"));
-  const { error } = await (supabase as any).from("prospect_contacts").delete().eq("id", id).eq("prospect_id", prospectId);
+  const { error } = await supabase.from("prospect_contacts").delete().eq("id", id).eq("prospect_id", prospectId);
   if (error) throw new Error(error.message);
   revalidatePath(`/prospection/${prospectId}`);
 }
@@ -64,9 +64,9 @@ export async function ajouterCompteur(form: FormData) {
   const { prospectId, supabase } = await ctx(form);
   const type = txt(form.get("type_energie"));
   const numero = txt(form.get("numero"));
-  if (!numero || !["electricite", "gaz"].includes(type)) throw new Error("Compteur invalide.");
+  if (!numero || (type !== "electricite" && type !== "gaz")) throw new Error("Compteur invalide.");
   const segment = type === "electricite" ? txt(form.get("segment")) : "";
-  const { error } = await (supabase as any).from("prospect_compteurs").insert({
+  const { error } = await supabase.from("prospect_compteurs").insert({
     prospect_id: prospectId,
     type_energie: type,
     numero,
@@ -84,7 +84,7 @@ export async function ajouterCompteur(form: FormData) {
 export async function supprimerCompteur(form: FormData) {
   const { prospectId, supabase } = await ctx(form);
   const id = txt(form.get("id"));
-  const { error } = await (supabase as any).from("prospect_compteurs").delete().eq("id", id).eq("prospect_id", prospectId);
+  const { error } = await supabase.from("prospect_compteurs").delete().eq("id", id).eq("prospect_id", prospectId);
   if (error) throw new Error(error.message);
   revalidatePath(`/prospection/${prospectId}`);
 }
@@ -96,12 +96,12 @@ export async function ajouterFactureCompteur(form: FormData) {
   if (!(file instanceof File) || !file.size) throw new Error("Facture manquante.");
   if (file.type !== "application/pdf") throw new Error("La facture doit être au format PDF.");
   if (file.size > 10 * 1024 * 1024) throw new Error("10 Mo maximum par facture.");
-  const { data: compteur } = await (supabase as any).from("prospect_compteurs").select("id").eq("id", compteurId).eq("prospect_id", prospectId).maybeSingle();
+  const { data: compteur } = await supabase.from("prospect_compteurs").select("id").eq("id", compteurId).eq("prospect_id", prospectId).maybeSingle();
   if (!compteur) throw new Error("Compteur inaccessible.");
   const path = cheminPiece("prospect", prospectId, file.name);
   const { error: uploadError } = await supabase.storage.from(BUCKET_PIECES).upload(path, file, { contentType: file.type, upsert: false });
   if (uploadError) throw new Error(uploadError.message);
-  const { error } = await (supabase as any).from("pieces_jointes").insert({
+  const { error } = await supabase.from("pieces_jointes").insert({
     type: "Facture", prospect_id: prospectId, affaire_id: null, compteur_id: compteurId,
     bucket_path: path, file_name: file.name, mime: file.type, taille: file.size, uploaded_by: profile.id,
   });

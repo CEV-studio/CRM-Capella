@@ -18,17 +18,23 @@ export default async function AgentSales({searchParams}:{searchParams:Promise<{r
  const params=await searchParams;
  const ref=(params.ref||'').trim(),name=(params.name||'').trim(),centre=(params.centre||'').trim();
  if(!ref||ref.length>120||centre.length>120||name.length>120)redirect('/qualite/agents');
- const {contracts}=await loadBelgiumProduction();
+ const db=await createClient();
+ async function loadReviews(){
+  const allReviews:Review[]=[];
+  for(let offset=0;;offset+=1000){
+   const {data,error}=await db.from('quality_reviews').select('id,sale_key,sale_reference,agent_name,agent_centre,score_percent,reviewed_at,controller_name,identification').order('reviewed_at',{ascending:false}).order('id').range(offset,offset+999);
+   if(error)throw new Error('Lecture des contrôles impossible.');
+   allReviews.push(...(data||[]) as Review[]);
+   if(!data||data.length<1000)break;
+  }
+  return allReviews;
+ }
+ const [allReviews,{contracts}]=await Promise.all([loadReviews(),loadBelgiumProduction()]);
  const matches=(value:string|undefined)=>!!value&&[ref,name].some(candidate=>candidate&&norm(value)===norm(candidate));
  const sales=contracts.filter(c=>(!centre||norm(c.centre)===norm(centre))&&matches(qualitySaleAgent(c.agent)))
   .sort((a,b)=>(b.registered_date||'').localeCompare(a.registered_date||'')||a.client.localeCompare(b.client,'fr')||a.key.localeCompare(b.key));
- const db=await createClient();const allReviews:Review[]=[];
- for(let offset=0;;offset+=1000){
-  const {data,error}=await db.from('quality_reviews').select('id,sale_key,sale_reference,agent_name,agent_centre,score_percent,reviewed_at,controller_name,identification').order('reviewed_at',{ascending:false}).range(offset,offset+999);
-  if(error)throw new Error('Lecture des contrôles impossible.');
-  allReviews.push(...(data||[]) as Review[]);
-  if(!data||data.length<1000)break;
- }
+
+
  const index=qualityIndex(contracts);
  for(const r of allReviews){
   const sale=index.resolve(r);

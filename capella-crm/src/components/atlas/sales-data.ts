@@ -3,7 +3,9 @@ import {requireProfile} from '@/lib/auth';
 import {hasAnyPermission} from '@/lib/permissions';
 import {notFound} from 'next/navigation';
 
-export const paris=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date());
+const dayParis=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'});
+const hourParis=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});
+export const paris=()=>dayParis.format(new Date());
 export async function collect<T>(get:(offset:number)=>PromiseLike<{data:T[]|null;error:{message:string}|null}>){
  const rows:T[]=[];
  for(let i=0;;i+=500){const {data,error}=await get(i);if(error)throw new Error(error.message);if(!data)break;rows.push(...data);if(data.length<500)break;}
@@ -40,8 +42,8 @@ export async function pipelineData(adv=false,terrain=false){
  const slot=(id:string|null)=>{
    const e=id&&events.get(id);
    if(!e)return null;
-   const start=new Date(e.start_at),timeZone='Europe/Paris';
-   return {date:new Intl.DateTimeFormat('sv-SE',{timeZone}).format(start),hour:new Intl.DateTimeFormat('fr-FR',{timeZone,hour:'2-digit',minute:'2-digit'}).format(start),meeting:e.kind==='rdv'};
+   const start=new Date(e.start_at);
+   return {date:dayParis.format(start),hour:hourParis.format(start),meeting:e.kind==='rdv'};
  };
  const rows=[];
  for(const a of affaires){

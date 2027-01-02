@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { memo, useCallback, useMemo, useState, useTransition } from "react";
 import { ArrowDown, ArrowDownUp, ArrowUp, SearchX } from "lucide-react";
 import { Ligne, type LigneProspect } from "./ligne";
 import { mettreCorbeilleEnMasse } from "../admin/corbeille/actions";
@@ -10,6 +10,7 @@ import { nomComplet } from "@/lib/domain/noms";
 import { AcdStagePortal } from "@/components/acd-stage-portal";
 
 const TH = "px-3 py-2.5 text-left text-xs font-semibold";
+const LigneMemo = memo(Ligne);
 type EtapeOption = { readonly label:string; readonly color:string; readonly category?:string };
 type Tri = "societe" | "etape" | "relance" | "action";
 
@@ -30,16 +31,16 @@ export function ListeProspects({ lignes, afficherCommercial, peutSupprimer, triL
   const [selection,setSelection]=useState<Set<string>>(new Set());
   const [enCours,startTransition]=useTransition();
   const [message,setMessage]=useState<string|null>(null);
-  function basculer(id: string) {
+  const basculer = useCallback((id: string) => {
     setSelection((selected) => {
       const next = new Set(selected);
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  }
+  }, []);
   const selectionVisible = lignes.filter((ligne) => selection.has(ligne.id)).map((ligne) => ligne.id);
   const toutCoche = lignes.length > 0 && selectionVisible.length === lignes.length;
-  const navigation = lignes.map(p => ({ id:p.id, label:p.raison_sociale || nomComplet(p.nom,p.prenom) }));
+  const navigation = useMemo(() => lignes.map(p => ({ id:p.id, label:p.raison_sociale || nomComplet(p.nom,p.prenom) })), [lignes]);
   function supprimer(){const ids=selectionVisible;if(!ids.length || !confirm(`Mettre ${ids.length} fiche(s) à la corbeille ?`))return;setMessage(null);startTransition(async()=>{const r=await mettreCorbeilleEnMasse("prospect",ids);setMessage(r.message);if(r.ok)setSelection(new Set());});}
   return <>
     <AcdStagePortal/>
@@ -77,7 +78,7 @@ export function ListeProspects({ lignes, afficherCommercial, peutSupprimer, triL
             {afficherCommercial && <th scope="col" className={TH}>Commercial</th>}
             <th scope="col" className={TH}>Source</th>
           </tr></thead>
-          <tbody>{lignes.map(p=><Ligne key={p.id} p={p} navigation={navigation} afficherCommercial={afficherCommercial} selectionnable={peutSupprimer} coche={selection.has(p.id)} onToggle={basculer} etapes={etapes}/>)}</tbody>
+          <tbody>{lignes.map(p=><LigneMemo key={p.id} p={p} navigation={navigation} afficherCommercial={afficherCommercial} selectionnable={peutSupprimer} coche={selection.has(p.id)} onToggle={basculer} etapes={etapes}/>)}</tbody>
         </table>
       </div>
     )}

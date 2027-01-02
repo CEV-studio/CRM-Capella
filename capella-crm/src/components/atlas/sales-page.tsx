@@ -28,5 +28,9 @@ export async function SalesPage({section,vue,group}:{section:string;vue?:string;
  const partner=section==='partenaires';
  const {rows,commission}=partner?await partnerRows():{rows:await pipelineData(),commission:0};
  if(!partner&&vue==='resultats')return <Results rows={rows} today={paris()}/>;
- return <Pipeline key={section+vue+group} today={paris()} partner={partner} commission={commission} rows={rows} comparisons={vue==='comparatifs'} portfolio={section==='mes-clients'||vue==='portefeuille'} group={[1,2,3].includes(group)?group:0}/>;
+ const cards=rows.map(({id,name,city,person,ref,owner,energy,step,date,stage,mwh,request,hour,next,url,expiry,pdf})=>({
+  id,name,city,person,ref,owner,energy,step,date,stage,mwh,request,hour,next,url,expiry,
+  pdf:pdf&&{id:pdf.id,file_name:pdf.file_name,created_at:pdf.created_at}
+ }));
+ return <Pipeline key={section+vue+group} today={paris()} partner={partner} commission={commission} rows={cards} comparisons={vue==='comparatifs'} portfolio={section==='mes-clients'||vue==='portefeuille'} group={[1,2,3].includes(group)?group:0}/>;
 }

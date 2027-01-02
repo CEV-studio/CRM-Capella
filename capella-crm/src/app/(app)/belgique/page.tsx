@@ -13,12 +13,15 @@ export const dynamic='force-dynamic';
 export const metadata={title:'Belgique · Production — Capella CRM'};
 export default async function BelgiumPage({searchParams}:{searchParams:Promise<Record<string,string|undefined>>}){
  const params=await searchParams;
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ if(params.tab==='encodages'||params.tab==='rapprochements'||params.tab==='production'||!Object.keys(params).length){
+  return <Monitoring today={today} mode={params.tab==='encodages'||params.tab==='rapprochements'?params.tab:'production'}/>;
+ }
  const data=await loadBelgiumProduction({historyClient:params.client});
  const {profile,contracts,tracking,last_report,history}=data;
  if(['billing','cycles','imports'].includes(params.tab||'')){
   redirect('/belgique');
  }
- const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const year=Number(params.year)||Number(today.slice(0,4)),month=Math.max(1,Math.min(12,Number(params.month)||Number(today.slice(5,7))));
  const scope:DashboardScope={view:params.view==='month'?'month':params.view==='year'?'year':'global',year,month};
  const years=[...new Set([year,...contracts.flatMap(c=>[c.registered_date,c.period].filter(Boolean).map(d=>Number(d!.slice(0,4))))])].sort((a,b)=>b-a);
@@ -31,9 +34,6 @@ export default async function BelgiumPage({searchParams}:{searchParams:Promise<R
   redirect('/belgique?'+new URLSearchParams(Object.entries(legacy).filter((p):p is [string,string]=>typeof p[1]==='string'&&p[0]!=='contract')));
  }
  const tab=hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')||params.tab==='clients'?'clients':hasPermission(profile,'administration')&&params.tab==='agents'?'agents':'dashboard';
- if(params.tab==='encodages'||params.tab==='rapprochements'||params.tab==='production'||!Object.keys(params).length){
-  return <Monitoring data={data} today={today} mode={params.tab==='encodages'||params.tab==='rapprochements'?params.tab:'production'}/>;
- }
  const url=(extra:Record<string,string>)=>'/belgique?'+new URLSearchParams({...Object.fromEntries(Object.entries(params).filter((p):p is [string,string]=>typeof p[1]==='string')),...extra});
  return <main className="mx-auto max-w-[1500px] space-y-6 px-6 py-8"><header className="flex flex-wrap items-end justify-between gap-4 border-b border-navy-200 pb-5"><div><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-navy-500">{hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')?'Espace agent':'Espace Belgique'}</div><h1 className="font-display text-2xl font-bold text-navy-900">{hasPermission(profile,'belgique_encodage')&&!hasPermission(profile,'administration')?'Mes ventes':'Production'}</h1></div></header>
  {hasAnyPermission(profile,['belgique_encodage','belgique_centre'])&&<Link href="/belgique/encoder" className="inline-block rounded-xl bg-navy-800 px-4 py-3 text-sm font-semibold text-white">Encoder une vente</Link>}

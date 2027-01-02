@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useMemo,useState} from 'react';
 import {ChevronRight,Plus} from 'lucide-react';
 import {Art,Jump,SearchBox,Empty,dateFR,norm} from './ui';
 import type {Deal} from './sales-data';
@@ -10,7 +10,9 @@ const size=25;
 export function FieldOpportunities({rows,query,today}:{rows:Deal[];query:string;today:string}){
  const [search,change]=useState(query),[step,filter]=useState(0),[page,go]=useState(1);
  const needle=norm(search).replace(/\s+/g,'');
- const matches=rows.filter(d=>[d.name,d.ref,d.identifier,d.mail,d.phone,d.person,d.stage,d.city].some(v=>norm(v).replace(/\s+/g,'').includes(needle)));
+ const index=useMemo(()=>rows.map(d=>[d.name,d.ref,d.identifier,d.mail,d.phone,d.person,d.stage,d.city]
+  .map(v=>norm(v).replace(/\s+/g,''))),[rows]);
+ const matches=needle?rows.filter((_,i)=>index[i].some(v=>v.includes(needle))):rows;
  const visible=matches.filter(d=>!step||d.step===step);
  const max=Math.max(1,Math.ceil(visible.length/size)),current=Math.min(max,page);
  const active=rows.filter(d=>d.step>0&&d.step<4).length;

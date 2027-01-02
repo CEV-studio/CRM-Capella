@@ -4,13 +4,21 @@ import {createClient} from '@/lib/supabase/server';
 const path=(terrain:boolean,view:string,page=1)=>(terrain?'/prospection/terrain':'/prospection')+
  '?vue=suivi&status='+view+'&page='+page;
 const date=(v:string)=>v.split('-').reverse().join('/');
-export async function FollowUp({terrain=false,status,page,summary=false}:{
- terrain?:boolean;status?:string;page?:string;summary?:boolean
-}){
+async function readFollowUp(terrain:boolean,view:string,page?:string){
  const db=await createClient();
- const view=summary?'summary':status==='rappels'||status==='echeances'?status:'planning';
  const {data,error}=await db.rpc('atlas_follow_up',{p_terrain:terrain,p_view:view,p_page:Math.min(100000,Math.max(1,Number(page)||1))|0});
- if(error||!data?.items)return <p className="p-3 text-sm">Suivi des relances momentanément indisponible.</p>;
+ return error ? null : data;
+}
+// Start the optional counters alongside the main query, without delaying the list.
+export function followUpSummary(terrain=false){
+ return readFollowUp(terrain,'summary').catch(()=>null);
+}
+export async function FollowUp({terrain=false,status,page,summary}:{
+ terrain?:boolean;status?:string;page?:string;summary?:ReturnType<typeof followUpSummary>
+}){
+ const view=summary?'summary':status==='rappels'||status==='echeances'?status:'planning';
+ const data=await (summary??readFollowUp(terrain,view,page));
+ if(!data?.items)return <p className="p-3 text-sm">Suivi des relances momentanément indisponible.</p>;
  const filters=[['planning','À planifier',data.planning],['rappels','Rappels sans action ni date',data.reminders],['echeances','Échéances à 8 mois',data.renewals]] as const;
  const nav=<nav aria-label="Suivi commercial" className="flex flex-wrap gap-2">
   {filters.map(([id,label,n])=><Link key={id} href={path(terrain,id)} aria-current={id===view?'page':undefined}

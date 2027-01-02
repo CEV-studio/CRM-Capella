@@ -200,6 +200,16 @@ export function AttributionParPuissance({
   );
 }
 
+export function AdvancedReservoir(props:Parameters<typeof TableauReservoir>[0]){
+  const [opened,setOpened]=useState(false);
+  return <details className="native atlasNative" onToggle={event=>{
+    if(event.currentTarget.open)setOpened(true);
+  }}>
+    <summary>Attribution avancée et réattribution</summary>
+    {opened&&<TableauReservoir {...props}/>}
+  </details>;
+}
+
 /** Réservoir ligne à ligne, avec sélection multiple. */
 export function TableauReservoir({
   leads,
