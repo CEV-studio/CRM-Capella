@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import {useEffect} from 'react';
 
 export default function PageError({error,reset}:{error: Error & {digest?:string};reset:()=>void}){
@@ -13,7 +14,7 @@ export default function PageError({error,reset}:{error: Error & {digest?:string}
       <div className="row" style={{marginBlock:18,flexWrap:'wrap'}}>
         <button className="primary" onClick={()=>reset()}>Réessayer</button>
         <button className="secondary" onClick={()=>window.location.reload()}>Recharger la page</button>
-        <a className="textLink" href="/">Mes applications</a>
+        <Link className="textLink" href="/">Mes applications</Link>
       </div>
       <small>Atlas · version {process.env.NEXT_PUBLIC_ATLAS_VERSION}{error.digest?' · Référence '+error.digest:''}</small>
     </section>

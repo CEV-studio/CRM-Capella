@@ -96,7 +96,7 @@ export type ProspectInsert = Partial<Writable<Prospect,"id"|"ref"|"siren_norm"|"
 export type ProspectUpdate = ProspectInsert;
 export type AffaireInsert = Partial<Writable<Affaire,"id"|"ref"|"created_at"|"updated_at">> & { raison_sociale:string; commercial_id:string };
 export type AffaireUpdate = Partial<AffaireInsert>;
-export type PieceJointeInsert = Partial<Writable<PieceJointe,"created_at">> & { type:"ACD"|"Facture"|"Contrat"|"Offre"; bucket_path:string; file_name:string };
+export type PieceJointeInsert = {compteur_id?:string|null} & Partial<Writable<PieceJointe,"created_at">> & { type:"ACD"|"Facture"|"Contrat"|"Offre"; bucket_path:string; file_name:string };
 export type EmailAccountInsert = Partial<Writable<EmailAccount,"id"|"created_at"|"updated_at">> & { email:string; refresh_token_enc:string; scope:string };
 export type EmailAccountMemberInsert = Partial<EmailAccountMember> & { email_account_id:string; profile_id:string };
 export type EmailTemplateInsert = Partial<Writable<EmailTemplate,"id"|"created_at"|"updated_at">> & { name:string };
@@ -108,6 +108,7 @@ export type CalendarEventInsert = Partial<Writable<CalendarEvent,"id"|"created_a
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = { Row:Row; Insert:Insert; Update:Update; Relationships:[] };
 
 export type DeadlinePage = {
+  scope?: string;
   counts: { toutes: number; retard: number; alerte: number; zeroDouze: number; douzeDixHuit: number; plusTard: number };
   total: number; page: number; totalPages: number; today: string; eighteenMonths: string;
   rows: Array<{
@@ -214,7 +215,11 @@ export interface Database {
       calendar_accounts:Table<CalendarAccount,CalendarAccountInsert>;
       calendar_events:Table<CalendarEvent,CalendarEventInsert>;
     };
-    Views:{terrain_origins:{Row:{author_id:string;prospect_id:string};Relationships:[]}};
+    Views:{
+      terrain_origins:{Row:{author_id:string;prospect_id:string};Relationships:[]};
+      reservoir_disponible:{Row:Prospect;Relationships:[]};
+      reservoir_echeances:{Row:Prospect & {echeance_reservoir:string|null};Relationships:[]};
+    };
     Functions:{
       atlas_follow_up:{Args:{p_terrain:boolean;p_view:string;p_page:number};Returns:{planning:number;reminders:number;renewals:number;total:number;page:number;items:{
         id:string;owner:string;name:string;stage:string;next_action:string|null;next_action_date:string|null;meters:{number:string|null;energy:string|null;end:string;since:string}[]|null

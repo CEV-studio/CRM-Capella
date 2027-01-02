@@ -1,9 +1,7 @@
 import {AccountList} from '@/components/atlas/account-list';
 import { hasPermission } from '@/lib/permissions';
-import Link from 'next/link';
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { Card, CardHeader } from "@/components/ui";
 import { CreerCommercialForm } from "./creer-form";
 import { LigneCommercial } from "./ligne-commercial";
 import type { Profile } from "@/lib/domain/database.types";
@@ -17,17 +15,12 @@ export default async function CommerciauxPage() {
   // Lecture avec la session admin : la politique RLS lui donne accès à tous
   // les profils, sans avoir besoin de la clé de service.
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .is("archived_at", null)
-
-    .order("is_active", { ascending: false })
-    .order("full_name");
-
+  const [{ data, error },{data:equipes}] = await Promise.all([
+    supabase.from("profiles").select("*").is("archived_at", null)
+      .order("is_active", { ascending: false }).order("full_name"),
+    supabase.from("partner_teams").select("id,name").eq("is_active",true).order("name"),
+  ]);
   const profils = (data ?? []) as Profile[];
-  const {data:equipes} = hasPermission(moi,'administration') ? await supabase.from('partner_teams').select('id,name').eq('is_active',true).order('name') : {data:[]};
-  const actifs = profils.filter((p) => p.is_active);
 
   if(error)throw new Error('Lecture des comptes impossible.');
   return <AccountList profiles={profils.map(p=>({id:p.id,name:p.full_name,email:p.email,active:p.is_active,setup:p.must_change_password,labels:p.labels,permissions:p.permissions}))}

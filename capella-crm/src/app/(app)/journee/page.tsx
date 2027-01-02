@@ -13,7 +13,9 @@ import { WorkspaceHeader } from "@/components/ui";
 export const metadata = { title: "Ma journée — Capella CRM" };
 export const dynamic = "force-dynamic";
 
-type Row = Prospect & { became_client_at?: string | null; stage_entered_at?: string | null };
+type Row = Pick<Prospect, "id" | "entered_conversion_at" | "raison_sociale" | "nom" | "prenom" |
+  "tel_mobile" | "tel_fixe" | "stage" | "next_action" | "next_action_date" | "date_fin_contrat" |
+  "segment" | "car_electricite" | "car_gaz">;
 type WorkItem = {
   key: string;
   prospect: Row;
@@ -31,8 +33,9 @@ function label(p: Row) {
   return p.raison_sociale || [p.prenom, p.nom].filter(Boolean).join(" ") || "Prospect sans nom";
 }
 
+const dateLabel = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" });
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
+  return dateLabel.format(new Date(`${value.slice(0, 10)}T12:00:00Z`));
 }
 
 function energySummary(p: Row) {
@@ -44,13 +47,14 @@ function energySummary(p: Row) {
   return bits.join(" · ");
 }
 
-function dateKeyParis(value: Date | string): string {
-  return new Intl.DateTimeFormat("en-CA", {
+const dateKey = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Paris",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(typeof value === "string" ? new Date(value) : value);
+  });
+function dateKeyParis(value: Date | string): string {
+  return dateKey.format(typeof value === "string" ? new Date(value) : value);
 }
 
 function dayDifference(from: string, to: string) {
@@ -95,19 +99,29 @@ function WorkCard({ item, rank }: { item: WorkItem; rank?: number }) {
   );
 }
 
-export default async function JourneePage({searchParams}:{searchParams:Promise<{vue?:string}>}) {
+export default async function JourneePage({searchParams}:{searchParams:Promise<{vue?:string;lot?:string}>}) {
   const profile = await requireProfile();
   const supabase = await createClient();
   const now = new Date();
-  const detail=!!(await searchParams).vue;
-  const prospectColumns = "id, entered_conversion_at, ref, raison_sociale, nom, prenom, mail, tel_mobile, tel_fixe, stage, stage_entered_at, next_action, next_action_date, last_action_at, date_fin_contrat, became_client_at, created_at, updated_at, segment, car_electricite, car_gaz, fournisseur_electricite, fournisseur_gaz, assigned_to, entreprise_id";
+  const today = dateKeyParis(now);
+  const {vue,lot}=await searchParams;
+  const detail=!!vue;
+  const limit=40*Math.max(1,Math.floor(Number(lot)||1));
+  // La section « Échéances à anticiper » est masquée dans la vue détaillée.
+  const showExpiries = false;
+  const includeExpiries = detail && showExpiries;
+  const prospectColumns = "id, entered_conversion_at, raison_sociale, nom, prenom, tel_mobile, tel_fixe, stage, next_action, next_action_date, date_fin_contrat, segment, car_electricite, car_gaz";
 
-  const prospectsQuery = (supabase as any)
+  const ownedProspects = () => supabase
     .from("prospects")
     .select(prospectColumns)
     .is("deleted_at", null)
     .eq("assigned_to", profile.id).order("id");
-  let reminderEventsQuery = (supabase as any)
+  const prospectsQuery = includeExpiries ? ownedProspects() : ownedProspects()
+    .is("entered_conversion_at", null)
+    .in("stage", ["Rappels", "RDV comparatif"])
+    .lte("next_action_date", today);
+  let reminderEventsQuery = supabase
     .from("calendar_events")
     .select("prospect_id, kind, title, start_at, end_at")
     .eq("status", "confirmed")
@@ -116,54 +130,70 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
     // (pas à la fin de la journée civile), le classement se fait ensuite par
     // date (Paris). Un rappel échu aujourd’hui reste « passé non traité ».
     .lt("start_at", new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString())
-    .order("start_at", { ascending: false });
-  let comparisonEventsQuery = (supabase as any)
+    .order("start_at", { ascending: false }).order("id");
+  let comparisonEventsQuery = supabase
     .from("calendar_events")
     .select("prospect_id, kind, title, start_at, end_at")
     .eq("status", "confirmed")
     .eq("kind", "rdv")
     .gte("start_at", new Date(now.getTime() - 36 * 60 * 60 * 1000).toISOString())
     .lt("start_at", new Date(now.getTime() + 36 * 60 * 60 * 1000).toISOString())
-    .order("start_at", { ascending: true });
+    .order("start_at", { ascending: true }).order("id");
   reminderEventsQuery = reminderEventsQuery.eq("profile_id", profile.id);
   comparisonEventsQuery = comparisonEventsQuery.eq("profile_id", profile.id);
 
   const [all,reminderEventData,comparisonEventData,visited]=await Promise.all([
     collect<Row>(i=>prospectsQuery.range(i,i+499)),
-    collect<DisciplineEvent>(i=>reminderEventsQuery.order("id").range(i,i+499)),
-    collect<DisciplineEvent>(i=>comparisonEventsQuery.order("id").range(i,i+499)),
+    collect<DisciplineEvent>(i=>reminderEventsQuery.range(i,i+499)),
+    collect<DisciplineEvent>(i=>comparisonEventsQuery.range(i,i+499)),
     hasAnyPermission(profile,['administration','terrain'])?ownVisits(profile.id):new Set<string>()
   ]);
+  const events = [...reminderEventData, ...comparisonEventData].filter(event => {
+    const day = dateKeyParis(event.start_at);
+    return day === today || (event.kind === "rappel" && day < today);
+  });
+  // Un RDV peut concerner un dossier déjà converti, sans relance sur la fiche.
+  // Compléter uniquement ces contacts, avec les mêmes restrictions de propriété.
+  if (!includeExpiries && events.length) {
+    const known = new Set(all.map(p => p.id));
+    const missing = [...new Set(events.map(e => e.prospect_id))]
+      .filter(id => !known.has(id) && !visited.has(id));
+    for (let i = 0; i < missing.length; i += 100) {
+      const {data, error} = await ownedProspects().in("id", missing.slice(i, i + 100));
+      if (error) throw new Error(error.message);
+      all.push(...data);
+    }
+  }
   const sales=all.filter(p=>!visited.has(p.id));
   const prospects=sales.filter(p=>!p.entered_conversion_at);
-  const prospectIds = prospects.map((prospect) => prospect.id);
+  const prospectIds = includeExpiries ? prospects.map((prospect) => prospect.id) : [];
   const meterChunks = Array.from({ length: Math.ceil(prospectIds.length / 200) }, (_, index) => prospectIds.slice(index * 200, (index + 1) * 200));
-  const meterResults = detail && meterChunks.length
-    ? await Promise.all(meterChunks.map((ids) => (supabase as any).from("prospect_compteurs").select("prospect_id,type_energie,numero,date_echeance").in("prospect_id", ids).is("archived_at", null).not("date_echeance", "is", null)))
+  const meterResults = meterChunks.length
+    ? await Promise.all(meterChunks.map((ids) => supabase.from("prospect_compteurs").select("prospect_id,type_energie,numero,date_echeance").in("prospect_id", ids).is("archived_at", null).not("date_echeance", "is", null)))
     : [];
   const meterData = meterResults.flatMap((result) => result.data ?? []);
   const meterError = meterResults.find((result) => result.error)?.error ?? null;
-  const today = dateKeyParis(now);
   const alertHorizon = dateAfterMonths(today, 18);
   const expiryItems: ExpiryItem[] = [];
   const prospectsWithMeterExpiry = new Set<string>();
-  const prospectsById = new Map(prospects.map((prospect) => [prospect.id, prospect]));
-  for (const meter of (meterData ?? []) as Array<{prospect_id:string;type_energie:"electricite"|"gaz";numero:string;date_echeance:string|null}>) {
-    if (!meter.date_echeance) continue;
-    const days = dayDifference(today, meter.date_echeance);
-    const prospect = prospectsById.get(meter.prospect_id);
-    if (!prospect) continue;
-    prospectsWithMeterExpiry.add(prospect.id);
-    if (meter.date_echeance <= alertHorizon) expiryItems.push({ prospect, date: meter.date_echeance, meter: `${meter.type_energie === "gaz" ? "PCE" : "PDL"} ${meter.numero}`, days });
+  if (includeExpiries) {
+    const prospectsById = new Map(prospects.map((prospect) => [prospect.id, prospect]));
+    for (const meter of (meterData ?? []) as Array<{prospect_id:string;type_energie:"electricite"|"gaz";numero:string;date_echeance:string|null}>) {
+      if (!meter.date_echeance) continue;
+      const days = dayDifference(today, meter.date_echeance);
+      const prospect = prospectsById.get(meter.prospect_id);
+      if (!prospect) continue;
+      prospectsWithMeterExpiry.add(prospect.id);
+      if (meter.date_echeance <= alertHorizon) expiryItems.push({ prospect, date: meter.date_echeance, meter: `${meter.type_energie === "gaz" ? "PCE" : "PDL"} ${meter.numero}`, days });
+    }
+    for (const prospect of prospects) {
+      if (prospectsWithMeterExpiry.has(prospect.id) || !prospect.date_fin_contrat) continue;
+      const days = dayDifference(today, prospect.date_fin_contrat);
+      if (prospect.date_fin_contrat <= alertHorizon) expiryItems.push({ prospect, date: prospect.date_fin_contrat, meter: null, days });
+    }
+    expiryItems.sort((a, b) => a.days - b.days || label(a.prospect).localeCompare(label(b.prospect), "fr"));
   }
-  for (const prospect of prospects) {
-    if (prospectsWithMeterExpiry.has(prospect.id) || !prospect.date_fin_contrat) continue;
-    const days = dayDifference(today, prospect.date_fin_contrat);
-    if (prospect.date_fin_contrat <= alertHorizon) expiryItems.push({ prospect, date: prospect.date_fin_contrat, meter: null, days });
-  }
-  expiryItems.sort((a, b) => a.days - b.days || label(a.prospect).localeCompare(label(b.prospect), "fr"));
   const prospectsIndex = new Map(sales.map((prospect) => [prospect.id, prospect]));
-  const events = ([...(reminderEventData ?? []), ...(comparisonEventData ?? [])]) as DisciplineEvent[];
 
   const eventItems = events.map((event): WorkItem | null => {
     const prospect = prospectsIndex.get(event.prospect_id);
@@ -204,9 +234,6 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
     return {key:`crm-${bucket}-${prospect.id}`,prospect,event:null,priority:overdue?3:2,bucket,reason,detail:[prospect.next_action,scheduled].filter(Boolean).join(" · ")||null,urgent:overdue,anomaly:overdue};
   }).filter((item):item is WorkItem=>Boolean(item));
   const items=[...eventItems,...crmItems].sort((a,b)=>b.priority-a.priority||label(a.prospect).localeCompare(label(b.prospect),"fr"));
-  const comparatifs = items.filter((x) => x.bucket === "comparatifs");
-  const retards = items.filter((x) => x.bucket === "retards");
-  const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
   if(!detail){
    return <SalesDay today={today} name={profile.full_name.split(' ')[0]} tasks={items.map(x=>({
     key:x.key,id:x.prospect.id,name:label(x.prospect),person:[x.prospect.prenom,x.prospect.nom].filter(Boolean).join(' '),
@@ -214,6 +241,9 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
     late:x.bucket==='retards',meeting:x.bucket==='comparatifs',time:x.event?formatParisDateTime(x.event.start_at):x.prospect.next_action_date?formatDate(x.prospect.next_action_date):''
    }))}/>;
   }
+  const comparatifs = items.filter((x) => x.bucket === "comparatifs");
+  const retards = items.filter((x) => x.bucket === "retards");
+  const rappelsJour = items.filter((x) => x.bucket === "rappelsJour");
   const top = retards[0] ?? rappelsJour[0] ?? comparatifs[0] ?? null;
 
   return (
@@ -250,8 +280,10 @@ export default async function JourneePage({searchParams}:{searchParams:Promise<{
             <span className="rounded-full bg-navy-50 px-2.5 py-1 text-xs font-bold text-navy-700">{list.length}</span>
           </div>
           {list.length
-            ? <div className="space-y-3">{list.slice(0, 40).map((item, i) => <WorkCard key={item.key} item={item} rank={title === "Rappels passés non traités" ? i + 1 : undefined}/>)}</div>
+            ? <div className="space-y-3">{list.slice(0, limit).map((item, i) => <WorkCard key={item.key} item={item} rank={title === "Rappels passés non traités" ? i + 1 : undefined}/>)}</div>
             : <div className="rounded-2xl border border-dashed border-navy-200 bg-white p-6 text-center text-sm text-grey-brand">Aucun élément.</div>}
+          {list.length>limit&&<Link prefetch={false} scroll={false} className="crm-action crm-action-secondary mt-3"
+            href={`/journee?vue=detail&lot=${limit/40+1}`}>Afficher la suite · {limit} sur {list.length}</Link>}
         </section>
       ))}
     </main>

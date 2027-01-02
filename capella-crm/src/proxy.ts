@@ -10,6 +10,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * pour empêcher le téléchargement direct d'une ACD par un commercial.
  */
 export default async function proxy(request: NextRequest) {
+  // An upstream hint for scheduling only. Never accept one from the browser.
+  request.headers.delete("x-atlas-profile-hint");
   let response = NextResponse.next({ request });
 
   if (request.nextUrl.pathname === "/api/atlas/delivery" && request.method === "POST" &&
@@ -93,6 +95,13 @@ export default async function proxy(request: NextRequest) {
     if(!canAccessPath(profile,path,request.method)&&!internalGenerator){
       if(path.startsWith('/api/')||request.method!=='GET')return NextResponse.json({error:'Permission requise'},{status:403});
       const url=request.nextUrl.clone();url.pathname=homePath(profile);url.search='';return NextResponse.redirect(url);
+    }
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(userId)) {
+      const upstream = new Headers(request.headers);
+      upstream.set("x-atlas-profile-hint", userId);
+      const next = NextResponse.next({ request: { headers: upstream } });
+      for (const cookie of response.cookies.getAll()) next.cookies.set(cookie);
+      return next;
     }
   }
 

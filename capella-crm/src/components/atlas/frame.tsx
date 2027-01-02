@@ -1,5 +1,6 @@
 'use client';
-import {useEffect,useState,type ReactNode} from 'react';
+import {useEffect,useState,useTransition,type ReactNode} from 'react';
+import {switchProductionTab} from './production-navigation';
 import {usePathname,useRouter,useSearchParams} from 'next/navigation';
 import {Sun,PhoneCall,Kanban,Files,CalendarDays,AlarmClock,Clock3,Mail,ChartNoAxesCombined,Menu,ChevronRight,ChevronDown,ChevronsUpDown,Search,Bell,Plus,PanelsTopLeft,LayoutGrid,CircleHelp,Wallet,Database,ClipboardCheck,Headset,Users,MessageSquare,FileCheck2,ChartColumnBig,ReceiptText,RefreshCw,FileDown,FileUp,Building2,Layers3,SlidersHorizontal,BriefcaseBusiness,MapPin,FilePlus2,FileSignature,Inbox,History,Folders,LogOut,Settings,ArrowRight,House,FolderOpen,type LucideIcon} from 'lucide-react';
 import {switchQuoteTab} from './quote-navigation';
@@ -34,6 +35,7 @@ const menus:Record<string,Group[]>={pilotage:[['Pilotage',[['/pilotage','Tableau
 export function AtlasFrame({profile,children,today}:{profile:Profile;children:ReactNode;today:string}){
  const path=usePathname(),params=useSearchParams(),router=useRouter();
  const [popup,setPopup]=useState('');
+ const [navigating,startNavigation]=useTransition();
  const apps=CRM_APPS.filter(app=>canSeeApp(profile,app));
  const current=apps.find(a=>a.routes.some(r=>path===r||path.startsWith(r+'/')));
  const zone=path==='/agenda'||path==='/pilotage'&&!current||path==='/email'&&(hasPermission(profile,'crm')||hasPermission(profile,'administration'))?'ventes':current?.id||'home';
@@ -51,7 +53,13 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
  const terrainTab=zone==='terrain'?(params.get('retour')||({opportunite:'opportunites',fiche:'visites',affaire:'cotations',nouvelle:'visites'} as Record<string,string>)[params.get('vue')||'']):null;
  const quotePage=isAdv?quoteView(params.get('vue')):undefined;
  const active=nav.find(([href])=>quotePage?.step==='review'&&href==='/adv?vue=cotations'||quotePage?.step==='shared'&&href==='/adv?vue=attente-cotation')||nav.find(([href])=>terrainTab&&href===field+'?vue='+terrainTab)||[...nav].reverse().find(matches)||nav.find(([href])=>href==='/suivi-acd'&&['/conversion','/mes-clients'].includes(path))||nav.find(([href])=>path.startsWith(href+'/'));
- const navButtons=(items:Item[])=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} aria-current={item===active?'page':undefined} className={item===active||href==='/admin/reservoir'&&path===href&&label==='Réservoir'?'active':''} onClick={()=>{setPopup('');if(!quotePage||!switchQuoteTab(href))router.push(href)}}><Icon size={18}/>{label}</button>})}</nav>;
+ function navigate(href:string){
+  setPopup('');
+  if(quotePage&&switchQuoteTab(href))return;
+  if(isBe&&switchProductionTab(href))return;
+  startNavigation(()=>router.push(href));
+ }
+ const navButtons=(items:Item[])=><nav>{items.filter(allowed).map(item=>{const [href,label,Icon]=item;return <button key={href} aria-current={item===active?'page':undefined} className={item===active||href==='/admin/reservoir'&&path===href&&label==='Réservoir'?'active':''} onClick={()=>navigate(href)}><Icon size={18}/>{label}</button>})}</nav>;
  const menu=<>{navigation.map(([group,items])=>items.some(allowed)&&<div key={group} style={{display:'contents'}}><h6>{group}</h6>{navButtons(items)}</div>)}</>;
  const search=()=>{const el=document.querySelector<HTMLInputElement>('main input[type=search]');if(el){el.focus();el.select()}else setPopup('search')};
  useEffect(()=>{const handle=(e:KeyboardEvent)=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();search()}};document.addEventListener('keydown',handle);return()=>document.removeEventListener('keydown',handle)},[]);
@@ -70,7 +78,8 @@ export function AtlasFrame({profile,children,today}:{profile:Profile;children:Re
    {hasAnyPermission(profile,['administration','adv','apporteur'])?<NotificationBell key={profile.id}/>:<Jump to="/notifications" css="square" label="Notifications"><Bell size={18}/></Jump>}
    {quotePage?<Jump to="/adv" css="primary"><Inbox size={16}/>File de traitement</Jump>:isAdv?<button className="primary" onClick={()=>{const next=document.querySelector<HTMLButtonElement>('button[data-adv-row][aria-pressed=true] + button[data-adv-row]')||document.querySelector<HTMLButtonElement>('button[data-adv-row]');if(next){next.click();if(innerWidth>=1000)next.scrollIntoView({block:'nearest'})}else router.push('/adv')}}><ArrowRight size={17}/>Demande suivante</button>:allowed([mainTarget,'',Plus])&&<Jump to={mainTarget} css="primary"><Plus size={18}/>{newOpportunity?'Nouvelle opportunité':zone==='terrain'?'Nouvelle visite':isPartner?'Nouveau dossier':'Nouveau prospect'}</Jump>}</>:<>{showTasks&&<PersonalTasks key={profile.id} owner={profile.id}/>}{hasAnyPermission(profile,['administration','adv','apporteur'])?<><div className="hidden lg:block"><span className="beDay row"><CalendarDays size={16}/> {stamp(today)}</span></div><NotificationBell key={profile.id}/></>:<span className="beDay row"><CalendarDays size={16}/> {stamp(today)}</span>}<button className="secondary" onClick={()=>setPopup('apps')}><LayoutGrid size={16}/>Espaces<ChevronDown size={14}/></button></>}</div>
   </header>
-  <div className="mount">{children}</div>
+  {navigating&&<div role="status" className="pointer-events-none fixed inset-x-0 top-0 z-[160] h-1 bg-star-600 motion-safe:animate-pulse"><span className="sr-only">Chargement en cours</span></div>}
+  <div className="mount" aria-busy={navigating}>{children}</div>
   {popup&&<Modal title={popup==='apps'?'Applications Capella':popup==='menu'?'Navigation':popup==='search'?'Rechercher':'Guide Atlas'} close={()=>setPopup('')}>
    {popup==='menu'?<div className="menuList">{menu}<button onClick={()=>setPopup('apps')}>Toutes mes applications</button></div>:popup==='help'?<div className="formStack"><p>Ouvrez une fiche pour consulter son historique et préparer la prochaine action. Le logo Capella permet de changer d’espace.</p>{navButtons(nav)}</div>:popup==='search'?<form className="formStack" onSubmit={e=>{e.preventDefault();const q=new FormData(e.currentTarget).get('q');router.push((isPartner?zone==='terrain'?field+'?vue='+(newOpportunity?'opportunites':'visites')+'&':'/partenaires/portefeuille?':isAdv?quotePage?'/adv?vue='+quotePage.view+'&':'/adv?':'/prospection?')+'q='+encodeURIComponent(String(q)));setPopup('')}}><input name="q" placeholder="Nom, entreprise…" required autoFocus/><button className="primary">Rechercher</button></form>:<div className="atlasDrop" onClick={()=>setPopup('')}>
    {apps.map(({id,href,icon:Icon,label})=><Jump key={id} to={appHref(id,href)}><Icon size={19}/>{label}</Jump>)}

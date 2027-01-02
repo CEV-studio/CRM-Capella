@@ -5,10 +5,47 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 
-export function ProspectTopbar({ previousId, nextId }: { previousId?: string; nextId?: string }) {
+export function ProspectTopbar({ prospectId, account }: { prospectId: string; account: string }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  const [links, setLinks] = useState<{previousId?: string; nextId?: string} | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { previousId, nextId } = links ?? {};
+
+  // The arrows are inside the full record. Opening the summary needs no neighbour queries.
+  useEffect(() => {
+    const details = inputRef.current?.closest("details");
+    const controller = new AbortController();
+    let started = false;
+    async function load() {
+      if (started || (details && !details.open)) return;
+      started = true;
+      try {
+        const response = await fetch('/api/prospects/'+prospectId+'/voisins', {
+          cache: 'no-store', redirect: 'error', signal: controller.signal,
+          headers: {'x-atlas-account': account},
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setLinks(data);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          started = false;
+          setFailed(true);
+        }
+      }
+    }
+    details?.addEventListener('toggle', load);
+    void load();
+    return () => {
+      controller.abort();
+      details?.removeEventListener('toggle', load);
+    };
+  }, [prospectId, account]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -57,7 +94,8 @@ export function ProspectTopbar({ previousId, nextId }: { previousId?: string; ne
         <Link href="/prospection/nouveau" className="crm-action crm-action-secondary w-9" aria-label="Créer un prospect" title="Créer un prospect">
           <Plus size={17} className="shrink-0" aria-hidden />
         </Link>
-        <div className="ml-1 inline-flex divide-x divide-navy-200 rounded-lg border border-navy-200 bg-white">
+        {failed && <span role="status" className="text-xs">Navigation indisponible</span>}
+        <div aria-busy={!links && !failed} className="ml-1 inline-flex divide-x divide-navy-200 rounded-lg border border-navy-200 bg-white">
           {previousId
             ? <Link href={`/prospection/${previousId}`} className="crm-top-control inline-flex h-9 w-8 items-center justify-center rounded-l-lg" aria-label="Prospect précédent" title="Prospect précédent"><ChevronLeft size={16} aria-hidden /></Link>
             : <span aria-hidden className="inline-flex h-9 w-8 items-center justify-center text-navy-300"><ChevronLeft size={16} /></span>}

@@ -151,13 +151,14 @@ export function evaluateDiscipline(
   return { priority: 60, bucket: "travail", reason: prospect.next_action || "À poursuivre", detail: nextEvent ? nextEvent.title : `Dans l’étape depuis ${pluralDays(stageAge)}.`, urgent: false, anomaly: false };
 }
 
-export function formatParisDateTime(value: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
+const parisDateTime = new Intl.DateTimeFormat("fr-FR", {
     timeZone: "Europe/Paris",
     weekday: "short",
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date(value)).replace(",", " ·");
+  });
+export function formatParisDateTime(value: string): string {
+  return parisDateTime.format(new Date(value)).replace(",", " ·");
 }

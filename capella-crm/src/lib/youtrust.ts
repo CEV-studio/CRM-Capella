@@ -23,14 +23,15 @@ function apiKey() {
 
 async function lireReponse<T>(res: Response): Promise<T> {
   const body = await res.text();
-  let json: any = null;
+  let json: unknown = null;
   try {
     json = body ? JSON.parse(body) : null;
   } catch {
     json = body;
   }
   if (!res.ok) {
-    throw new Error(json?.detail ?? json?.message ?? String(json || `Youtrust HTTP ${res.status}`));
+    const failure = json as {detail?: string; message?: string} | null;
+    throw new Error(failure?.detail ?? failure?.message ?? String(json || `Youtrust HTTP ${res.status}`));
   }
   return json as T;
 }
@@ -90,9 +91,7 @@ export async function envoyerAcdYoutrustSiNecessaire(prospectId: string): Promis
   }
 
   const admin = createAdminClient();
-  // Les colonnes Youtrust viennent de la migration 0008 et seront intégrées
-  // aux types générés Supabase lors de la prochaine régénération automatique.
-  const prospects = admin.from("prospects") as any;
+  const prospects = admin.from("prospects");
   const { data: prospect, error } = await prospects
     .select(
       "id, ref, stage, raison_sociale, siren, nom, prenom, mail, tel_mobile, tel_fixe, pdl, pce, code_postal, acd_youtrust_request_id, acd_sent_at",

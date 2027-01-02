@@ -38,7 +38,16 @@ export function Ligne({ p, afficherCommercial, selectionnable = false, coche = f
       <td className={cn(CELL,"text-navy-700")}><div className="truncate font-medium">{nomComplet(p.nom,p.prenom,"—")}</div>{p.mail&&<div className="truncate text-[11px] text-grey-brand" title={p.mail}>{p.mail}</div>}{numero&&<a href={numero.href} className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-capella-700 hover:underline" aria-label={`Appeler ${prospectLabel} au ${numero.label}`}><Phone size={12} aria-hidden />{numero.label}{!p.tel_mobile&&<span className="font-normal text-grey-brand">(fixe)</span>}</a>}</td>
       <td className={CELL}><MenuEtape id={p.id} etapeEnBase={p.stage} etapes={etapes} couleur={(e)=>stageColor(e,"prospect")} action={actionEtape} resultat={etatEtape} libelle={`Étape de ${p.raison_sociale ?? "ce prospect"}`} className="max-w-full [&>span]:truncate" />{p.legacy_sheet?<div title={p.legacy_sheet} className="mt-1 truncate text-[11px] font-medium text-grey-brand">Ancien · {p.legacy_sheet}</div>:null}</td>
       <td className={CELL}><button type="button" aria-expanded={notesOuvertes} onClick={()=>setNotesOuvertes(v=>!v)} className="flex w-full items-center gap-2 rounded-md py-1.5 text-left text-navy-600 hover:text-star-700"><StickyNote size={14} className="shrink-0" aria-hidden /><span className="min-w-0 flex-1">{apercuNotes?<span className="block truncate text-xs leading-5" title={apercuNotes}>{apercuNotes}</span>:<span className="text-xs">Ajouter une note</span>}</span></button></td>
-      <td className={CELL}><form ref={formAction} action={actionProchaine} className="grid gap-1"><input type="hidden" name="id" value={p.id}/><input name="next_action" aria-label={`Prochaine action pour ${prospectLabel}`} title={p.next_action ?? undefined} defaultValue={p.next_action??""} onBlur={()=>formAction.current?.requestSubmit()} placeholder="À faire…" className="crm-table-input h-7 w-full min-w-0 px-2 text-xs"/><input type="date" name="next_action_date" aria-label={`Date de la prochaine action pour ${prospectLabel}`} defaultValue={p.next_action_date??""} onChange={()=>formAction.current?.requestSubmit()} className="crm-table-input tabular h-7 w-full min-w-0 px-1.5 text-xs"/></form></td>
+      <td className={CELL}><form ref={formAction} action={actionProchaine} className="grid gap-1">
+        <input type="hidden" name="id" value={p.id}/>
+        <input name="next_action" aria-label={`Prochaine action pour ${prospectLabel}`} title={p.next_action ?? undefined}
+          defaultValue={p.next_action??""} onBlur={e=>{
+            if(e.currentTarget.value.trim()!==(p.next_action??"").trim())formAction.current?.requestSubmit();
+          }} placeholder="À faire…" className="crm-table-input h-7 w-full min-w-0 px-2 text-xs"/>
+        <input type="date" name="next_action_date" aria-label={`Date de la prochaine action pour ${prospectLabel}`}
+          defaultValue={p.next_action_date??""} onChange={()=>formAction.current?.requestSubmit()}
+          className="crm-table-input tabular h-7 w-full min-w-0 px-1.5 text-xs"/>
+      </form></td>
       <td className={cn(CELL,"tabular text-xs leading-5 text-grey-brand")}>{fmtDateHeure(p.last_action_at)}</td>
       {afficherCommercial ? <td className={cn(CELL,"text-xs text-navy-700")}>{p.commercial ?? <span className="text-star-700">Réservoir</span>}</td> : null}
       <td className={cn(CELL,"break-words text-xs text-grey-brand")}>{p.source??"—"}{p.date_fin_contrat?<div className="tabular">Fin le {fmtDate(p.date_fin_contrat)}</div>:null}</td>

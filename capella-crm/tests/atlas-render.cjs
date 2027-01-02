@@ -57,10 +57,25 @@ rpcs.atlas_follow_up={planning:1,reminders:1,renewals:1,total:1,page:1,items:[{.
 rpcs.atlas_roster={items:[lead],counts:[1,0,1,0,0,0,0],page:1,due:1};
 rpcs.atlas_visits_page={items:[{...lead,open:true,outcome:'Contacté',visits:1}],statuses:['Contacté'],page:1,pages:1,total:1,active:1,fresh:0,due:1,late:1,matches:1};
 let calls=[];
+const sales=process.env.ATLAS_SALES==='1'?require('./atlas-sales.cjs')({profile,lead,tables,rpcs}):null;
 const submitted=[];
 const api=createServer(async (req,res)=>{
  let u=new URL(req.url,'http://127.0.0.1'),p=u.pathname,k=p.split('/').pop(),v=u.searchParams;
+ if(process.env.ATLAS_BENCH==='1'){
+  await sleep(k==='prospects'&&v.has('or')?450:60);
+ }
  let data=p==='/auth/v1/user'?{id}:p.includes('/rpc/')?(k in rpcs?rpcs[k]:[]):tables[k]??[];
+ if(sales){
+  await sleep(60);
+  data=await sales.handle(k,v,req,data);
+ }
+ if(k==='prospects'&&v.get('select')==='id'&&v.has('or')){
+  const forward=v.get('order')==='created_at.asc,id.asc';
+  const op=forward?'gt':'lt';
+  data=v.get('deleted_at')==='is.null'&&v.get('created_at')===op+'e.'+now&&
+   v.get('or')==='(created_at.'+op+'.'+now+',and(created_at.eq.'+now+',id.'+op+'.'+id+'))'
+   ?[{id:forward?previous:second}]:[];
+ }
  if(k==='atlas_quote_followup'&&v.has('affaire_id')&&v.get('affaire_id').startsWith('eq.'))data=data.filter(t=>'eq.'+t.affaire_id===v.get('affaire_id'));
  if(k==='atlas_be_submit'){
   const chunks=[];for await(const chunk of req)chunks.push(chunk);
@@ -120,12 +135,31 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  let errors=''; app.stderr.on('data',d=>errors+=d); app.stdout.on('data',()=>{});
  const test=async route=>{
  const before=performance.now();calls=[];errors='';
- const r=await fetch(base+route.replaceAll('[id]',id),{redirect:'manual',headers:{cookie:cookie.name+'='+cookie.value}});let html=await r.text();
+ const r=await fetch(base+route.replaceAll('[id]',id),{redirect:'manual',headers:{cookie:cookie.name+'='+cookie.value}});
+ const first=Math.round(performance.now()-before);
+ const html=await r.text();
  const fail=r.status>=400||!html.includes('NEXT_REDIRECT')&&(html.includes('digest\\":\\"')||html.includes('NEXT_HTTP_ERROR_FALLBACK'));
- return {route,status:r.status,redirect:r.headers.get('location'),h:html.match(/<h1.*?>(.*?)<\/h1>/)?.[1]?.slice(0,45),size:html.length,t:Math.round(performance.now()-before),requests:calls.length,bytes:calls.reduce((n,x)=>n+x[1],0),fail,error:errors.slice(0,170)};
+ return {route,status:r.status,redirect:r.headers.get('location'),h:html.match(/<h1.*?>(.*?)<\/h1>/)?.[1]?.slice(0,45),size:html.length,first,t:Math.round(performance.now()-before),requests:calls.length,bytes:calls.reduce((n,x)=>n+x[1],0),fail,error:errors.slice(0,170)};
  };
  try{
  for(let i=0;i<80;i++){try{await fetch(base+'/atlas/original.css');break}catch{await sleep(150)}}
+ for(const name of ['original','adjust']){
+   const style=await fetch(base+'/atlas/'+name+'.css?v=fixture');
+   assert.equal(style.status,200);
+   assert.match(style.headers.get('cache-control')||'',/max-age=86400/);
+   await style.arrayBuffer();
+ }
+ const sw=await fetch(base+'/atlas-sw.js');
+ assert.match(sw.headers.get('cache-control')||'',/no-store/);
+ await sw.arrayBuffer();
+ if(sales){
+  await sales.run({base,cookie,test,calls:()=>calls});
+  return;
+ }
+ if(process.env.ATLAS_BENCH==='1'){
+  await require('./atlas-bench.cjs')({base,cookie,profile,lead,tables,rpcs,test,calls:()=>calls});
+  return;
+ }
  await require('./belgium-exports.cjs')({base,cookie,profile,tables,rpcs,id,second});
  if(process.env.ATLAS_EXPORTS_ONLY==='1')return;
  if(process.env.ATLAS_B2C==='1'){
@@ -143,6 +177,13 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    });
    const task={id:second,title:'Relance',action:'add',due_on:null};
    profile.permissions=['crm'];
+   const neighbours=account=>fetch(base+'/api/prospects/'+id+'/voisins',{redirect:'manual',
+     headers:{cookie:cookie.name+'='+cookie.value,'x-atlas-account':account}});
+   assert.equal((await neighbours(second)).status,403);
+   const nav=await neighbours(id);
+   assert.equal(nav.status,200);
+   assert.match(nav.headers.get('cache-control'),/private, no-store/);
+   assert.deepEqual(await nav.json(),{previousId:previous,nextId:second});
    assert.equal((await quoteData(id)).status,403);
    assert.equal((await tasks(null,second)).status,403);
    assert.equal((await tasks(task,id,'https://example.test')).status,403);
@@ -152,6 +193,7 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    assert.equal(tables.atlas_personal_tasks[0].owner_id,id);
    assert.equal((await tasks(task)).status,200,'network retry');
    profile.permissions=['terrain'];
+   assert.equal((await neighbours(id)).status,403);
    const all=await tasks();
    assert.match(all.headers.get('cache-control'),/no-store/);
    assert.equal((await all.json()).count,1);
@@ -334,6 +376,17 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
  const expectedTitles={'/commissions':'Commissions France','/comptabilite/belgique':'Comptabilité Belgique','/qualite/agents':'Suivi des agents','/commissions?vue=reglements':'Règlements des apporteurs'};
  for(const route of routes) {
    const result=await test(route);
+   if(route==='/prospection/[id]'){
+     assert.equal(calls.filter(([k])=>k==='prospects').length,1,'no hidden navigation queries');
+     assert.ok(!calls.some(([k])=>['calendar_accounts','email_messages','contact_entreprises','affaires'].includes(k)));
+     const expanded=await test('/prospection/[id]?fiche=1');
+     assert.ok(expanded.status===200&&!expanded.fail);
+     assert.ok(calls.some(([k])=>k==='email_messages'),'full history on demand');
+   }
+   if(route==='/prospection/terrain?vue=affaire&id=[id]'){
+     assert.equal(calls.filter(([k])=>k==='affaires').length,1);
+     assert.equal(calls.filter(([k])=>k==='terrain_origins').length,1);
+   }
    assert.ok(!result.fail,JSON.stringify(result));
    if(route==='/adv/apporteurs/cotations'||route==='/adv/apporteurs/portefeuille'){
      assert.equal(result.status,307,route);
@@ -342,14 +395,15 @@ const cookie={name:'sb-127-auth-token',value:'base64-'+b64(session)};
    if(expectedTitles[route])assert.equal(result.h,expectedTitles[route],route);
    if(route.startsWith('/admin/reservoir?vue=import')||route.startsWith('/admin/reservoir?vue=sources'))assert.ok(!calls.some(([k])=>k==='atlas_reservoir_powers'||k==='reservoir_disponible'),route);
  }
- for(const [keys,route] of [
+ const restricted=[
    [['comptabilite'],'/commissions'],[['comptabilite'],'/comptabilite/belgique'],
    [['adv'],'/adv'],[['adv'],'/adv?vue=cotations'],[['adv'],'/adv?vue=attente-cotation'],[['qualite'],'/qualite/agents'],[['apporteur'],'/partenaires'],
    [['crm','equipe'],'/pilotage'],[['terrain'],'/prospection/terrain?vue=acd'],
    [['terrain'],'/prospection/terrain?vue=opportunites'],[['terrain'],'/prospection/terrain?vue=opportunite'],
    [['terrain','apporteur'],'/prospection/terrain?vue=opportunites'],
    [['belgique_encodage'],'/belgique/encoder']
- ]) {
+ ];
+ for(const [keys,route] of restricted){
    profile.permissions=keys;
    profile.role='commercial';
    const result=await test(route);
@@ -390,9 +444,13 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
   if(i===2)console.log('PASS Terrain budget',JSON.stringify({...result,t:timings.sort((a,b)=>a-b)[1]}));
  }
  if(process.env.ATLAS_LOAD_TEST==='1'){
-  const results=await Promise.all(Array.from({length:50},()=>test(visits)));
-  assert.ok(results.every(r=>r.status===200&&!r.fail));
-  console.log('PASS 50 concurrent pages (local fixture), p95 ms',results.map(r=>r.t).sort((a,b)=>a-b)[47]);
+  const rounds=process.env.ATLAS_REPEAT_LOAD==='1'?3:1;
+  for(let n=0;n<rounds;n++){
+   if(n)await sleep(1000);
+   const results=await Promise.all(Array.from({length:50},()=>test(visits)));
+   assert.ok(results.every(r=>r.status===200&&!r.fail));
+   console.log('PASS 50 concurrent pages (local fixture), p95 ms',results.map(r=>r.t).sort((a,b)=>a-b)[47]);
+  }
  }
  if(process.env.ATLAS_BROWSER==='1'){
   const {chromium}=require('playwright-core');
@@ -688,6 +746,6 @@ assert.equal(rr.status,200);assert.equal(JSON.parse(preview).count,2);
    }
   }finally{await browser.close();}
  }
- console.log('PASS Atlas Next production:',routes.length,'routes et variantes, 9 parcours avec droits restreints.');
+ console.log('PASS Atlas Next production:',routes.length,'routes et variantes,',restricted.length,'parcours avec droits restreints.');
  }finally{app.kill();api.close()}
 })().catch(err=>{console.error(err.stack?.slice(0,420));process.exitCode=1});

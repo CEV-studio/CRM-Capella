@@ -9,7 +9,7 @@ import {
   AttributionParPuissance,
   NouveauChampPerso,
   NouvelleSource,
-  TableauReservoir,
+  AdvancedReservoir,
   type LeadReservoir,
 } from "./attribution";
 import { filtrePuissance, puissancesDe } from "./puissances";
@@ -100,13 +100,10 @@ export default async function ReservoirPage({
         />
     </section>}</main>;
   }
-  const { valeurs: puissances, inconnues, disponibles } = await chargerPuissances(supabase);
-  const kva =
-    params.kva === "inconnue"
-      ? "inconnue"
-      : puissances.some(([n]) => n === Number(params.kva))
-        ? (params.kva ?? "")
-        : "";
+  const powerCounts = chargerPuissances(supabase);
+  // Only a numeric selection needs validation before the page query.
+  const kva = params.kva === "inconnue" ? "inconnue"
+    : params.kva && (await powerCounts).valeurs.some(([n]) => n === Number(params.kva)) ? params.kva : "";
 
   const filtresEcheance = ["connues", "depassees", "6mois","8mois", "12mois", "18mois", "sans"];
   const echeance = filtresEcheance.includes(params.echeance ?? "") ? params.echeance! : "";
@@ -117,7 +114,7 @@ export default async function ReservoirPage({
     return new Date(Date.UTC(annee, mois - 1 + nombre, Math.min(jour, finMois))).toISOString().slice(0, 10);
   }
 
-  let requeteLeads = (supabase as any)
+  let requeteLeads = supabase
     .from("reservoir_echeances")
     .select("id,ref,raison_sociale,nom,prenom,tel_mobile,siren,source_id,created_at,puissance,echeance_reservoir", { count: "exact" })
     .is("assigned_to", null)
@@ -145,14 +142,15 @@ export default async function ReservoirPage({
   const [
     { data: leadsBruts, count: totalReservoir, error: leadsError },
     sources,
-    commerciaux,assigned,soon,
+    commerciaux,assigned,soon,{valeurs:puissances,inconnues,disponibles},
   ] = await Promise.all([
     requeteLeads
       .range((page - 1) * PAR_PAGE, page * PAR_PAGE - 1),
     chargerSources(),
     reps(),
     supabase.from('prospects').select('id',{head:true,count:'exact'}).not('assigned_to','is',null).is('deleted_at',null),
-    (supabase as any).from('reservoir_echeances').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null).lte('echeance_reservoir',dansMois(8)),
+    supabase.from('reservoir_echeances').select('id',{head:true,count:'exact'}).is('assigned_to',null).is('deleted_at',null).lte('echeance_reservoir',dansMois(8)),
+    powerCounts,
   ]);
 
   const listeSources = sources;
@@ -181,7 +179,6 @@ export default async function ReservoirPage({
   return <main className="wrap">
    <Reservoir key={lienPage(page)} rows={leads} reps={commerciaux} sources={sources.map(s=>({id:s.id,name:s.name}))} powers={puissances.map(([n])=>String(n))} counts={[disponibles,assigned.count,sources.length,soon.count]} total={totalReservoir??0} />
    <div className="lineup" style={{marginTop:16}}>Page {page} / {totalPages}<div className="row">{page>1&&<Link href={lienPage(page-1)}>Précédent</Link>}{page<totalPages&&<Link href={lienPage(page+1)}>Suivant</Link>}</div></div>
-   <details className="native atlasNative"><summary>Attribution avancée et réattribution</summary>
-   <TableauReservoir leads={leads} commerciaux={commerciaux} total={totalReservoir??0} kva={kva} echeance={echeance} aujourdHui={aujourdHui} puissancesKva={puissances} inconnues={inconnues}/></details>
+   <AdvancedReservoir key={'advanced-'+lienPage(page)} leads={leads} commerciaux={commerciaux} total={totalReservoir??0} kva={kva} echeance={echeance} aujourdHui={aujourdHui} puissancesKva={puissances} inconnues={inconnues}/>
   </main>
 }

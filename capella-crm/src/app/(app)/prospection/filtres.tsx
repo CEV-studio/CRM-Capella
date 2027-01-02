@@ -29,7 +29,7 @@ export function Filtres({ commerciaux, sources, vuesRapides, peutPersonnaliser }
   }, [recherche]);
   useEffect(() => () => { if (minuteur.current) clearTimeout(minuteur.current); }, []);
 
-  function navigate(update: (next: URLSearchParams) => void) {
+  function navigate(update: (next: URLSearchParams) => void, search = false) {
     if (minuteur.current) clearTimeout(minuteur.current);
     minuteur.current = null;
     const next = new URLSearchParams(params);
@@ -38,7 +38,9 @@ export function Filtres({ commerciaux, sources, vuesRapides, peutPersonnaliser }
     else next.delete("q");
     update(next);
     next.delete("page");
-    startTransition(() => router.push(next.size ? `/prospection?${next}` : "/prospection", { scroll: false }));
+    if (!enCours && next.toString() === params.toString()) return;
+    const url = next.size ? `/prospection?${next}` : "/prospection";
+    startTransition(() => search ? router.replace(url, { scroll: false }) : router.push(url, { scroll: false }));
   }
 
   function majParam(cle: string, valeur: string) {
@@ -54,7 +56,13 @@ export function Filtres({ commerciaux, sources, vuesRapides, peutPersonnaliser }
       <div className="relative col-span-2 min-w-0 sm:min-w-[220px] sm:flex-1">
         <SearchIcon size={16} className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy-500 ${enCours ? "motion-safe:animate-spin" : ""}`} aria-hidden />
         <input ref={searchRef} type="search" aria-label="Rechercher des prospects" defaultValue={recherche}
-          onChange={() => { if (minuteur.current) clearTimeout(minuteur.current); minuteur.current = setTimeout(() => navigate(() => {}), 350); }}
+          onChange={() => { if (minuteur.current) clearTimeout(minuteur.current); minuteur.current = setTimeout(() => navigate(() => {}, true), 230); }}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && minuteur.current) {
+              e.preventDefault();
+              navigate(() => {}, true);
+            }
+          }}
           placeholder="Nom, société, téléphone…" className="h-9 w-full pl-9 pr-3 text-[13px] placeholder:text-navy-500" />
       </div>
       <select aria-label="Filtrer par étape" className={classeSelect} value={etapeActive} onChange={e => majParam("etape", e.currentTarget.value)}><option value="">Étape</option>{PROSPECTION_STAGES.map(s => <option key={s.label} value={s.label}>{s.label}</option>)}</select>

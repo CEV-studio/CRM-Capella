@@ -5,7 +5,8 @@ import {switchQuoteTab} from './quote-navigation';
 import styles from './quotation-board.module.css';
 import {quoteLabels,quoteStep,quoteView,quoteTabs,quoteHref,type Followup} from '@/lib/domain/supplier-quote';
 import {SupplierTracking} from './supplier-tracking';
-import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {SalesList} from './sales-list';
 import {RefreshCw,ArrowRight,ChevronRight,Clock3,Inbox,AlarmClock,CalendarDays,CalendarClock,Files,Flame,Zap,ArrowUpRight,ListFilter} from 'lucide-react';
 import {Art,Jump,SearchBox,Empty,dateFR,norm,stamp} from './ui';
 import {ComparisonUpload} from './comparison-upload';
@@ -15,6 +16,7 @@ export type QueueDocument={id:string;file_name:string;type:string;prospect_id:st
 export type QuoteFacts={tracking?:Followup;start:string|null;end:string|null;due?:string;points:string[];options?:string;partner?:string;comment?:string};
 type Meter={request_id:string;energy_type:string;identifier:string;contract_expiry:string|null;city:string|null};
 type Snapshot=Awaited<ReturnType<typeof readAdvQueue>>;
+const wait=(d:Deal)=>d.request==='envoyee';
 
 export function LiveQuoteDesk({initial,account}:{initial:Snapshot;account:string}){
  const params=useSearchParams();
@@ -83,17 +85,28 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  const archive=vue==='historique';
  const state=(d:Deal)=>quoteStep(d.pdf,facts[d.id]?.tracking);
  const fresh=(d:Deal)=>d.step===2&&state(d)==='new';
- const wait=(d:Deal)=>d.request==='envoyee';
  const pricing=(d:Deal)=>d.step===2?quoteLabels[state(d)]:d.stage;
  const tracking=(d:Deal)=>d.step===2&&!d.pdf&&<SupplierTracking key={d.id+'-'+facts[d.id]?.tracking?.revision} id={d.id} tracking={facts[d.id]?.tracking}/>;
- const all=rows.map(d=>({...d,date:facts[d.id]?.due||d.date})).sort((a,b)=>
+ const all=useMemo(()=>rows.map(d=>({...d,date:facts[d.id]?.due||d.date})).sort((a,b)=>
    Number(b.id===focus)-Number(a.id===focus)||Number(wait(a))-Number(wait(b))||Number(b.request==='a_traiter')-Number(a.request==='a_traiter')||
-   (a.date||'9999').localeCompare(b.date||'9999')||(b.created||'').localeCompare(a.created||''));
+   (a.date||'9999').localeCompare(b.date||'9999')||(b.created||'').localeCompare(a.created||'')),[rows,facts,focus]);
+ const byRequest=useMemo(()=>{
+  const groups=new Map<string,Meter[]>();
+  for(const meter of meters){
+   const group=groups.get(meter.request_id);
+   if(group)group.push(meter);
+   else groups.set(meter.request_id,[meter]);
+  }
+  return groups;
+ },[meters]);
  const late=(d:Deal)=>!wait(d)&&!!d.date&&d.date<today;
  const filters=inbox?[(d:Deal)=>d.step!==2||fresh(d),(d:Deal)=>d.step===1&&!wait(d),fresh,(d:Deal)=>d.step===3,wait]:
   [()=>true,(d:Deal)=>!wait(d),(d:Deal)=>d.date===today,wait,late];
  const reset=()=>{setBucket(0);setQ('');setOwner('');setPick('');setTab(0)};
- const searched=all.filter(d=>(!owner||d.owner===owner)&&norm([d.name,d.owner,d.ref,d.identifier,d.person,d.stage,pricing(d)].join(' ')).includes(norm(q.trim())));
+ const index=useMemo(()=>all.map(d=>norm([d.name,d.owner,d.ref,d.identifier,d.person,d.stage,
+   d.step===2?quoteLabels[quoteStep(d.pdf,facts[d.id]?.tracking)]:d.stage].join(' '))),[all,facts]);
+ const term=norm(q);
+ const searched=useMemo(()=>all.filter((d,i)=>(!owner||d.owner===owner)&&(!term||index[i].includes(term))),[all,owner,term,index]);
  const list=board?searched.filter(r=>r.step===2&&state(r)===board.step):searched.filter(filters[bucket]);
  const focused=board&&list.find(r=>r.id===focus);
  const d=list.find(r=>r.id===pick)||list[0];
@@ -106,7 +119,7 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  const tips=inbox?['Préparation et envoi','À envoyer au fournisseur','Accords clients','Signature en attente']:['Action ADV','Échéances du jour','Tous les retours','Relance dépassée'];
  const detail=d?facts[d.id]:undefined;
  const tools=<div className="queueFilters"><SearchBox value={q} set={v=>{setQ(v);setTab(0)}} hint="Nom, SIRET, référence…"/><select aria-label="Demandeur" value={owner} onChange={e=>{setOwner(e.target.value);setTab(0)}}><option value="">Demandeur</option>{[...new Set(all.map(d=>d.owner))].map(s=><option key={s}>{s}</option>)}</select><button title="Effacer les filtres" className="square" onClick={reset}><ListFilter size={17}/></button></div>;
- const read=d?meters.filter(m=>m.request_id===(d.acdId||d.id)):[];
+ const read=d?byRequest.get(d.acdId||d.id)??[]:[];
  if(board)return <main className="wrap">
   <div className="queueTitle lineup"><div><h1>{board.title}</h1><p>{board.hint}</p></div><div className={styles.actions}><div className="row queueDate"><CalendarDays size={16}/> {stamp(today)}</div>{refreshButton}</div></div>
   <nav className={styles.tabs} aria-label="Suivi des cotations">
@@ -124,7 +137,7 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
    <div className="pricingTools">{tools}</div>
    <div className="pricingLine pricingLabels"><span>Entreprise et demandeur</span><span>Période du contrat</span><span>{board.step==='waiting'?'Suivi fournisseur':'Cotation souhaitée'}</span><span>{board.action}</span></div>
    {list.map(r=>{
-    const f=facts[r.id],points=f?.points?.length?f.points:meters.filter(m=>m.request_id===r.acdId).map(m=>(m.energy_type==='gaz'?'PCE ':'PDL ')+m.identifier);
+    const f=facts[r.id],points=f?.points?.length?f.points:(byRequest.get(r.acdId||'')??[]).map(m=>(m.energy_type==='gaz'?'PCE ':'PDL ')+m.identifier);
     return <article className="pricingLine" data-focused={r.id===focus} key={r.id}>
      <div><b>{r.name}</b><sub>{r.owner} · {r.ref||r.identifier}</sub>
       <Jump to={r.url} css="textLink">{fresh(r)?'Traiter la demande':board.step==='review'?'Vérifier la demande':'Ouvrir le dossier'} <ArrowUpRight size={14}/></Jump>
@@ -158,8 +171,8 @@ export function AdvDesk({vue,rows,meters,today,query,documents=[],warning,facts=
  <div className="lineup"><h2>{subtasks[bucket]} <small>{list.length}</small></h2><Jump css="textLink" to={vue==='acd'?'/admin/acd?vue=detail':'/adv?vue=detail'}>{vue==='acd'?'Toutes les ACD':'Gestion des affaires'} <ArrowUpRight size={14}/></Jump></div>
  {tools}</div>
  <div className="queueItem labels"><span>Entreprise / Demandeur</span><span>Traitement</span><span>Échéance</span></div>
- <div className="queueScroll">{list.map(r=><button data-adv-row key={r.id} aria-pressed={r===d} className={'queueItem'+(r===d?' active':'')} onClick={()=>{setPick(r.id);setTab(0);if(innerWidth<1000)requestAnimationFrame(()=>document.getElementById('detail')?.scrollIntoView({block:'start'}))}}>
- <span className="row co"><Art name="mark" id={r.id}/><span>{r.name}<sub>{r.owner}{r.ref?' · '+r.ref:''}</sub></span></span><span>{badge(r)}<sub>{r.step===2?'Envoyer au fournisseur':r.next}</sub></span><span className={'queueDue '+(late(r)?'late':'')}>{r.date===today?'Aujourd’hui':dateFR(r.date).slice(0,5)}<sub>{late(r)?'En retard':''}</sub></span><ChevronRight size={15}/></button>)}{!list.length&&<Empty>{all.length?<><span>Aucun résultat avec ces filtres. </span><button className="textLink" onClick={reset}>Réinitialiser</button></>:<>Aucune demande dans cette rubrique. <Jump css="textLink" to="/adv">Toute la file</Jump></>}</Empty>}</div>
+ <div className="queueScroll"><SalesList key={JSON.stringify([bucket,owner,term])} items={list} size={30}>{r=><button data-adv-row key={r.id} aria-pressed={r===d} className={'queueItem'+(r===d?' active':'')} onClick={()=>{setPick(r.id);setTab(0);if(innerWidth<1000)requestAnimationFrame(()=>document.getElementById('detail')?.scrollIntoView({block:'start'}))}}>
+ <span className="row co"><Art name="mark" id={r.id}/><span>{r.name}<sub>{r.owner}{r.ref?' · '+r.ref:''}</sub></span></span><span>{badge(r)}<sub>{r.step===2?'Envoyer au fournisseur':r.next}</sub></span><span className={'queueDue '+(late(r)?'late':'')}>{r.date===today?'Aujourd’hui':dateFR(r.date).slice(0,5)}<sub>{late(r)?'En retard':''}</sub></span><ChevronRight size={15}/></button>}</SalesList>{!list.length&&<Empty>{all.length?<><span>Aucun résultat avec ces filtres. </span><button className="textLink" onClick={reset}>Réinitialiser</button></>:<>Aucune demande dans cette rubrique. <Jump css="textLink" to="/adv">Toute la file</Jump></>}</Empty>}</div>
  </section>
  {d&&<article className="panel queueDetail" id="detail">
  <div className="queueTop"><div className="lineup"><div className="row"><Art name="mark" id={d.id}/><div><h2>{d.name}</h2><sub>{[d.ref,d.city].filter(Boolean).join(' · ')}</sub></div></div>{badge(d)}</div><div className="lineup actors"><Jump to={d.url} css="textLink">{d.owner} <ArrowUpRight size={14}/></Jump></div></div>

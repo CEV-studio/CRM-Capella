@@ -1,10 +1,10 @@
 import {Suspense} from 'react';
-import {FollowUp} from '@/components/atlas/follow-up';
+import {FollowUp,followUpSummary} from '@/components/atlas/follow-up';
 import {OpportunityForm} from '@/components/partner-forms';
 import {FieldOpportunities} from '@/components/atlas/field-opportunities';
 import {FieldBoard} from '@/components/atlas/field-board';
 import {FieldRecord} from '@/components/atlas/field-record';
-import FicheAffairePage from '../../conversion/[id]/page';
+import {AffaireSheet} from '../../conversion/[id]/sheet';
 import {FieldHome} from '@/components/atlas/field-home';
 import {fieldAmount,pipelineData} from '@/components/atlas/sales-data';
 import Link from 'next/link';
@@ -16,6 +16,12 @@ import {KpiTile} from '@/components/ui';
 import {VisitSelection} from './selection';
 import {TerrainMailPage} from '@/components/atlas/terrain-mail-page';
 import {VisitForm} from './form';
+
+async function latestBatch(db:Awaited<ReturnType<typeof createClient>>,owner:string){
+ const {data}=await db.from('terrain_mail_items').select('batch_id').eq('owner_id',owner)
+   .order('created_at',{ascending:false}).limit(1).maybeSingle();
+ return data&&<Link className="mt-2 block text-sm font-semibold text-star-700" href={'/prospection/terrain?vue=mails&id='+data.batch_id}>Revoir mon dernier lot d’e-mails →</Link>;
+}
 
 export default async function Terrain({searchParams}:{searchParams:Promise<{page?:string;status?:string;vue?:string;id?:string;q?:string;retour?:string}>}){
  const profile=await requireProfile();
@@ -34,15 +40,15 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
   <OpportunityForm terrain/>
  </main>;
  if(vue==='mails'&&id)return <TerrainMailPage key={id} id={id} profile={profile} today={today}/>;
- const recent=vue==='lot'||vue==='visites'?await db.from('terrain_mail_items').select('batch_id').eq('owner_id',profile.id).order('created_at',{ascending:false}).limit(1).maybeSingle():null;
- const latest=recent?.data&&<Link className="mt-2 block text-sm font-semibold text-star-700" href={'/prospection/terrain?vue=mails&id='+recent.data.batch_id}>Revoir mon dernier lot d’e-mails →</Link>;
+ const latest=vue==='lot'||vue==='visites'
+  ? <Suspense fallback={null}>{latestBatch(db,profile.id)}</Suspense> : null;
  if(vue==='fiche'&&id)return <FieldRecord id={id} owner={profile.id} today={today} origin={origin}/>;
  if(vue==='affaire'&&id){
-   const {data:item}=await db.from('affaires').select('prospect_id').eq('commercial_id',profile.id).eq('id',id).is('deleted_at',null).maybeSingle();
+   const {data:item}=await db.from('affaires').select('*').eq('commercial_id',profile.id).eq('id',id).is('deleted_at',null).maybeSingle();
    if(!item?.prospect_id)notFound();
    const {data:proof}=await db.from('terrain_origins').select('prospect_id').eq('author_id',profile.id).eq('prospect_id',item.prospect_id).limit(1).maybeSingle();
    if(!proof)notFound();
-   return <FicheAffairePage params={Promise.resolve({id})} searchParams={Promise.resolve({espace:'terrain',retour:origin})}/>;
+   return <AffaireSheet affaire={item} profil={profile} terrain origin={origin||'cotations'}/>;
  }
  if(vue==='lot'||vue==='nouvelle')return <main className="wrap">
   <div className="title row between"><h1>{vue==='lot'?'Saisie en lot':'Nouvelle visite'}</h1><Link href="/prospection/terrain">Retour au suivi</Link></div>
@@ -51,6 +57,7 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
    <Link className="textLink" href={'/prospection/terrain?vue='+(vue==='lot'?'nouvelle':'lot')}>{vue==='lot'?'Créer une seule fiche':'Saisir plusieurs adresses'} →</Link></section></div></main>;
  const isBoard=!!vue&&['opportunites','acd','cotations','contrats','portefeuille','commissions','retours'].includes(vue);
  const isHome=!vue&&!status;
+ const summary=isHome?followUpSummary(true):undefined;
  const loadPipeline=()=>Promise.all([
    pipelineData(false,true),
    isHome||vue==='commissions'?fieldAmount():Promise.resolve(0)
@@ -65,11 +72,13 @@ export default async function Terrain({searchParams}:{searchParams:Promise<{page
  const [pipeline,amount]=board??[[],0];
  const deals=pipeline.map(d=>({...d,url:'/prospection/terrain?vue='+(d.request?'fiche&id='+d.lead:'affaire&id='+d.id)+(isBoard?'&retour='+vue:'')}));
  if(vue==='opportunites')return <FieldOpportunities rows={deals} query={q||''} today={today}/>;
- if(isBoard&&vue)return <FieldBoard key={vue} vue={vue} rows={deals} amount={amount}/>;
+ if(isBoard&&vue)return <FieldBoard key={vue} vue={vue} rows={deals.map(({id,name,ref,person,stage,step,request,date,signed,url,next,city,pdf})=>({
+   id,name,ref,person,stage,step,request,date,signed,url,next,city,pdf:!!pdf
+ }))} amount={amount}/>;
  if(!result?.data||result.error)throw new Error('Lecture des visites impossible.');
  const stats=result.data,filtered=stats.items;
  if(isHome){
-  return <><Suspense fallback={null}><FollowUp summary terrain/></Suspense><FieldHome counts={{active:stats.active,due:stats.due,late:stats.late}} visits={filtered.map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/></>;
+  return <><Suspense fallback={null}><FollowUp summary={summary} terrain/></Suspense><FieldHome counts={{active:stats.active,due:stats.due,late:stats.late}} visits={filtered.map(c=>({id:c.id,name:c.raison_sociale||c.mail||'Contact',next:c.next_action||'',date:c.next_action_date||'',stage:c.outcome,step:0,url:'/prospection/terrain?vue=visites&id='+c.id}))} deals={deals.map(({id,name,next,date,url,stage,step})=>({id,name,next,date,url,stage,step}))} today={today} amount={amount} name={profile.full_name.split(' ')[0]}/></>;
  }
  const url=(n:number,filter=status||'')=>'/prospection/terrain?'+new URLSearchParams({vue:'visites',status:filter,q:q||'',page:String(n)});
  const periodLabels:Record<string,string>={_due:'Aujourd’hui et en retard',_late:'En retard',_future:'À venir'};

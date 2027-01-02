@@ -8,7 +8,7 @@ const accountLabels=compile('src/lib/account-labels.ts');
 const permissions=compile('src/lib/permissions.ts');const {canAccessPath,hasPermission}=permissions;
 let profile,reads=0,rpcCalls=0,lastRpc;
 const client={auth:{getClaims:async()=>({data:{claims:{sub:profile?.id}}}),signOut:async()=>{}},from(){return {select(){return this;},eq(){return this;},single:async()=>({data:profile}),maybeSingle:async()=>{reads++;return {data:profile};}};},rpc:async(name,args)=>{rpcCalls++;lastRpc={name,args};return {error:null};}};
-const auth=compile('src/lib/auth.ts',{'server-only':{},react:{cache:f=>f},'next/navigation':{redirect:path=>{throw Error('redirect:'+path);}},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/permissions':permissions,'@/lib/account-labels':accountLabels});
+const auth=compile('src/lib/auth.ts',{'server-only':{},react:{cache:f=>f},'next/headers':{headers:async()=>new Headers()},'next/navigation':{redirect:path=>{throw Error('redirect:'+path);}},'@/lib/supabase/server':{createClient:async()=>client},'@/lib/permissions':permissions,'@/lib/account-labels':accountLabels});
 for(const [grants,adv,admin] of [[['adv'],true,false],[['administration'],true,true],[['crm'],false,false],[['apporteur'],false,false],[['adv','apporteur'],true,false],[['qualite','crm'],false,false],[[],false,false]]){
  profile={id:'test',permissions:grants,is_active:true};assert.equal(auth.estAdmin(profile),admin);assert.equal(auth.peutTraiterAdv(profile),adv);
  if(adv)await auth.requireAdv();else await assert.rejects(()=>auth.requireAdv(),/acces-refuse/);

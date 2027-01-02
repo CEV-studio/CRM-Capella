@@ -75,7 +75,7 @@ function qualification(score: number | null): { label: string; className: string
 
 export default async function FicheProspectPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ acd?: string; calendar?: string; message?: string; popup?: string }>;
+  searchParams: Promise<{ acd?: string; calendar?: string; message?: string; popup?: string; fiche?:string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -85,28 +85,41 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const estAdmin = hasPermission(profil,'administration');
   const supabase = await createClient();
 
-  const { data: prospect } = await supabase.from("prospects").select("*").eq("id", id).is("deleted_at", null).maybeSingle();
-  if (!prospect) notFound();
-
-  const p = prospect as Prospect;
-  const navigationSelection = "id, raison_sociale, nom, prenom";
-  const plusRecent = `created_at.gt.${p.created_at},and(created_at.eq.${p.created_at},id.gt.${p.id})`;
-  const plusAncien = `created_at.lt.${p.created_at},and(created_at.eq.${p.created_at},id.lt.${p.id})`;
+  const expanded=!!(query.fiche==='1'||query.acd||query.calendar||query.popup||query.message);
   // La page est explicitement dynamique : cette borne doit suivre l'heure de la requête.
   // eslint-disable-next-line react-hooks/purity
   const calendarSince = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+  const [{data:prospect},{data:piecesData},{data:calendarEventData}]=await Promise.all([
+    supabase.from("prospects").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    supabase.from("pieces_jointes").select("*").eq("prospect_id", id).order("created_at", { ascending: false }),
+    supabase.from("calendar_events").select("*").eq("prospect_id", id).eq("profile_id", profil.id).gte("end_at", calendarSince).order("start_at", { ascending: true }).limit(20),
+  ]);
+  if (!prospect) notFound();
+  const p = prospect as Prospect;
+  const pieces = (piecesData ?? []) as PieceJointe[];
+  const piecesVisibles = estAdmin ? pieces : pieces.filter((x) => x.type !== "ACD");
+  const calendarEvents = (calendarEventData ?? []) as CalendarEvent[];
+  const prochaineAction = calendarEvents[0] ?? null;
+  const prospectLabel = p.raison_sociale?.trim() || "Entreprise à renseigner";
+  const record={
+    identity:p.assigned_to===profil.id||peutGerer(profil)?{kind:"prospect" as const,id:p.id,revision:p.updated_at,company:p.raison_sociale,first:p.prenom,last:p.nom,email:p.mail,phone:p.tel_mobile,fixed:p.tel_fixe,address:p.adresse_entreprise,postcode:p.code_postal,city:p.ville}:undefined,
+    mailTarget:p.id,name:prospectLabel,person:contactNom(p),phone:p.tel_mobile||p.tel_fixe||'',mail:p.mail||'',
+    refCode:[p.ville,p.ref].filter(Boolean).join(' · '),stage:p.stage,group:p.entered_conversion_at?2:0,
+    next:prochaineAction?calendarLabel(prochaineAction):p.next_action||p.stage,due:p.next_action_date||'',
+    energy:p.pce?p.pdl?'Électricité et gaz':'Gaz':p.pdl?'Électricité':'Énergie à préciser',
+    volume:Number(p.car_electricite||0)+Number(p.car_gaz||0),expiry:p.date_fin_contrat||'',notes:p.notes||'',
+    files:piecesVisibles.map(x=>({id:x.id,name:x.file_name})),back:'/prospection'
+  };
+  // La carte ACD signée a besoin des contrats et des compteurs dès le résumé.
+  if(!expanded&&p.stage!=="Demande ACD")return <RecordSheet key={p.id} {...record} deferred/>;
 
   const [
     sources,
     { data: profils },
     { data: affaireLiee },
-    { data: piecesData },
     champsPerso,
     calendarAccount,
-    { data: calendarEventData },
     { data: activityEmailData },
-    { data: fichePrecedente },
-    { data: ficheSuivante },
     { data: entrepriseData },
     { data: contactsLiesData },
     { data: compteursData },
@@ -116,13 +129,9 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
     chargerSources(),
     estAdmin ? supabase.from("profiles").select("id, full_name").eq("is_active", true).order("full_name") : Promise.resolve({ data: [] as Pick<Profile, "id" | "full_name">[] }),
     supabase.from("affaires").select("id, ref").eq("prospect_id", id).is("deleted_at", null).maybeSingle(),
-    supabase.from("pieces_jointes").select("*").eq("prospect_id", id).order("created_at", { ascending: false }),
     chargerChampsPersonnalises(),
     getCalendarAccount(profil.id).catch(() => null),
-    supabase.from("calendar_events").select("*").eq("prospect_id", id).eq("profile_id", profil.id).gte("end_at", calendarSince).order("start_at", { ascending: true }).limit(20),
     supabase.from("email_messages").select("id, direction, subject, snippet, sent_at, from_email").eq("prospect_id", id).order("sent_at", { ascending: false }).limit(20),
-    isPopup ? Promise.resolve({ data: null }) : supabase.from("prospects").select(navigationSelection).is("deleted_at", null).or(plusRecent).order("created_at", { ascending: true }).order("id", { ascending: true }).limit(1).maybeSingle(),
-    isPopup ? Promise.resolve({ data: null }) : supabase.from("prospects").select(navigationSelection).is("deleted_at", null).or(plusAncien).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     // Les relations viennent d'être ajoutées au miroir manuel des types ; les
     // jointures PostgREST seront régénérées lors du prochain type pull.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -138,15 +147,10 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   ]);
 
   const pretATransferer = isTransferable(p.stage);
-  const pieces = (piecesData ?? []) as PieceJointe[];
-  const piecesVisibles = estAdmin ? pieces : pieces.filter((x) => x.type !== "ACD");
-  const calendarEvents = (calendarEventData ?? []) as CalendarEvent[];
   const activityEmails = (activityEmailData ?? []) as ActivityEmail[];
   const ownerName = estAdmin ? ((profils ?? []).find((x) => x.id === p.assigned_to)?.full_name ?? (p.assigned_to === profil.id ? profil.full_name : null)) : null;
   const sourceName = sources.find((s) => s.id === p.source_id)?.name ?? null;
   const phone = telephone(p.tel_mobile || p.tel_fixe);
-  const prospectLabel = p.raison_sociale?.trim() || "Entreprise à renseigner";
-  const prochaineAction = calendarEvents[0] ?? null;
   const nextComparatif = calendarEvents.find((event) => event.kind === "rdv") ?? null;
   const prochaineActionManuelle = !prochaineAction && p.next_action && !/^(Rappel|Présentation comparatif)/.test(p.next_action) ? p.next_action : null;
   const initials = (p.raison_sociale || p.nom || "C").split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x.slice(0, 1)).join("").toUpperCase();
@@ -168,9 +172,11 @@ if(hasPermission(profil,'adv')&&!hasPermission(profil,'crm')&&!hasPermission(pro
   const actionProgrammee = Boolean(prochaineAction || prochaineActionManuelle || p.next_action_date);
 
   return (
-    <RecordSheet identity={p.assigned_to===profil.id||peutGerer(profil)?{kind:"prospect" as const,id:p.id,revision:p.updated_at,company:p.raison_sociale,first:p.prenom,last:p.nom,email:p.mail,phone:p.tel_mobile,fixed:p.tel_fixe,address:p.adresse_entreprise,postcode:p.code_postal,city:p.ville}:undefined} mailTarget={p.id} name={prospectLabel} person={contactNom(p)} phone={p.tel_mobile||p.tel_fixe||''} mail={p.mail||''} refCode={[p.ville,p.ref].filter(Boolean).join(' · ')} stage={acdSignee?'ACD signée':acdEnvoyee?'ACD envoyée':p.stage} group={p.entered_conversion_at?2:acdStatut||p.stage==='Demande ACD'?1:0} next={prochaineAction?calendarLabel(prochaineAction):p.next_action||p.stage} due={p.next_action_date||''} energy={p.pce?p.pdl?'Électricité et gaz':'Gaz':p.pdl?'Électricité':'Énergie à préciser'} volume={Number(p.car_electricite||0)+Number(p.car_gaz||0)} expiry={p.date_fin_contrat||''} notes={p.notes||''} files={piecesVisibles.map(x=>({id:x.id,name:x.file_name}))} back={acdStatut?'/suivi-acd':'/prospection'} expanded={!!(query.acd||query.calendar||query.popup||query.message)} action={acdSignee&&!p.entered_conversion_at?<><QuoteReadiness acd={activeAcdRequest} contact={p} attachments={pieces} contracts={contratsData??[]} meters={compteursData??[]}/><DemanderCotationButton prospectId={p.id}/></>:null}>
+    <RecordSheet key={p.id} {...record} expanded={expanded} stage={acdSignee?'ACD signée':acdEnvoyee?'ACD envoyée':p.stage}
+      group={p.entered_conversion_at?2:acdStatut||p.stage==='Demande ACD'?1:0} back={acdStatut?'/suivi-acd':'/prospection'}
+      action={acdSignee&&!p.entered_conversion_at?<><QuoteReadiness acd={activeAcdRequest} contact={p} attachments={pieces} contracts={contratsData??[]} meters={compteursData??[]}/><DemanderCotationButton prospectId={p.id}/></>:null}>
     <main className="crm-fiche mx-auto w-full max-w-[1760px] px-4 py-5 sm:px-6 lg:px-7">
-      {!isPopup && <ProspectTopbar previousId={fichePrecedente?.id} nextId={ficheSuivante?.id} />}
+      {!isPopup && <ProspectTopbar key={p.id+profil.id} prospectId={p.id} account={profil.id} />}
 
       {query.acd === "transmise" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Demande ACD transmise à l’administrateur.</div> : null}
       {query.calendar === "connecte" ? <div className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">Google Calendar connecté à ton compte CRM.</div> : null}

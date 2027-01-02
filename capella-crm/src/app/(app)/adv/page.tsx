@@ -24,12 +24,12 @@ export default async function AdvPage({searchParams}:{searchParams:Promise<Reche
  if(!filtres.statut&&!filtres.commercial&&!filtres.relances&&!['detail','commissions'].includes(filtres.vue||'')){
   return <AdvQueue vue={filtres.vue} query={filtres.q} focus={filtres.dossier}/>;
  }
- const [{data:affaires,error},{data:profils}]=await Promise.all([
+ const [{data:affaires,error},{data:profils},{data:checks,error:checksError},{data:partnerQuotes}]=await Promise.all([
   supabase.from("affaires").select("id, ref, raison_sociale, commercial_id, prospect_id, stage, commission, date_signature, date_relance, date_entree, ko_reason").is("deleted_at",null).order("date_entree",{ascending:false}),
   supabase.rpc("adv_directory"),
+  supabase.from("affaire_adv_checks").select("affaire_id,verification_calls"),
+  supabase.from("partner_quotes").select("affaire_id,dossier_id"),
  ]);
-
- const [{data:checks,error:checksError},{data:partnerQuotes}]=await Promise.all([supabase.from("affaire_adv_checks").select("affaire_id,verification_calls"),supabase.from("partner_quotes").select("affaire_id,dossier_id")]);
  const checkMap=new Map((checks??[]).map(c=>[c.affaire_id,c.verification_calls]));
  const partnerMap=new Map((partnerQuotes??[]).map(c=>[c.affaire_id,c.dossier_id]));
  const affairesAdv=(affaires??[]) as AffaireAdv[];

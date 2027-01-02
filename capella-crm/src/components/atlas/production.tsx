@@ -1,5 +1,6 @@
 'use client';
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
+import {switchProductionTab} from './production-navigation';
 import {useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {ArrowUpRight,ChevronRight,ChevronLeft,Plus,Search,SlidersHorizontal,AlertCircle} from 'lucide-react';
@@ -30,7 +31,25 @@ function Numbers({stats,history,other}:{stats:ReturnType<typeof productionTotals
   <td>{base>0&&<progress aria-label={history?'Part confirmée':'Part effective'} max={base} value={numerator}/>}{rate(numerator,base)}</td><td/>
  </>;
 }
-export function Production({exportAccount,rows,members,canImport,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
+export function Production(props:Props){
+ const tab=useSearchParams().get('tab');
+ const mode=tab==='encodages'||tab==='rapprochements'?tab:'production';
+ useEffect(()=>{
+  // The lifetime starts with the data, not each tab switch.
+  const until=Date.now()+30_000;
+  function navigate(event:Event){
+   if(Date.now()>=until||!(event instanceof CustomEvent)||typeof event.detail!=='string')return;
+   const href=event.detail;
+   if(!/^\/belgique(?:\?|$)/.test(href))return;
+   event.preventDefault();
+   if(location.pathname+location.search!==href)window.history.pushState(null,'',href);
+  }
+  window.addEventListener('atlas-production-tab',navigate);
+  return ()=>window.removeEventListener('atlas-production-tab',navigate);
+ },[props.rows]);
+ return <ProductionView key={mode} {...props} mode={mode}/>;
+}
+function ProductionView({exportAccount,rows,members,canImport,mode,lastReport,today,branches,admin,canEncode,personal}:Props){
  const params=useSearchParams();
  const [query,setQuery]=useState('');
  const history=mode==='encodages',match=mode==='rapprochements';
@@ -127,7 +146,8 @@ export function Production({exportAccount,rows,members,canImport,mode,lastReport
    </div>
   </div>
   <nav className={style.tabs} aria-label="Suivi B2C">{(Object.keys(names) as Mode[]).map(k=>
-   <Link key={k} href={toMode(k)} prefetch={false} aria-current={mode===k?'page':undefined}>{names[k]}</Link>)}</nav>
+   <Link key={k} href={toMode(k)} prefetch={false} aria-current={mode===k?'page':undefined}
+    onNavigate={event=>{if(switchProductionTab(toMode(k)))event.preventDefault()}}>{names[k]}</Link>)}</nav>
   <div className={style.row}>
    <div className={style.tools}>
     <select aria-label="Période" value={period} onChange={e=>update({periode:e.target.value})}>

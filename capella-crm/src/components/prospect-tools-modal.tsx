@@ -14,10 +14,8 @@ const CONFIG = {
 
 export function ProspectToolsModal({ prospectId, prospectLabel }: { prospectId: string; prospectLabel: string }) {
   const [tool, setTool] = useState<Tool>(null);
-  const [mounted, setMounted] = useState(false);
   const active = tool ? CONFIG[tool] : null;
 
-  useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (!tool) return;
     const previous = document.body.style.overflow;
@@ -56,6 +54,6 @@ export function ProspectToolsModal({ prospectId, prospectLabel }: { prospectId: 
         </button>;
       })}
     </div>
-    {mounted && modal ? createPortal(modal, document.body) : null}
+    {modal ? createPortal(modal, document.body) : null}
   </>;
 }
